@@ -1,0 +1,2 @@
+# ORGANOGENESIS G — integrated live differentiation qualification
+ORG-10 adds a 64-sample (8 simulated seconds) native circulation scenario following a rational 2/5 anatomical subdivision with differentiated PERFUSIO targets and vital demand, REGENERATIO integrity, actual native liquid transfer/remeshing including the child, exact work and material conservation, and checkpoint replay. The test requires at least 16 positive-flow samples; it does not claim lifetime stability. Separate multifocus and branching qualification remains in ORGANOGENESIS C. Native CI pending.

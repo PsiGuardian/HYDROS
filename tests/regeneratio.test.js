@@ -227,3 +227,29 @@ test('ORG-06: allocation cannot draw reserved work or issue new work',()=>{
  assert.deepEqual(prf.observe(r.state,'ring'),before);
  assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
 });
+
+test('ORG-10: differentiated native anatomy sustains 64 funded circulating samples with actual remesh and replay',()=>{
+ const cfg=structuredClone(differentiationFixture().genesis);
+ for(const r of cfg.perfusioPolicy[0].regions){r.initialWorkUJ=150000;r.targetWorkUJ=200000;}
+ let s=pw.create(cfg);const base=pw.audit(s),c=difSplit(s),profile={roles:['tissue','reservoir'],targetWorkUJ:[160000,40000],vitalRateUJPerS:[200,600]};
+ s=pw.step(s,{...c,vascularPartition:{...c.vascularPartition,differentiation:profile}}).state;
+ let flowSamples=0,transportedG=0,childTransfers=0,handlingWorkUJ=0;
+ for(let i=0;i<64;i++){
+  s=tick(s,'org-live-'+i).state;const plan=vas.plan(s,'ring'),q=plan.selected;
+  const shapeFor=(id,dg)=>{
+   const b=s.mechanics.bodies.find(b=>b.id===id),x=s.matter.slots.find(x=>x.id===id),volume=x.grams[0][0]/2000000+(x.grams[1][1]+dg)/1000000;
+   return {kind:'box',halfM:[b.shape.halfM[0],volume/(8*b.shape.halfM[0]*b.shape.halfM[2]),b.shape.halfM[2]]};
+  };
+  const out=pw.step(s,cmd(s,'org-live-flow-'+i,'circulate-material',{networkId:'ring',...(q?{sourceShape:shapeFor(q.from,-q.grams),targetShape:shapeFor(q.to,q.grams)}:{})}));
+  if(q){flowSamples++;transportedG+=q.grams;handlingWorkUJ+=out.receipt.result.transfer.workUJ;if(q.from==='child'||q.to==='child')childTransfers++;}
+  s=out.state;assert.deepEqual(pw.audit(s).constituentG,base.constituentG);
+ }
+ const v=vas.observe(s,'ring'),p=prf.observe(s,'ring'),g=org.observe(s,'agent').functionalGroups[0];
+ assert.equal(v.ledger.samples,64);assert.ok(flowSamples>=16);assert.ok(transportedG>0&&childTransfers>0);
+ assert.equal(v.ledger.transportedG,transportedG);assert.equal(v.ledger.handlingWorkUJ,handlingWorkUJ);
+ const vital=p.regions.reduce((n,r)=>n+r.vitalSpentUJ,0);
+ assert.equal(vital,6400);assert.equal(base.workRemainingUJ-pw.audit(s).workRemainingUJ,vital+v.ledger.pumpWorkUJ+handlingWorkUJ);
+ assert.ok(reg.observe(s,'ring').regions.filter(x=>['b','child'].includes(x.bodyId)).every(r=>r.integrityPPM===999000));
+ assert.equal(g.classification,'differentiated-functional-candidate');assert.equal(g.bodyIds.length,5);assert.equal(g.transportedGHistorical,transportedG);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
