@@ -105,3 +105,5 @@ export * from './identitas.js';
 export * from './praevisio.js';
 
 export * from './autonomia.js';
+
+export * from './societas.js';

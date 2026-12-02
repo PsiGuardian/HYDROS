@@ -271,11 +271,20 @@ function correctedCommands(s,commands,delta){
 export function stepStabilitas(s,execution={}){return stepStabilitasCore(s,execution,null);}
 export function stepStabilitasCorrected(s,execution,delta){return stepStabilitasCore(s,execution,delta);}
 function stepStabilitasCore(s,execution,delta){
+ const plan=prepareStabilitasSample(s,delta),o=advanceLocomotioSample(plan.e.mechanics,{...plan.p,iterations:plan.iterations},plan.commands,execution);
+ return finishStabilitasSample(s,plan,o);
+}
+export function prepareStabilitasSample(s,delta=null){
  const {floor,obs:initialObs}=validateStabilitas(s);req(s.mode!=='stalled'&&s.event.tick<1e9,'controller stalled or tick cap');
  const c=s.config,h=c.homoeostasis?.cohaerentia,base=continuousProfile(s);
  const severity=h?Math.max(0,...initialObs.joints.map(j=>Math.max((j.axisErrorRad??0)/(j.maxAxisErrorRad??1), (j.kind==='slider'?j.transverseGapM:j.anchorGapM)/j.maxGapM,j.kind==='slider'?Math.abs(j.angleRad??0)/j.maxAxisErrorRad:0))):0;
  const iterations=h?Math.ceil(h.minIterations+(h.maxIterations-h.minIterations)*clamp(severity/h.warningFraction,0,1)):base.iterations;
- const e={...s.event,profile:base},p=e.profile,t=stabilitasTargets({...s,event:e}),commands=correctedCommands(s,concordiaCommands({...s,event:e},t),delta),o=advanceLocomotioSample(e.mechanics,{...p,iterations},commands,execution),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
+ const e={...s.event,profile:base},p=e.profile,t=stabilitasTargets({...s,event:e}),commands=correctedCommands(s,concordiaCommands({...s,event:e},t),delta);
+ return {e,p,t,commands,iterations,severity,floor};
+}
+export function finishStabilitasSample(s,plan,o,{collisionRecovery=false}={}){
+ const {e,p,t,commands,iterations,severity,floor}=plan,c=s.config,h=c.homoeostasis?.cohaerentia;
+ const obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
  const contactLatch=feet.map((f,i)=>f.meanVerticalReactionN>=p.supportN?'loaded':f.meanVerticalReactionN<=p.unloadN?'unloaded':s.contactLatch[i]);
  const clearLatch=clear.map((x,i)=>x>=p.liftClearanceM?true:x<=p.advanceClearanceM?false:s.clearLatch[i]);
  const next={...s,event:{...e,mechanics:o.mechanics,tick:e.tick+1,phaseSamples:e.phaseSamples+1},contactLatch,clearLatch,lastFeet:feet};let transition=null;
@@ -300,7 +309,8 @@ function stepStabilitasCore(s,execution,delta){
   next.recoveryWitness=good?s.recoveryWitness+1:0;
   if(next.recoveryWitness>=c.recoveryHoldSamples){next.mode='gait';next.event.phase='unload';next.event.phaseSamples=0;next.event.witnessSamples=0;next.reason=null;next.lossCount=0;transition={from:'recovering',to:'unload',reason:'double-support-restored',completedStep:false};}
   else if(next.recoverySamples>=c.recoveryMaxSamples)stop('recovery-timeout');
- }else if(h&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*h.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+h.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('cohaerentia-predicted-envelope');}
+ }else if(collisionRecovery){beginRecovery('inter-organism-contact');}
+ else if(h&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*h.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+h.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('cohaerentia-predicted-envelope');}
  else if(c.perpetuitas&&c.perpetuitas.anticipationS>0&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*c.perpetuitas.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('predicted-lateral-envelope');}
  else{
   const i=e.swing,loss=e.phase==='advance'&&(!clearLatch[i]||contactLatch[i]==='loaded');
