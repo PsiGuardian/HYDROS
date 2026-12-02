@@ -123,3 +123,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - EQUILIBRIUM dedicated geometry-batch and 16/64/256-step endurance qualification with explicit funding and refusal diagnostics.
 
 - EQUILIBRIUM physical relaxation-time option and conservative swept-tail repartition without changing minimum duration.
+
+- PERPETUITAS optional continuous bounded stride feedback, load-based support adjustment and predicted envelope recovery.

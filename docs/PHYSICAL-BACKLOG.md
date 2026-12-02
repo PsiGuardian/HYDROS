@@ -240,3 +240,5 @@ EQU-08 follow-up: preserve swept minimum by conservative tail partition, explici
 EQU-01–08: [measured qualification](EQUILIBRIUM-VALIDATION.md). Historical axis refusal identified at leg1; funded correction completes 16 and 64 steps, initial extended target stops at 235/256 on swept resolution. Conservative tail follow-up separately qualified. No real-time or stable promotion.
 
 EQU-08 follow-up confirmed: 454 native and 10 WASM tests pass; 247/256 achieved, one conservative tail repartition; final direction-envelope refusal at 0.250456211 m lateral offset against 0.25 m limit. Correct steering, retain guards; no real-time/stable promotion.
+
+PER-01–04: optional continuous stride and support feedback, predicted envelope recovery, native witnesses and hard caps retained. See PERPETUITAS-v1.md.
