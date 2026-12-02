@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -80,4 +80,15 @@ test('dynamic material world: bound actuator, grip, conserved stocks, funded wor
  const d=o.stepWorld(b.state,{id:'t',kind:'advance',expectedRevision:2,durationS:.005,substeps:1,iterations:48});assert.ok(d.state.mechanics.bodies.find(x=>x.id==='b').velocityMps[1]>0);assert.deepEqual(d.state.matter.actors[0].positionM,d.state.mechanics.bodies.find(x=>x.id==='a').positionM);assert.deepEqual(v.audit(d.state).constituentG,[10000,10000,4000]);assert.ok(d.receipt.result.gripReports.length>0);assert.deepEqual(v.restore(v.checkpoint(d.state)),d.state);
  assert.throws(()=>v.step(d.state,{id:'bad',kind:'carry',expectedRevision:3,actor:'agent',body:'b'}),/prescribed carry disabled/);
  const e=o.stepWorld(d.state,{id:'release',kind:'release-grip',expectedRevision:3,actor:'agent',gripId:'grip'});assert.equal(e.delta.grips[0].after.status,'released');assert.deepEqual(e.observation.actors[0].activeGripIds,[]);
+});
+
+test('actuated material world: shared native budget, multipoint constraints and replay',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=actuatedPhysicalWorldPort,o=physicalObservationPortV4,s=v.create(c);
+ const a=o.stepWorld(s,{id:'g4',kind:'constrain',expectedRevision:0,actor:'agent',body:'b',group:'g',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ assert.equal(a.observation.schemaVersion,4);assert.equal(a.delta.grips.length,4);assert.equal(a.observation.actors[0].activeGripIds.length,4);
+ const cmd={id:'go4',kind:'advance',expectedRevision:1,durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,10,0],torqueNm:[0,.01,0]}]};
+ const b=o.stepWorld(a.state,cmd),paid=b.receipt.result.actuationReceipts.reduce((n,x)=>n+x.workUJ,0);assert.ok(paid>0);assert.equal(b.state.matter.actors[0].workUJ,c.matter.actors[0].workUJ-paid);assert.equal(b.state.mechanics.actuators[0].remainingUJ,b.state.matter.actors[0].workUJ);assert.ok(b.state.mechanics.bodies.find(x=>x.id==='b').velocityMps[1]>0);assert.deepEqual(v.audit(b.state).constituentG,[10000,10000,4000]);assert.deepEqual(v.restore(v.checkpoint(b.state)),b.state);assert.equal(o.stepWorld(b.state,cmd).delta,null);
+ const d=o.stepWorld(b.state,{id:'end4',kind:'release-constraint',expectedRevision:2,actor:'agent',group:'g'});assert.ok(d.observation.grips.every(g=>g.status==='released'));
+ const invalid=structuredClone(d.state);invalid.mechanics.actuators[0].remainingUJ+=1;assert.throws(()=>v.audit(invalid),/ledger/);
 });
