@@ -118,3 +118,20 @@ test('DIF-06: rational vascular compartment keeps pressure, stored compliance an
  const b=pw.step(a.state,merge(a.state));assert.deepEqual(pw.audit(b.state).constituentG,pw.audit(s).constituentG);
  assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
 });
+
+test('DIF-07: homogeneous spinning and translating box splits and fuses with angular, linear and kinetic closure',()=>{
+ const cfg=structuredClone(fixture().genesis),b=cfg.bodies.find(x=>x.id==='b');
+ b.velocityMps=[.25,.1,.125];b.angularMomentum=[.015,.02,.03];
+ const s=pw.create(cfg),snap=JSON.stringify(s),a=pw.step(s,{...split(s),partitionRatio:{numerator:2,denominator:5},rotationMode:'rigid-field-v1'}),r=a.receipt.result;
+ assert.equal(r.rotationMode,'rigid-field-v1');assert.ok(Math.hypot(...r.angularMomentumDeltaKgM2ps)<1e-10);assert.ok(Math.hypot(...r.momentumDeltaKgMps)<1e-10);assert.ok(Math.abs(r.mechanicalEnergyChangeJ)<1e-10);
+ assert.ok(r.inertiasAfter.every(x=>x.angularRadps.every((w,i)=>Math.abs(w-r.inertiaBefore.angularRadps[i])<1e-12)));
+ assert.equal(JSON.stringify(s),snap);assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ const c=pw.step(a.state,merge(a.state)),original=s.mechanics.bodies.find(x=>x.id==='b'),fused=c.state.mechanics.bodies.find(x=>x.id==='b');
+ assert.ok(fused.velocityMps.every((x,i)=>Math.abs(x-original.velocityMps[i])<1e-12));assert.ok(fused.angularMomentum.every((x,i)=>Math.abs(x-original.angularMomentum[i])<1e-12));
+ assert.ok(Math.abs(c.receipt.result.mechanicalEnergyChangeJ)<1e-10);assert.deepEqual(pw.restore(pw.checkpoint(c.state)),c.state);
+});
+test('DIF-07: rotating operation refuses external joints and unrecognized motion contract',()=>{
+ const s=joints(fixture()),snap=JSON.stringify(s);
+ assert.throws(()=>pw.step(s,{...split(s),rotationMode:'rigid-field-v1'}),/rotating partition requires isolated box/);
+ assert.throws(()=>pw.step(s,{...split(s),rotationMode:'unknown'}),/rotation mode/);assert.equal(JSON.stringify(s),snap);
+});

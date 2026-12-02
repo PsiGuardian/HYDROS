@@ -56,3 +56,23 @@ export function partitionCumulative(n,r){
  const left=Number(BigInt(n)*BigInt(r.numerator)/BigInt(r.denominator));
  return [left,n-left];
 }
+
+// Instantaneous homogeneous axis-aligned rigid velocity field.
+const vadd=(a,b)=>a.map((v,i)=>v+b[i]),vsub=(a,b)=>a.map((v,i)=>v-b[i]),scale=(a,k)=>a.map(v=>v*k);
+const cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const principal=(m,h)=>h.map((_,i)=>m/3*(h[(i+1)%3]**2+h[(i+2)%3]**2));
+export function boxAngularVelocity(b){
+ req(b.shape?.kind==='box'&&JSON.stringify(b.orientation)==='[1,0,0,0]'&&Number.isFinite(b.massKg)&&b.massKg>0&&b.shape.halfM.every(x=>Number.isFinite(x)&&x>0),'axis aligned rigid box');
+ return principal(b.massKg,b.shape.halfM).map((I,i)=>b.angularMomentum[i]/I);
+}
+export function splitRigidBoxMotion(parent,massKg,halfM,positionM){
+ const omega=boxAngularVelocity(parent);
+ req(Number.isFinite(massKg)&&massKg>0&&halfM.every(x=>Number.isFinite(x)&&x>0),'child inertia');
+ return {velocityMps:vadd(parent.velocityMps,cross3(omega,vsub(positionM,parent.positionM))),angularMomentum:principal(massKg,halfM).map((I,i)=>I*omega[i])};
+}
+export function mergeRigidBoxMotion(a,b,centre){
+ const wa=boxAngularVelocity(a),wb=boxAngularVelocity(b),close=(a,b)=>Math.hypot(...vsub(a,b))<=1e-10*Math.max(1,Math.hypot(...a),Math.hypot(...b));
+ req(close(wa,wb)&&close(vsub(b.velocityMps,a.velocityMps),cross3(wa,vsub(b.positionM,a.positionM))),'siblings do not share one rigid velocity field');
+ const p=scale(a.velocityMps,a.massKg),q=scale(b.velocityMps,b.massKg);
+ return {velocityMps:scale(vadd(p,q),1/(a.massKg+b.massKg)),angularMomentum:vadd(vadd(a.angularMomentum,b.angularMomentum),vadd(cross3(vsub(a.positionM,centre),p),cross3(vsub(b.positionM,centre),q)))};
+}
