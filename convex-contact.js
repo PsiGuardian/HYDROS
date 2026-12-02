@@ -79,10 +79,13 @@ function seed(simplex,query){
  const vs=[];const push=v=>{if(!vs.some(x=>norm(sub(x.p,v.p))<1e-11))vs.push(v);};
  simplex.forEach(push);
  for(const x of [-1,0,1])for(const y of [-1,0,1])for(const z of [-1,0,1])if(x||y||z)push(query([x,y,z]));
+ // Break directional symmetry at support-face ties. Bounded deterministic
+ // tilted axis samples complement the diagonal directions.
+ for(let i=0;i<3;i++)for(const sign of [-1,1])for(const j of [1,2])for(const tilt of [-.25,.25]){const d=[0,0,0];d[i]=sign;d[(i+j)%3]=tilt;push(query(d));}
  let best=null,quality=1e-9;
  for(let i=0;i<vs.length-3;i++)for(let j=i+1;j<vs.length-2;j++)for(let k=j+1;k<vs.length-1;k++)for(let l=k+1;l<vs.length;l++){
   const ss=[vs[i],vs[j],vs[k],vs[l]],w=affine(ss.map(x=>x.p));if(!w)continue;const q=Math.min(...w);
-  if(q>quality){quality=q;best=ss;if(q>.20)return best;}
+  if(q>quality){quality=q;best=ss;if(q>.05)return best;}
  }return best;
 }
 function epa(vs,query,eps,maxIterations,origin,scale){

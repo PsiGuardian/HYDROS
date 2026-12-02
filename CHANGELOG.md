@@ -35,3 +35,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Hybrid world v3 candidate: common persistent multi-contact solver with linear TOI and adaptive separation/motion bounds for accelerated and rotating pairs; pure bounded step and comparative tests.
 
 - C-05 convex geometry candidate: homogeneous triangular polyhedron volume/centroid/full inertia, support mapping GJK separation and bounded EPA penetration with explicit indeterminate outcomes.
+
+- Correct EPA initialization for symmetric support ties; compare convex queries against independent planar SAT fixtures.
