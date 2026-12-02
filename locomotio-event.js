@@ -109,6 +109,7 @@ function validateStabilitas(s){
   const k=c.homoeostasis;
   req(!c.incline&&num(k.captureGain,0,10)&&num(k.transferGain,0,10)&&num(k.headingGain,0,10)&&num(k.maxLateralTargetM,.001,.1)&&num(k.maxYawRad,.001,.5)&&Array.isArray(k.legs)&&k.legs.length===2,'homoeostasis config');
   if(k.aequilibrium)req(num(k.aequilibrium.stanceYawScale,0,1),'aequilibrium config');
+  if(k.cohaerentia){const h=k.cohaerentia;req(k.aequilibrium&&integer(h.minIterations,1,64)&&integer(h.maxIterations,h.minIterations,64)&&num(h.warningFraction,.01,1)&&num(h.pathGain,0,10)&&num(h.recoveryFraction,.5,1)&&num(h.anticipationS,0,1),'cohaerentia config');}
   const used=new Set(p.legs.flatMap(l=>[l.advance.jointId,l.lift.jointId]));
   for(const l of k.legs)for(const kind of ['lateral','yaw']){
    const t=l?.[kind],j=data.obs.joints.find(j=>j.id===t?.jointId),bound=kind==='lateral'?k.maxLateralTargetM:k.maxYawRad;
@@ -176,6 +177,7 @@ function homoeostasisTargets(s){
    const zs=support.supportHullXZ.map(p=>p[1]),mid=(Math.min(...zs)+Math.max(...zs))/2;
    raw=-k.transferGain*(support.captureXZ[1]-mid);
   }
+  if(k.cohaerentia)raw-=k.cohaerentia.pathGain*capture;
   const lateral=clamp(raw,-k.maxLateralTargetM,k.maxLateralTargetM);
   const yaw=clamp(-k.headingGain*(d.headingRad??0)*(a&&!swing?a.stanceYawScale:1),-k.maxYawRad,k.maxYawRad);
   return [{...l.lateral,target:lateral},{...l.yaw,target:yaw}];
@@ -191,8 +193,11 @@ function stabilitasTargets(s){
 }
 export function stabilitasCommands(s){validateStabilitas(s);req(s.mode!=='stalled','controller stalled');const t=stabilitasTargets({...s,event:{...s.event,profile:continuousProfile(s)}});return cin.feedbackBatch(s.event.mechanics,t).map((f,i)=>({...f,target:t[i].target}));}
 export function stepStabilitas(s,execution={}){
- const {floor}=validateStabilitas(s);req(s.mode!=='stalled'&&s.event.tick<1e9,'controller stalled or tick cap');
- const e={...s.event,profile:continuousProfile(s)},p=e.profile,c=s.config,t=stabilitasTargets({...s,event:e}),commands=cin.feedbackBatch(e.mechanics,t).map((f,i)=>({...f,target:t[i].target})),o=advanceLocomotioSample(e.mechanics,p,commands,execution),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
+ const {floor,obs:initialObs}=validateStabilitas(s);req(s.mode!=='stalled'&&s.event.tick<1e9,'controller stalled or tick cap');
+ const c=s.config,h=c.homoeostasis?.cohaerentia,base=continuousProfile(s);
+ const severity=h?Math.max(0,...initialObs.joints.map(j=>Math.max((j.axisErrorRad??0)/(j.maxAxisErrorRad??1), (j.kind==='slider'?j.transverseGapM:j.anchorGapM)/j.maxGapM,j.kind==='slider'?Math.abs(j.angleRad??0)/j.maxAxisErrorRad:0))):0;
+ const iterations=h?Math.ceil(h.minIterations+(h.maxIterations-h.minIterations)*clamp(severity/h.warningFraction,0,1)):base.iterations;
+ const e={...s.event,profile:base},p=e.profile,t=stabilitasTargets({...s,event:e}),commands=cin.feedbackBatch(e.mechanics,t).map((f,i)=>({...f,target:t[i].target})),o=advanceLocomotioSample(e.mechanics,{...p,iterations},commands,execution),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
  const contactLatch=feet.map((f,i)=>f.meanVerticalReactionN>=p.supportN?'loaded':f.meanVerticalReactionN<=p.unloadN?'unloaded':s.contactLatch[i]);
  const clearLatch=clear.map((x,i)=>x>=p.liftClearanceM?true:x<=p.advanceClearanceM?false:s.clearLatch[i]);
  const next={...s,event:{...e,mechanics:o.mechanics,tick:e.tick+1,phaseSamples:e.phaseSamples+1},contactLatch,clearLatch,lastFeet:feet};let transition=null;
@@ -205,7 +210,8 @@ export function stepStabilitas(s,execution={}){
   next.recoveryWitness=good?s.recoveryWitness+1:0;
   if(next.recoveryWitness>=c.recoveryHoldSamples){next.mode='gait';next.event.phase='unload';next.event.phaseSamples=0;next.event.witnessSamples=0;next.reason=null;next.lossCount=0;transition={from:'recovering',to:'unload',reason:'double-support-restored',completedStep:false};}
   else if(next.recoverySamples>=c.recoveryMaxSamples)stop('recovery-timeout');
- }else if(c.perpetuitas&&c.perpetuitas.anticipationS>0&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*c.perpetuitas.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('predicted-lateral-envelope');}
+ }else if(h&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*h.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+h.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('cohaerentia-predicted-envelope');}
+ else if(c.perpetuitas&&c.perpetuitas.anticipationS>0&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*c.perpetuitas.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('predicted-lateral-envelope');}
  else{
   const i=e.swing,loss=e.phase==='advance'&&(!clearLatch[i]||contactLatch[i]==='loaded');
   next.lossCount=loss?s.lossCount+1:0;
@@ -226,7 +232,7 @@ export function stepStabilitas(s,execution={}){
   else if(next.event.phaseSamples>=p.maxPhaseSamples)beginRecovery('phase-timeout');
  }
  validateStabilitas(next);
- return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements,e.swing)}:{})}});
+ return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements,e.swing)}:{}),...(h?{cohaerentia:{iterations,severity}}:{})}});
 }
 export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventCore(s.event,s.config.incline??null),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,supportModel:s.config.incline?'longitudinal-planar-ramp':'horizontal-plane',direction:direction(s)});}
 export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});
