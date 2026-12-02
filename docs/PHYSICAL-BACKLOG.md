@@ -174,3 +174,5 @@ STA-01/04: STABILITAS v3 hysteresis and bounded double-support recovery. STA-02/
 STA-06 terrain sensor candidate: native finite box top-face height/slope, clearance and endpoint envelope; no gait adaptation yet. STA-08 benchmark for batch feedback and independent mechanics sampling. See TERRAIN-SUPPORT-v1.md.
 
 STA-02/03 increment: optional observed-state differential stride controller and eight-step controlled comparison; general active steering and anatomy remain open.
+
+STA-06: opt-in single finite longitudinal ramp in STABILITAS; native slope-frame clearance and four-step uphill fixture. General slope adaptation, changing supports and obstacle traversal remain open.

@@ -15,3 +15,6 @@ test('STA-02/03: measured-state stride correction reduces peak and terminal late
  const events=b.transitions.filter(t=>t.completedStep);assert.equal(events.length,8);assert.ok(events.every(t=>t.steering&&Math.abs(t.steering.boundedBiasM)<=.01&&t.steering.nextStrideM>=.015&&t.steering.nextStrideM<=.035));
 });
 test('STA-04: exhausted recovery limit refuses to declare an interrupted step successful',()=>{let s=createStabilitasFixture({maxPhaseSamples:2,maxRecoveryAttempts:0});s=p.step(s).state;const o=p.step(s);assert.equal(o.state.mode,'stalled');assert.equal(o.state.event.completedSteps,0);assert.equal(o.state.recoveryTotal,0);assert.equal(o.receipt.transition.reason,'phase-timeout');});
+
+test('STA-06: four uphill steps on a finite longitudinal ramp with native clearance and gravity',()=>{const {state,report:r}=runStabilitasFixture({rampRad:.04},4);assert.equal(r.completedSteps,4);assert.ok(r.displacementM[0]>.04);assert.ok(r.maxMomentumResidual<1e-7&&r.maxClosureJ<1e-7);assert.equal(p.observe(state).supportModel,'longitudinal-planar-ramp');assert.equal(r.workUJ,state.event.mechanics.actuators[0].spentUJ);});
+test('STA-06: excessive declared ramp slope is rejected at admission',()=>{const s=createStabilitasFixture({rampRad:.04});assert.throws(()=>p.create(s.event.mechanics,s.event.profile,{...s.config,incline:{maxSlopeRad:.02}}),/ramp slope bound/);});

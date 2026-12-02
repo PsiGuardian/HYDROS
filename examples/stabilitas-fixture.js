@@ -1,8 +1,10 @@
 import {createEventFixture} from './locomotio-event-fixture.js';
 import {stabilitasPort as p} from '../locomotio-event.js';
-export function createStabilitasFixture({sampleS=.004,actuationSteps=2,floorFriction=1,workUJ=1e8,extensionM=-.06,maxPhaseSamples=Math.round(.48/sampleS),maxRecoveryAttempts=2,lossSamples=Math.ceil(.032/sampleS),maxLateralM=.25,maxHeadingRad=.5,steering=false}={}){
+export function createStabilitasFixture({sampleS=.004,actuationSteps=2,floorFriction=1,workUJ=1e8,extensionM=-.06,maxPhaseSamples=Math.round(.48/sampleS),maxRecoveryAttempts=2,lossSamples=Math.ceil(.032/sampleS),maxLateralM=.25,maxHeadingRad=.5,steering=false,rampRad=0}={}){
  const e=createEventFixture({floorFriction,workUJ,sampleS,holdSamples:Math.round(.008/sampleS),maxPhaseSamples});
- return p.create(e.mechanics,{...e.profile,actuationSteps,extensionM},{headingBodyId:'pelvis',maxLateralM,maxHeadingRad,lossSamples,recoveryHoldSamples:Math.ceil(.012/sampleS),recoveryMaxSamples:Math.ceil(.48/sampleS),maxRecoveryAttempts,...(steering?{steering:{nominalStrideM:.025,maxBiasM:.01,advanceFraction:.48,headingGainMPerRad:.05,lateralGain:.1,velocityGainS:.005}}:{})});
+ if(typeof rampRad!=='number'||!Number.isFinite(rampRad)||Math.abs(rampRad)>.2)throw RangeError('ramp angle');
+ if(rampRad!==0){const c=Math.cos(rampRad),sn=Math.sin(rampRad),q=[Math.cos(rampRad/2),0,0,Math.sin(rampRad/2)];for(const b of e.mechanics.bodies){const [x,y,z]=b.positionM;b.positionM=[c*x-sn*y,sn*x+c*y,z];b.orientation=q.slice();}}
+ return p.create(e.mechanics,{...e.profile,actuationSteps,extensionM},{headingBodyId:'pelvis',maxLateralM,maxHeadingRad,lossSamples,recoveryHoldSamples:Math.ceil(.012/sampleS),recoveryMaxSamples:Math.ceil(.48/sampleS),maxRecoveryAttempts,...(rampRad!==0?{incline:{maxSlopeRad:.2}}:{}),...(steering?{steering:{nominalStrideM:.025,maxBiasM:.01,advanceFraction:.48,headingGainMPerRad:.05,lateralGain:.1,velocityGainS:.005}}:{})});
 }
 export function runStabilitasFixture(options={},goal=4,maxSamples=1200){
  let s=createStabilitasFixture(options),start=p.observe(s).direction.centreOfMassM,workUJ=0,activationUJ=0,mechanicalWorkUJ=0,maxMomentumResidual=0,maxClosureJ=0,maxLateralM=0,maxHeadingRad=0,transitions=[];

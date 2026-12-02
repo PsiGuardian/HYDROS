@@ -73,3 +73,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Native terrain top-face geometry observation and endpoint candidate, exact directional body projection, dedicated STABILITAS benchmark.
 
 - Optional STABILITAS stride steering from measured heading/lateral offset/velocity, bounded at completed-step boundaries; regression for recovery exhaustion.
+
+- STABILITAS opt-in single longitudinal ramp with native finite-plane foot clearance and uphill fixture; historical flat-only v2 retained.

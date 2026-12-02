@@ -1,18 +1,21 @@
 // LOCOMOTIO II: event-gated bilateral gait on a finite horizontal box support.
 // Experimental controller only; native mechanics retains all pose and work authority.
 import {cinematicaPort as cin} from './cinematica.js';
-import {mixedRigidEnvelope} from './rigid-contact.js';
+import {mixedRigidEnvelope,mixedRigidProjection} from './rigid-contact.js';
 import {advanceLocomotioSample} from './locomotio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS LOCOMOTIO EVENT: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
 const integer=(x,l,h)=>Number.isInteger(x)&&x>=l&&x<=h;
 const copy=x=>JSON.parse(JSON.stringify(x));
 const phases=['support','unload','lift','advance','land','settle'];
-function validate(s){
+const dot3=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
+function rampAxes(floor){const q=floor.orientation,a=2*Math.atan2(q[3],q[0]);return {u:[Math.cos(a),Math.sin(a),0],n:[-Math.sin(a),Math.cos(a),0],w:[0,0,1]};}
+function validate(s,incline=null){
  req(s?.version===2&&integer(s.tick,0,1e9)&&integer(s.completedSteps,0,s.tick)&&integer(s.swing,0,1)&&s.swing===s.completedSteps%2&&phases.includes(s.phase)&&integer(s.phaseSamples,0,s.tick)&&integer(s.witnessSamples,0,s.phaseSamples)&&['running','stalled'].includes(s.status),'state');
  const p=s.profile,m=s.mechanics;req(m?.version===8&&p,'mechanics');
  const obs=cin.observe(m),ids=new Map(m.bodies.map(b=>[b.id,b])),fixed=m.bodies.filter(b=>b.fixed),floor=ids.get(p.floorId);
- req(fixed.length===1&&floor?.fixed&&floor.shape.kind==='box'&&Math.abs(floor.orientation[0])===1&&floor.orientation.slice(1).every(x=>x===0),'one horizontal box support');
+ req(fixed.length===1&&floor?.fixed&&floor.shape.kind==='box'&&(incline?Math.abs(floor.orientation[1])<1e-10&&Math.abs(floor.orientation[2])<1e-10:Math.abs(floor.orientation[0])===1&&floor.orientation.slice(1).every(x=>x===0)),'one finite box support');
+ if(incline){req(num(incline.maxSlopeRad,.001,.2)&&rampAxes(floor).n[1]>=Math.cos(incline.maxSlopeRad)-1e-12,'ramp slope bound');}
  req(m.gravityMps2[0]===0&&m.gravityMps2[1]<0&&m.gravityMps2[2]===0,'vertical gravity');
  req(obs.joints.every(j=>!ids.get(j.a).fixed&&!ids.get(j.b).fixed)&&obs.grips.every(g=>g.status!=='active'||!ids.get(g.a).fixed&&!ids.get(g.b).fixed),'fixed attachment unsupported');
  req(num(p.sampleS,1e-5,.05)&&integer(p.actuationSteps,1,16)&&p.sampleS/p.actuationSteps>=1e-6&&integer(p.iterations,1,64)&&num(p.skinM,1e-6,.001)&&integer(p.holdSamples,1,16)&&integer(p.maxPhaseSamples,p.holdSamples,2048),'sample options');
@@ -23,7 +26,7 @@ function validate(s){
   const t=l[kind],j=obs.joints.find(j=>j.id===t.jointId),a=ids.get(j?.a),b=ids.get(j?.b);
   req(j?.kind==='slider'&&j.maxMotorEffort>0&&a&&b&&(kind==='advance'?j.min<=-p.strideM&&j.max>=p.strideM:j.b===l.footId&&j.min<=p.extensionM&&j.max>=p.retractionM),'slider track');
   // Axes are COM-local; validate world alignment on creation, observe drift subsequently.
-  if(s.tick===0)req(j.axisWorld[kind==='advance'?0:1]>1-1e-8,'initial slider axis');
+  if(s.tick===0){const ax=rampAxes(floor);req(dot3(j.axisWorld,kind==='advance'?ax.u:ax.n)>1-1e-8,'initial slider axis');}
   req(num(t.kp,0,1e8)&&num(t.kd,0,1e8)&&num(t.activationCostW,0,1e6)&&num(t.coactivation??0,0,.5),'feedback gains');
  }
  return {obs,ids,floor};
@@ -37,6 +40,13 @@ function targets(s){
 }
 export function eventLocomotioCommands(s){validate(s);req(s.status==='running','controller stalled');return targets(s).map(t=>({...cin.feedback(s.mechanics,t),target:t.target}));}
 function footClearances(s,p,floor){
+ if(Math.abs(floor.orientation[3])>1e-12){
+  const {u,n,w}=rampAxes(floor);
+  return p.feet.map(id=>{const b=s.bodies.find(b=>b.id===id);
+   for(const [v,k] of [[u,0],[w,2]]){const r=mixedRigidProjection(b,v),c=dot3(v,floor.positionM);req(r.minM>=c-floor.shape.halfM[k]&&r.maxM<=c+floor.shape.halfM[k],'foot outside ramp');}
+   return mixedRigidProjection(b,n).minM-dot3(n,floor.positionM)-floor.shape.halfM[1];
+  });
+ }
  const top=floor.positionM[1]+floor.shape.halfM[1];
  return p.feet.map(id=>{const b=s.bodies.find(b=>b.id===id),h=mixedRigidEnvelope(b);req([0,2].every(k=>Math.abs(b.positionM[k]-floor.positionM[k])+h[k]<=floor.shape.halfM[k]),'foot outside finite support');return b.positionM[1]-h[1]-top;});
 }
@@ -62,7 +72,8 @@ export function stepEventLocomotio(s){
  const receipt={...o.receipt,tick:s.tick,phase:s.phase,swingFootId:p.feet[s.swing],feet:o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]})),witnessMet:met,witnessSamples:count,transition};
  validate(next);return copy({state:next,receipt});
 }
-export function observeEventLocomotio(s){const {obs,floor}=validate(s);return copy({version:2,tick:s.tick,phase:s.phase,status:s.status,swingFootId:s.profile.feet[s.swing],completedSteps:s.completedSteps,phaseSamples:s.phaseSamples,witnessSamples:s.witnessSamples,physicalTimeS:s.mechanics.timeS,feet:s.profile.feet.map((id,i)=>({id,clearanceM:footClearances(s.mechanics,s.profile,floor)[i]})),joints:obs.joints,actuators:obs.actuators});}
+export function observeEventLocomotio(s){return observeEventCore(s);}
+function observeEventCore(s,incline=null){const {obs,floor}=validate(s,incline);return copy({version:2,tick:s.tick,phase:s.phase,status:s.status,swingFootId:s.profile.feet[s.swing],completedSteps:s.completedSteps,phaseSamples:s.phaseSamples,witnessSamples:s.witnessSamples,physicalTimeS:s.mechanics.timeS,feet:s.profile.feet.map((id,i)=>({id,clearanceM:footClearances(s.mechanics,s.profile,floor)[i]})),joints:obs.joints,actuators:obs.actuators});}
 export const eventLocomotioPort=Object.freeze({version:2,create:createEventLocomotio,commands:eventLocomotioCommands,step:stepEventLocomotio,observe:observeEventLocomotio});
 
 // STABILITAS: opt-in v3 controller around the unchanged v2 event profile.
@@ -77,7 +88,7 @@ function direction(s){
 }
 function validateStabilitas(s){
  req(s?.version===3&&s.event?.version===2&&['gait','recovering','stalled'].includes(s.mode),'stabilitas state');
- const data=validate(s.event),p=s.event.profile,c=s.config;
+ const data=validate(s.event,s.config?.incline??null),p=s.event.profile,c=s.config;
  req(c&&data.ids.has(c.headingBodyId)&&!data.ids.get(c.headingBodyId).fixed&&num(c.maxLateralM,.001,100)&&num(c.maxHeadingRad,.001,Math.PI)&&integer(c.lossSamples,1,2048)&&integer(c.recoveryHoldSamples,1,2048)&&integer(c.recoveryMaxSamples,c.recoveryHoldSamples,2048)&&integer(c.maxRecoveryAttempts,0,8),'stabilitas config');
  req(Array.isArray(s.originM)&&s.originM.length===3&&s.originM.every(x=>Number.isFinite(x))&&Array.isArray(s.contactLatch)&&s.contactLatch.length===2&&s.contactLatch.every(x=>['unknown','loaded','unloaded'].includes(x))&&Array.isArray(s.clearLatch)&&s.clearLatch.length===2&&s.clearLatch.every(x=>typeof x==='boolean'),'observations');
  req(integer(s.lossCount,0,s.event.tick)&&integer(s.recoverySamples,0,s.event.tick)&&integer(s.recoveryWitness,0,s.recoverySamples)&&integer(s.attempts,0,c.maxRecoveryAttempts)&&integer(s.recoveryTotal,s.attempts,s.event.tick),'counters');
@@ -94,7 +105,7 @@ function validateStabilitas(s){
  return data;
 }
 export function createStabilitas(mechanics,profile,config){
- const event=createEventLocomotio(mechanics,profile),s={version:3,event,config:copy(config),mode:'gait',originM:[0,0,0],holdHipM:[0,0],contactLatch:['unknown','unknown'],clearLatch:[false,false],lossCount:0,recoverySamples:0,recoveryWitness:0,attempts:0,recoveryTotal:0,lastFeet:null,reason:null};
+ const event=config?.incline?copy({version:2,tick:0,completedSteps:0,swing:0,phase:'support',phaseSamples:0,witnessSamples:0,status:'running',mechanics,profile}):createEventLocomotio(mechanics,profile),s={version:3,event,config:copy(config),mode:'gait',originM:[0,0,0],holdHipM:[0,0],contactLatch:['unknown','unknown'],clearLatch:[false,false],lossCount:0,recoverySamples:0,recoveryWitness:0,attempts:0,recoveryTotal:0,lastFeet:null,reason:null};
  validateStabilitas(s);s.originM=direction(s).centreOfMassM;return copy(s);
 }
 function observedHips(s,obs){return s.event.profile.legs.map(l=>{const j=obs.joints.find(j=>j.id===l.advance.jointId);return Math.max(j.min,Math.min(j.max,j.displacementM));});}
@@ -140,5 +151,5 @@ export function stepStabilitas(s){
  validateStabilitas(next);
  return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition}});
 }
-export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventLocomotio(s.event),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,direction:direction(s)});}
+export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventCore(s.event,s.config.incline??null),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,supportModel:s.config.incline?'longitudinal-planar-ramp':'horizontal-plane',direction:direction(s)});}
 export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});
