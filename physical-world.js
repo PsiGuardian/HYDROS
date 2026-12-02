@@ -5,6 +5,7 @@ import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometr
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,observeInstrumentContactGeometry,instrumentContactLoads} from './instrumentum.js';
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
+import {materialMaintenanceHistory} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -294,7 +295,7 @@ function fabricationCut(s,c){
  req(tool.id!==b.id&&mapped(s,tool.id)&&solidFreeStock(s,slot(s,tool.id))&&!actorForBody(s,tool.id)&&zero(tool.velocityMps)&&zero(tool.angularMomentum),'resting material tool required');
  const gs=s.mechanics.grips.filter(g=>g.group===c.gripGroup);
  req(gs.length&&gs.every(g=>g.status==='active'&&g.b===tool.id&&actorOwnsBody(s,a.id,g.a)),'active owned tool grip required');access(a,b,tool);
- req(!s.matter.slots.some(y=>y.id===c.newBodyId)&&!s.mechanics.bodies.some(y=>y.id===c.newBodyId)&&!s.journal.some(j=>j.receipt.kind==='cut-solid-body'&&j.receipt.result.newBodyId===c.newBodyId)&&s.mechanics.bodies.length<128,'fresh cut fragment identity');
+ req(!s.matter.slots.some(y=>y.id===c.newBodyId)&&!s.mechanics.bodies.some(y=>y.id===c.newBodyId)&&!s.journal.some(j=>['cut-solid-body','abrade-solid-body','recombine-solid-fragments'].includes(j.receipt.kind)&&(j.receipt.result.newBodyId===c.newBodyId||j.receipt.result.otherBodyId===c.newBodyId))&&s.mechanics.bodies.length<128,'fresh cut fragment identity');
  const p=diagonal||planar?null:partitionBox(b.positionM,b.shape.halfM,c.axis,c.partitionRatio);
  const d=planar?planarConvexPartition(b.positionM,b.shape,c.normalXYZ,c.offsetM,c.partitionRatio):diagonal?diagonalPrismPartition(b.positionM,b.shape.halfM,c.diagonalAxes,c.diagonalSign??1):null;
  const planeM=d?d.planeM:b.positionM[c.axis]-b.shape.halfM[c.axis]+2*p.leftHalf[c.axis];
@@ -338,6 +339,7 @@ function abradeSolid(s,c){
  const grips=s.mechanics.grips.filter(g=>g.a===b.id||g.b===b.id);
  req(grips.every(g=>g.b===b.id&&(g.status!=='active'||actorOwnsBody(s,a.id,g.a)&&g.axisALocal===undefined)),'simple owned grip required');
  req(!s.matter.slots.some(x=>x.id===c.newBodyId)&&!s.mechanics.bodies.some(x=>x.id===c.newBodyId)&&s.mechanics.bodies.length<128,'fresh abrasion fragment');
+ req(!s.journal.some(j=>['cut-solid-body','abrade-solid-body','recombine-solid-fragments'].includes(j.receipt.kind)&&(j.receipt.result.newBodyId===c.newBodyId||j.receipt.result.otherBodyId===c.newBodyId)),'retired fragment identity');
  const removedG=Math.min(c.maxGrams,history.eligibleG);
  req(removedG>=history.minimumFragmentG,'fragment below native minimum half extent');
  const remainingG=history.massG-removedG,ratio={numerator:remainingG,denominator:history.massG};
@@ -399,6 +401,40 @@ function serviceInstrumentJoint(s,c){
  const workUJ=fabricationDebit(s,a,slot(s,connector.id).grams.flat().reduce((n,g)=>n+g,0));
  req(energy(s)===mechanicalBefore&&JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(balance.constituentG),'instrument maintenance closure');
  return {jointId:j.id,connectorBodyId:connector.id,actorId:a.id,mode:c.mode,damage:history.damage,before,after,workUJ,mechanicalEnergyChangeJ:0,physicalTimeDeltaS:0,model:'funded passive maintenance; linear derating of reduced fatigue index or conservative dismantling; no repair or fatigue reset'};
+}
+
+// Reduced reconditioning of separated resting material. Never resets damage.
+function reconditionSolid(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','body','shape'].includes(k)),'reconditioning declaration');
+ const b=body(s,c.body),a=actor(s,c.actor);
+ req(solidFreeStock(s,slot(s,b.id))&&!s.links.some(l=>l.a===b.id||l.b===b.id),'free solid stock required');
+ const before=energy(s),balance=matter.audit(s.matter),r=remeshRestingBody(s,c);
+ const workUJ=fabricationDebit(s,a,slot(s,b.id).grams.flat().reduce((n,g)=>n+g,0));
+ req(energy(s)===before&&JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(balance.constituentG),'reconditioning closure');
+ return {...r,bodyId:b.id,shapeBefore:b.shape,shapeAfter:copy(body(s,b.id).shape),workUJ,model:'paid equal-volume resting primitive reconditioning; no material healing'};
+}
+// Recombine only directly recorded sibling boxes at their actual common seam.
+function recombineSolid(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','otherBodyId','axis'].includes(k))&&[0,1,2].includes(c.axis)&&c.bodyId!==c.otherBodyId,'recombination declaration');
+ const a=actor(s,c.actor),b=body(s,c.bodyId),d=body(s,c.otherBodyId),x=slot(s,b.id),y=slot(s,d.id),ids=[b.id,d.id];
+ const history=s.journal.filter(j=>['cut-solid-body','abrade-solid-body'].includes(j.receipt.kind)&&j.receipt.result.bodyId===b.id&&j.receipt.result.newBodyId===d.id);
+ req(history.length===1&&!s.journal.some(j=>j.receipt.kind==='recombine-solid-fragments'&&j.receipt.result.otherBodyId===d.id),'direct unrecombined siblings required');
+ req([b,d].every(v=>mapped(s,v.id)&&solidFreeStock(s,slot(s,v.id))&&!actorForBody(s,v.id)&&!v.fixed&&v.shape.kind==='box'&&JSON.stringify(v.orientation)==='[1,0,0,0]'&&zero(v.velocityMps)&&zero(v.angularMomentum))&&!s.links.some(l=>ids.includes(l.a)||ids.includes(l.b))&&!s.mechanics.joints.some(l=>ids.includes(l.a)||ids.includes(l.b))&&!s.mechanics.grips.some(l=>ids.includes(l.a)||ids.includes(l.b)),'resting unowned unconstrained sibling boxes required');
+ access(a,b,d);
+ const axis=c.axis,h=b.shape.halfM.slice(),k=d.shape.halfM,delta=sub(d.positionM,b.positionM);
+ req(h.every((n,i)=>i===axis||Math.abs(n-k[i])<=1e-12&&Math.abs(delta[i])<=1e-10)&&Math.abs(Math.abs(delta[axis])-h[axis]-k[axis])<=1e-10,'matching physical seam required');
+ req(convexWorldManifold(b,d).length>=3,'actual sibling face contact required');
+ h[axis]+=k[axis];const gm=x.grams.flat().reduce((n,g)=>n+g,0),gn=y.grams.flat().reduce((n,g)=>n+g,0);
+ const total=gm+gn,gcd=(a,b)=>b?gcd(b,a%b):a,g=gcd(gm,total),ratio={numerator:gm/g,denominator:total/g};
+ const before=energy(s),balance=matter.audit(s.matter);
+ const op=matter.step(s.matter,{id:c.id,kind:'merge-bulk',expectedRevision:s.matter.revision,actor:a.id,slot:b.id,otherId:d.id,partitionRatio:ratio});
+ req(!op.retry,'unexpected matter retry');s.matter=op.state;
+ const next=cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:[{...b,positionM:slot(s,b.id).positionM,shape:{kind:'box',halfM:h},massKg:mass(slot(s,b.id))}],actuators:[]}).bodies[0];
+ for(const other of s.mechanics.bodies.filter(v=>!ids.includes(v.id)))req(convexWorldManifold(next,other).every(p=>p.depthM<=.0001),'recombination penetration');
+ s.mechanics.bodies=s.mechanics.bodies.filter(v=>v.id!==d.id).map(v=>v.id===b.id?next:v);s.mappedIds=s.mappedIds.filter(id=>id!==d.id);
+ const workUJ=fabricationDebit(s,actor(s,c.actor),total),mechanicalEnergyChangeJ=energy(s)-before;
+ req(Math.abs(mechanicalEnergyChangeJ)<=1e-8*Math.max(1,Math.abs(before))&&JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(balance.constituentG),'recombination closure');
+ return {bodyId:b.id,otherBodyId:d.id,massG:total,shapeAfter:copy(next.shape),partitionRatio:ratio,workUJ,mechanicalEnergyChangeJ,model:'paid ideal homogeneous sibling recombination at existing seam; not welding or damage healing'};
 }
 
 function remeshRestingBody(s,c){
@@ -639,6 +675,8 @@ function stepWorld(state,command){
  else if(command.kind==='register-tool-wear')r=registerToolWear(s,command);
  else if(command.kind==='abrade-solid-body')r=abradeSolid(s,command);
  else if(command.kind==='service-instrument-joint')r=serviceInstrumentJoint(s,command);
+ else if(command.kind==='recondition-solid-body')r=reconditionSolid(s,command);
+ else if(command.kind==='recombine-solid-fragments')r=recombineSolid(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);

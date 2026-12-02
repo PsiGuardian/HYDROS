@@ -627,3 +627,28 @@ test('ATTRITIO consolidation: recursive native convex cutting and subsequent ins
  assert.deepEqual(v.audit(out).constituentG,v.audit(s).constituentG);assert.equal(prepared.observation.cuts.length,2);
  assert.equal(JSON.stringify(s),snap);assert.equal(prepared.committed,false);
 });
+
+test('RES-02/04/07: funded sibling recovery conserves stock and retires the absorbed fragment identity',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const plan={version:1,id:'res-recover',expectedRevision:0,maxDurationS:0,budgets:[{actorId:'agent',maxWorkUJ:80000}],stages:[
+ {command:{id:'res-stock',kind:'materialize-solid-stock',actor:'agent',slotId:'blank',shape:{kind:'box',halfM:[.05,.05,.05]}}},
+ {command:{id:'res-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'res-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}},
+ {command:{id:'res-cut',kind:'cut-solid-body',actor:'agent',bodyId:'blank',newBodyId:'piece',axis:0,partitionRatio:{numerator:1,denominator:2},toolBodyId:'b',gripGroup:'res-tool'}},
+ {command:{id:'res-merge',kind:'recombine-solid-fragments',actor:'agent',bodyId:'blank',otherBodyId:'piece',axis:0},witnesses:[{kind:'body-absent',bodyId:'piece'}]}]};
+ const out=composition.execute(s,plan),h=fabrica.observeMaintenance(out.state),r=out.receipt.stages[3].receipt.result;
+ assert.equal(r.massG,2000);assert.equal(r.workUJ,20000);assert.equal(out.receipt.workUJ,80000);
+ assert.deepEqual(out.state.mechanics.bodies.find(x=>x.id==='blank').shape,{kind:'box',halfM:[.05,.05,.05]});
+ assert.ok(h.find(x=>x.bodyId==='piece').retired);assert.ok(!out.state.matter.slots.some(x=>x.id==='piece'));
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const cut={...plan.stages[2].command,id:'res-reuse-id',expectedRevision:out.state.revision};assert.throws(()=>v.step(out.state,cut),/fresh cut fragment identity/);
+ const bad=structuredClone(plan);bad.stages[3].command.axis=2;assert.throws(()=>composition.execute(s,bad),/matching physical seam/);assert.equal(JSON.stringify(s),snap);
+});
+test('RES-06: paid separated reconditioning retains the material identity and exact volume',()=>{
+ const c=cfg(0);c.supports=[];const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const cmd={id:'res-recondition',kind:'recondition-solid-body',expectedRevision:0,actor:'agent',body:'b',shape:{kind:'box',halfM:[.1,.025,.05]}};
+ const out=v.step(s,cmd);assert.equal(out.receipt.result.workUJ,20000);assert.equal(out.receipt.result.bodyId,'b');
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.equal(v.audit(s).workRemainingUJ-v.audit(out.state).workRemainingUJ,20000);
+ assert.equal(fabrica.observeMaintenance(out.state).find(x=>x.bodyId==='b').events[0].kind,'recondition-solid-body');
+ assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(s),snap);
+});
