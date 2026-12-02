@@ -38,8 +38,9 @@ export function attachArticulatedJoint(state,c){
  const s=copy(state);s.joints.push(j);validate(s);return copy(s);
 }
 export function detachArticulatedJoint(state,jointId){validate(state);const s=copy(state),j=s.joints.find(j=>j.id===jointId);req(j,'joint identity');s.joints=s.joints.filter(j=>j.id!==jointId);return {state:s,receipt:{jointId,unspentUJ:j.remainingUJ,spentUJ:j.spentUJ}};}
-export function applySampledJointMotor(s,j,effort,h){
- const i=s.bodies.findIndex(b=>b.id===j.a),k=s.bodies.findIndex(b=>b.id===j.b),a=s.bodies[i],b=s.bodies[k],f=articulatedJointFrame(a,b,j),q=j.kind==='hinge'?f.angleRad:f.displacementM;
+export function applySampledJointMotor(s,j,effort,h,indices=null){
+ const i=indices?indices.get(j.a):s.bodies.findIndex(b=>b.id===j.a),k=indices?indices.get(j.b):s.bodies.findIndex(b=>b.id===j.b);
+ req(s.bodies[i]?.id===j.a&&s.bodies[k]?.id===j.b,'motor endpoint indices');const a=s.bodies[i],b=s.bodies[k],f=articulatedJointFrame(a,b,j),q=j.kind==='hinge'?f.angleRad:f.displacementM;
  req(q!==null,'motor frame');const applied=(q<=j.min&&effort<0)||(q>=j.max&&effort>0)?0:effort;
  const impulse=mul(f.axisWorld,applied*h),hinge=j.kind==='hinge';
  const kick=(b,sign)=>{if(b.fixed)return b;const J=mul(impulse,sign);return hinge?{...b,angularMomentum:add(b.angularMomentum,J)}:{...b,velocityMps:add(b.velocityMps,mul(J,1/b.massKg)),angularMomentum:add(b.angularMomentum,cross(sub(f.pointM,b.positionM),J))};};

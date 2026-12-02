@@ -182,3 +182,5 @@ STA-01–08 measured validation and residual gates: [STABILITAS-VALIDATION.md](S
 EFF-01/03 initial increment: transaction-local native primitive frame cache, stage profiling and differential benchmark. See EFFICIENTIA-v1.md.
 
 EFF-04/05/07: native constraint islands plus exact intra-sample fixed-point skipping (no persistent sleep); shared-floor multi-organism differential fixture and loaded-sphere benchmark. Persistent topology and approximation gates remain open.
+
+EFF-02/06: reusable topology index handle, validated against native topology on every step; optional bounded step-doubling endpoint estimator with explicit tolerances and atomic rejection. Full chain compilation, rigorous error bounds and adaptive speedup remain open.

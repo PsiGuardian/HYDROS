@@ -20,19 +20,29 @@ export function attachCinematicaJoint(s,c){
  const next=joints.attach(v7(s),{...c,workUJ:0});next.joints.at(-1).ownerBody=c.ownerBody;const out={...next,version:8,grips:copy(s.grips),actuators:copy(s.actuators)};validate(out);return out;
 }
 export function detachCinematicaJoint(s,id){validate(s);return {...joints.detach(v7(s),id).state,version:8,grips:copy(s.grips),actuators:copy(s.actuators)};}
-export function stepCinematica(s,{contractions=[],...options}={}){
- validate(s);req(Array.isArray(contractions)&&contractions.length<=32&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
+// Private reusable topology plans. No geometry, velocities or budgets are trusted
+// from a plan. The exact ordered topology must match on every execution.
+const topologyPlans=new WeakMap();
+function topologySignature(s){return JSON.stringify([s.bodies.map(b=>[b.id,b.fixed]),s.joints.map(j=>[j.id,j.a,j.b,j.kind,j.ownerBody]),s.grips.map(g=>[g.id,g.a,g.b,g.group]),s.actuators.map(a=>a.body)]);}
+export function compileCinematicaTopology(s){
+ validate(s);const handle=Object.freeze({version:1,bodyCount:s.bodies.length,jointCount:s.joints.length,gripCount:s.grips.length,actuatorCount:s.actuators.length});
+ topologyPlans.set(handle,{signature:topologySignature(s),bodyIndices:new Map(s.bodies.map((b,i)=>[b.id,i])),jointIndices:new Map(s.joints.map((j,i)=>[j.id,i])),actuatorIndices:new Map(s.actuators.map((a,i)=>[a.body,i]))});return handle;
+}
+function resolveTopology(s,handle){if(handle===null)return null;const p=topologyPlans.get(handle);req(p&&p.signature===topologySignature(s),'stale or foreign topology plan');return p;}
+
+export function stepCinematica(s,{contractions=[],topology=null,...options}={}){
+ validate(s);const plan=resolveTopology(s,topology);req(Array.isArray(contractions)&&contractions.length<=32&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
  // Independent dimensionless activation of two opposing effort generators.
  // Coactivation is charged explicitly; it is not physiological reserve conversion.
  req(Array.isArray(options.wrenches??[]),'wrenches');
- const commands=contractions.map(c=>{const j=s.joints.find(j=>j.id===c.jointId);req(j&&j.kind!=='ball'&&num(c.positive,0,1)&&num(c.negative,0,1)&&num(c.activationCostW,0,1e6),'contraction');return {...c,j,effort:(c.positive-c.negative)*j.maxMotorEffort};});
+ const commands=contractions.map(c=>{const j=plan?s.joints[plan.jointIndices.get(c.jointId)]:s.joints.find(j=>j.id===c.jointId);req(j&&j.kind!=='ball'&&num(c.positive,0,1)&&num(c.negative,0,1)&&num(c.activationCostW,0,1e6),'contraction');return {...c,j,effort:(c.positive-c.negative)*j.maxMotorEffort};});
  const caps=new Map();for(const c of commands){const k=c.j.ownerBody,cap=caps.get(k)??{force:0,torque:0};cap[c.j.kind==='hinge'?'torque':'force']+=(c.positive+c.negative)*c.j.maxMotorEffort;caps.set(k,cap);}
  for(const a of s.actuators){const c=caps.get(a.body)??{force:0,torque:0},w=(options.wrenches??[]).find(w=>w.body===a.body);req(c.force+(w?norm(w.forceN):0)<=a.maxForceN+1e-10&&c.torque+(w?norm(w.torqueNm):0)<=a.maxTorqueNm+1e-10,'aggregate actuator effort');}
  const js=copy(s.joints);
- const extension={joints:js,kick(state,h,k){let changeJ=0,workUJ=0,exportedWorkJ=0;const receipts=[];
- for(const c of commands){const a=state.actuators.find(a=>a.body===c.j.ownerBody),overhead=Math.ceil(c.activationCostW*(c.positive+c.negative)*h*1e6);req(Number.isSafeInteger(overhead)&&overhead<=a.remainingUJ,'activation budget');
+ const extension={joints:js,bodyIndices:plan?.bodyIndices,kick(state,h,k){let changeJ=0,workUJ=0,exportedWorkJ=0;const receipts=[];
+ for(const c of commands){const a=plan?state.actuators[plan.actuatorIndices.get(c.j.ownerBody)]:state.actuators.find(a=>a.body===c.j.ownerBody),overhead=Math.ceil(c.activationCostW*(c.positive+c.negative)*h*1e6);req(Number.isSafeInteger(overhead)&&overhead<=a.remainingUJ,'activation budget');
  const temp={...c.j,initialUJ:a.remainingUJ-overhead,remainingUJ:a.remainingUJ-overhead,spentUJ:0};
- const out=applySampledJointMotor(state,temp,c.effort,h),debit=out.workUJ+overhead;a.remainingUJ-=debit;a.spentUJ+=debit;changeJ+=out.kineticChangeJ;workUJ+=debit;exportedWorkJ+=out.exportedWorkJ;
+ const out=applySampledJointMotor(state,temp,c.effort,h,plan?.bodyIndices),debit=out.workUJ+overhead;a.remainingUJ-=debit;a.spentUJ+=debit;changeJ+=out.kineticChangeJ;workUJ+=debit;exportedWorkJ+=out.exportedWorkJ;
  receipts.push({...out,body:a.body,substep:k,positiveActivation:c.positive,negativeActivation:c.negative,activationCostUJ:overhead,mechanicalWorkUJ:out.workUJ,workUJ:debit});}
  return {changeJ,workUJ,exportedWorkJ,receipts};}};
  const o=stepActuatedCore(v6(s),options,extension);const state={...o.state,version:8,joints:js};validate(state);return copy({state,report:o.report});
@@ -72,4 +82,4 @@ export function feedbackContractions(s,options){
  validate(s);req(Array.isArray(options)&&options.length<=32&&new Set(options.map(x=>x.jointId)).size===options.length,'feedback batch');
  const frames=joints.observe(v7(s)),inertias=new Map();return options.map(o=>feedbackMeasured(s,o,frames,inertias));
 }
-export const cinematicaPort=Object.freeze({version:1,create:createCinematica,attachGrip:attachCinematicaGrip,releaseGrip:releaseCinematicaGrip,attachJoint:attachCinematicaJoint,detachJoint:detachCinematicaJoint,step:stepCinematica,observe:observeCinematica,balance:observeBalance,feedback:feedbackContraction,feedbackBatch:feedbackContractions});
+export const cinematicaPort=Object.freeze({version:1,create:createCinematica,attachGrip:attachCinematicaGrip,releaseGrip:releaseCinematicaGrip,attachJoint:attachCinematicaJoint,detachJoint:detachCinematicaJoint,step:stepCinematica,observe:observeCinematica,balance:observeBalance,feedback:feedbackContraction,feedbackBatch:feedbackContractions,compileTopology:compileCinematicaTopology});

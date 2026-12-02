@@ -59,7 +59,7 @@ export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32
    a.remainingUJ-=debit;a.spentUJ+=debit;workUJ+=debit;req(Number.isSafeInteger(workUJ),'work sum');change+=delta;exportedWorkJ+=Math.max(0,-delta);s.bodies[i]=next;
    receipts.push({substep:k,body:b.id,impulseNs:mul(c.forceN,h),angularImpulseKgM2ps:mul(c.torqueNm,h),kineticChangeJ:delta,workUJ:debit});
   }
-  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true,compiled,profile,islands,exactSleep,...(extension?{joints:extension.joints,observeReactions:true}:{})});
+  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true,compiled,profile,islands,exactSleep,...(extension?{joints:extension.joints,bodyIndices:extension.bodyIndices,observeReactions:true}:{})});
   if(compiled||profile||islands)execution.push({substep:k,actualSteps:o.report.actualSteps,work:o.report.work,...(compiled?{compilation:o.report.compilation}:{}),...(profile?{profile:o.report.profile}:{}),...(islands?{islands:o.report.islands}:{})});
   if(first===null)first=o.report.beforeJ-change;last=o.report.afterJ;externalChangeJ+=change;
   work+=o.report.work;req(work<=20000000,'work cap');freeDriftJ+=o.report.freeDriftJ;impulseChangeJ+=o.report.impulseChangeJ;projectionChangeJ+=o.report.projectionChangeJ;

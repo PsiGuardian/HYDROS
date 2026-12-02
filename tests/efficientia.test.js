@@ -37,3 +37,18 @@ test('EFF-04: mutual mobile contact joins islands; fixed endpoints alone do not'
  const o={durationS:.001,iterations:48,skinM:.001};const a=p.step(s,o),b=p.step(s,{...o,islands:true,exactSleep:true});
  assert.deepEqual(comparable(a),comparable(b));assert.ok(b.report.execution.some(e=>e.islands.maxMobileBodies>=2));
 });
+
+test('EFF-02: reusable private topology plan matches native execution and rejects changed identity',()=>{
+ const s=createStabilitasFixture().event.mechanics,plan=p.compileTopology(s),o={durationS:.004,actuationSteps:2,iterations:48,skinM:.001,contractions:s.joints.map(j=>({jointId:j.id,positive:.2,negative:0,activationCostW:.1}))};
+ const a=p.step(s,o),b=p.step(s,{...o,topology:plan});assert.deepEqual(a,b);assert.deepEqual(p.step(a.state,o),p.step(b.state,{...o,topology:plan}));
+ const changed=structuredClone(s);changed.bodies.reverse();assert.throws(()=>p.step(changed,{...o,topology:plan}),/topology plan/);
+ assert.throws(()=>p.step(s,{...o,topology:JSON.parse(JSON.stringify(plan))}),/topology plan/);
+});
+test('EFF-06: bounded endpoint refinement accepts fine step only after measured tolerance',async()=>{
+ const {efficientiaPort:e}=await import('../index.js');
+ const s=p.create({gravityMps2:z,bodies:[body('a',z)],actuators:[{body:'a',maxForceN:10,maxTorqueNm:1,workUJ:1000000}]});
+ const opts={durationS:.04,actuationSteps:1,wrenches:[{body:'a',forceN:[1,0,0],torqueNm:z}]};
+ const tol={positionM:.00015,velocityMps:1e-10,orientationRad:1e-10,angularMomentumKgM2ps:1e-10,actuatorDebitUJ:10};
+ const a=e.adaptiveStep(s,opts,{maxActuationSteps:8,tolerances:tol});assert.equal(a.accepted,true);assert.equal(a.estimator.acceptedActuationSteps,8);assert.ok(a.estimator.error.positionM<=tol.positionM);assert.equal(a.state.timeS,.04);assert.equal(a.state.actuators[0].spentUJ,a.report.workUJ);
+ const b=e.adaptiveStep(s,opts,{maxActuationSteps:2,tolerances:{...tol,positionM:0}});assert.equal(b.accepted,false);assert.deepEqual(b.state,s);assert.equal(b.report,null);
+});

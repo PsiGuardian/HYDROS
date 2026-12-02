@@ -194,8 +194,8 @@ function sweptStep(bs,g,limit,skin,query,charge,broadphase=false){
  return {h,linearQueries,boundedPairs,impactCandidates,sweepPairs:pairs.length};
 }
 // A reduced bilateral point grip: shared world impulse, finite preload and torque budget.
-function gripRows(bs,grips,h,stats,charge){
- const ids=new Map(bs.map((b,i)=>[b.id,i])),rows=[];
+function gripRows(bs,grips,h,stats,charge,indices){
+ const ids=indices??new Map(bs.map((b,i)=>[b.id,i])),rows=[];
  for(const g of grips){charge(8);if(g.status!=='active')continue;const i=ids.get(g.a),j=ids.get(g.b),a=bs[i],b=bs[j];
   const pa=add(a.positionM,rotate(a.orientation,g.anchorALocalM)),pb=add(b.positionM,rotate(b.orientation,g.anchorBLocalM)),gap=norm(sub(pa,pb)),st=stats.get(g.id);
   st.peakGapM=Math.max(st.peakGapM,gap);if(gap>g.releaseDistanceM){g.status='lost';g.reason='anchor-separation';continue;}
@@ -210,8 +210,8 @@ function solveGrip(bs,c,st,charge){charge(1);const a=bs[c.i],b=bs[c.j],v=relativ
 }
 function finishGrips(bs,rows,stats,h){for(const c of rows){const a=bs[c.i],b=bs[c.j],st=stats.get(c.g.id);st.solvedSteps++;st.impulseOnBNs=add(st.impulseOnBNs,c.lambda);st.impulseOnANs=sub(st.impulseOnANs,c.lambda);st.angularImpulseOnAKgM2ps=add(st.angularImpulseOnAKgM2ps,cross(c.ra,mul(c.lambda,-1)));st.angularImpulseOnBKgM2ps=add(st.angularImpulseOnBKgM2ps,cross(c.rb,c.lambda));st.peakForceN=Math.max(st.peakForceN,norm(c.lambda)/h);st.peakTorqueNm=Math.max(st.peakTorqueNm,norm(cross(c.ra,c.lambda))/h,norm(cross(c.rb,c.lambda))/h);st.lastRelativeSpeedMps=norm(relative(a,b,c.ra,c.rb));if(c.saturated)st.saturatedSteps++;}}
 // Angular velocity constraint for a contact-admitted pivot. No pose projection.
-function angularRows(bs,grips,h){
- const ids=new Map(bs.map((b,i)=>[b.id,i])),rows=[];
+function angularRows(bs,grips,h,indices){
+ const ids=indices??new Map(bs.map((b,i)=>[b.id,i])),rows=[];
  for(const g of grips??[]){if(g.status!=='active'||!g.axisALocal)continue;const i=ids.get(g.a),j=ids.get(g.b),a=bs[i],b=bs[j],n=rotate(a.orientation,g.axisALocal),m=rotate(b.orientation,g.axisBLocal);
   if(dot(n,m)<Math.cos(g.maxAxisErrorRad)){g.status='lost';g.reason='axis-drift';continue;}
   rows.push({g,i,j,n,limit:h*g.angularTorqueNm,lambda:zero()});
@@ -235,8 +235,8 @@ export function articulatedJointFrame(a,b,j){
  const displacementM=n?dot(d,n):null,transverseGapM=n?norm(sub(d,mul(n,displacementM))):norm(d);
  return {pointM:p,anchorAWorldM:pa,anchorBWorldM:pb,axisWorld:n,axisErrorRad,angleRad,displacementM,transverseGapM,anchorGapM:norm(d)};
 }
-function jointRows(bs,joints,h,stats,charge){
- const ids=new Map(bs.map((b,i)=>[b.id,i])),rows=[];
+function jointRows(bs,joints,h,stats,charge,indices){
+ const ids=indices??new Map(bs.map((b,i)=>[b.id,i])),rows=[];
  for(const j of joints??[]){charge(12);const i=ids.get(j.a),k=ids.get(j.b),a=bs[i],b=bs[k],f=articulatedJointFrame(a,b,j),n=f.axisWorld,ra=sub(f.pointM,a.positionM),rb=sub(f.pointM,b.positionM);
   check(j.kind==='slider'?f.transverseGapM<=j.maxGapM:f.anchorGapM<=j.maxGapM,'joint anchor drift');
   if(n)check(f.axisErrorRad<=j.maxAxisErrorRad&&f.angleRad!==null,'joint axis drift');
@@ -297,7 +297,7 @@ function stepRigidWorldCore(state,options,persistent=null,sweep=null){
  try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses};return o;}finally{inertiaScope=previous;}
 }
 function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={},persistent=null,sweep=null){
- check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);
+ check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);const indices=sweep?.bodyIndices;if(indices)check(indices instanceof Map&&indices.size===s.bodies.length&&s.bodies.every((b,i)=>indices.get(b.id)===i),'compiled body indices');
  check(num(durationS,1e-6,1)&&Number.isInteger(substeps)&&substeps>=1&&substeps<=512&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&num(maxDepthFraction,.001,.2)&&num(slopM,0,.001),'options');
  const nominalH=durationS/substeps;let h=nominalH;check(h>=1e-8&&state.timeS+durationS>state.timeS&&state.timeS+durationS<=1e9,'clock');
  let work=0,points=0,peakDepthM=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0,maxClosingMps=0,maxNormalResidualMps=0,maxFrictionExcessNs=0,maxStickResidualMps=0,warmMatches=0,warmEnergyChangeJ=0;
@@ -350,9 +350,9 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
    }
    warmEnergyChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-ke;
   }
-  mark('warmStartMs');const ars=sweep?.articulated?angularRows(s.bodies,grips,h):[];
-  const gs=grips?gripRows(s.bodies,grips,h,gripStats,charge):[];
-  const js=jointRows(s.bodies,sweep?.joints,h,jointStats,charge);
+  mark('warmStartMs');const ars=sweep?.articulated?angularRows(s.bodies,grips,h,indices):[];
+  const gs=grips?gripRows(s.bodies,grips,h,gripStats,charge,indices):[];
+  const js=jointRows(s.bodies,sweep?.joints,h,jointStats,charge,indices);
   const groups=sweep?.islands?constraintIslands(s.bodies,cs,gs,ars,js,charge):null;
   if(groups){islandStats.islandsBuilt+=groups.length;for(const g of groups)islandStats.maxMobileBodies=Math.max(islandStats.maxMobileBodies,g.bodies.length);}
   mark('rowsMs');
@@ -387,7 +387,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j],c=isConvexPair(a,b)?convexPair(a,b,charge).points.reduce((best,p)=>!best||p.depthM>best.depthM?p:best,null):geometry(a,b);if(!c)continue;const wa=a.fixed?0:1/a.massKg,wb=b.fixed?0:1/b.massKg,d=.8*Math.max(0,c.depthM-slopM)/(wa+wb);a.positionM=sub(a.positionM,mul(c.normal,d*wa));b.positionM=add(b.positionM,mul(c.normal,d*wb));}
   projectionChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-pe;
   if(grips){const ids=new Map(s.bodies.map(b=>[b.id,b]));for(const g of grips){if(g.status!=='active')continue;const a=ids.get(g.a),b=ids.get(g.b),gap=norm(sub(add(a.positionM,rotate(a.orientation,g.anchorALocalM)),add(b.positionM,rotate(b.orientation,g.anchorBLocalM))));const st=gripStats.get(g.id);st.peakGapM=Math.max(st.peakGapM,gap);if(gap>g.releaseDistanceM){g.status='lost';g.reason='anchor-separation';}}}
-  if(sweep?.joints)jointRows(s.bodies,sweep.joints,h,jointStats,charge);
+  if(sweep?.joints)jointRows(s.bodies,sweep.joints,h,jointStats,charge,indices);
   s.bodies=s.bodies.map(b=>{if(b[convexData]){validateConvexBody(b);return b;}return worldBody(b);});mark('projectionMs');
  }
  s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);if(sweep?.convex)s.bodies=s.bodies.map(b=>{const {[convexData]:data,...plain}=b;return plain;});return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,maxNormalResidualMps,maxFrictionExcessNs,maxStickResidualMps,points,work,...(profile?{profile}:{}),...(sweep?.islands?{islands:islandStats}:{}),...(persistent?{warmMatches,warmEnergyChangeJ}: {}),...(sweep?{actualSteps,linearQueries,boundedPairs,impactCandidates,minStepS}: {}),...(sweep?.broadphase?{sweepPairs}:{}),...(sweep?.joints?{joints:[...jointStats.values()]}:{}),...(sweep?.observeReactions?{fixedContactReactions:[...fixedContactReactions.values()]}:{}),...(grips?{grips:[...gripStats.values()].map(st=>({...st,status:grips.find(g=>g.id===st.id).status}))}:{})},...(persistent?{cache,lastStepS:oldH}:{}),...(grips?{grips}:{})};

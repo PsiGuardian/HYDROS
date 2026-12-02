@@ -79,3 +79,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - EFFICIENTIA opt-in primitive frame cache and stage profiling for native articulated steps, exact differential regression and dedicated benchmark.
 
 - Optional native constraint islands, exact fixed-point pass skipping, shared-support multi-organism differential and loaded-sphere benchmarks.
+
+- EFFICIENTIA v1 opt-in compiled topology handle and bounded endpoint step-doubling estimator; no persisted mutable solver cache.
