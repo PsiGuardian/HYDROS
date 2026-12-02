@@ -128,3 +128,5 @@ export function stepRigidWorld(state,{durationS,substeps=1,iterations=24,maxDept
  s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,points,work}};
 }
 export const orientedWorldPort=Object.freeze({version:1,create:createRigidWorld,step:stepRigidWorld,manifold:rigidManifold});
+
+export function orientedCandidates(bodies){check(Array.isArray(bodies)&&bodies.length<=2048,'body count');const bs=Array.from(bodies,worldBody);check(new Set(bs.map(b=>b.id)).size===bs.length,'duplicate');let work=0;const pairs=worldPairs(bs,n=>{work+=n;check(work<=20000000,'work cap');});return {pairs,work};}

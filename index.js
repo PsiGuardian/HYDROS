@@ -63,3 +63,5 @@ export * from './rigid-contact.js';
 export * from './spatial-matter.js';
 
 export * from './manipulation.js';
+
+export * from './physical-world.js';

@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m} from '../index.js';
+const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
+const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
+const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
+const cfg=g=>({matter:{registry:reg.snapshot(),materials:['soil','water','rock'].map(id=>({ref:{id,revision:1},latentUJPerG:id==='water'?2000000000:null})),slots:[s('soil','bed',[-1,0,0],[[10000,0,0],z,z],.5),s('water','vessel',[-1,0,0],[z,[0,10000,0],z]),s('mix','bulk',[0,0,0],[z,z,z],.3),s('joint','bulk',[0,.1,0],[z,z,z],.3),s('a','bulk',[-.5,.05,0],[z,z,[2000,0,0]]),s('b','bulk',[.5,.05,0],[z,z,[2000,0,0]])],actors:[{id:'agent',positionM:[0,0,0],reachM:2,forceN:1000,gripN:2000,gripFriction:.5,torqueNm:100,workUJ:1e10}],heatUJ:1e13,gravityMps2:g,handlingUJPerG:10,excavationUJPerG:100,compactionPa:100},bodies:[b('a'),b('b')],supports:[{...b('floor'),positionM:[0,-.05,0],massKg:1,shape:{kind:'box',halfM:[2,.05,2]}}]});
+function op(s,id,kind,rest){return p.step(s,{id,kind,expectedRevision:s.revision,...rest}).state;}
+const stock=(s,id,kind,from,to,constituent,phase,grams)=>op(s,id,'matter',{operation:{kind,actor:'agent',from,to,constituent,phase,grams}});
+test('physical world: excavation-to-placement, one mass ledger, replay and atomic refusal',()=>{
+ let w=p.create(cfg(9.81));w=stock(w,'e','excavate','soil','mix',0,'solid',1000);w=stock(w,'w','mix','water','mix',1,'liquid',300);w=stock(w,'d','deposit','mix','joint',0,'solid',500);w=stock(w,'d2','deposit','mix','joint',1,'liquid',100);
+ w=op(w,'move-a','carry',{actor:'agent',body:'a',path:[[-.5,.05,0],[-.5,.3,0],[0,.3,0],[0,.050001,0]],durationS:2});
+ w=op(w,'move-b','carry',{actor:'agent',body:'b',path:[[.5,.05,0],[.5,.4,0],[0,.4,0],[0,.150003,0]],durationS:2});
+ for(let i=0;i<20;i++)w=op(w,'step'+i,'advance',{durationS:.005,substeps:1,iterations:32});
+ const a=w.mechanics.bodies.find(b=>b.id==='a'),b=w.mechanics.bodies.find(b=>b.id==='b');assert.ok(Math.abs(a.positionM[1]-.05)<.005);assert.ok(Math.abs(b.positionM[1]-.15)<.005);
+ assert.deepEqual(p.audit(w).constituentG,[10000,10000,4000]);assert.equal(m.observe(w.matter,'joint').massG,600);
+ assert.deepEqual(p.restore(p.checkpoint(w)),w);
+ const snap=JSON.stringify(w);assert.throws(()=>stock(w,'bad','transfer','a','mix',2,'solid',1),/remesh/);assert.equal(JSON.stringify(w),snap);
+});
+test('physical world: axial connection changes velocities under tension and preserves masses',()=>{
+ let w=p.create(cfg(0));w=op(w,'attach','attach',{actor:'agent',a:'a',b:'b',linkId:'l',stiffnessNpm:100,breakForceN:100});
+ w=op(w,'push','impulse',{actor:'agent',body:'b',impulseNs:[2,0,0],pointM:[.5,.05,0],durationS:1,maxTorqueNm:1});
+ w=op(w,'t1','advance',{durationS:.005,substeps:1,iterations:16});w=op(w,'t2','advance',{durationS:.005,substeps:1,iterations:16});
+ assert.ok(w.mechanics.bodies.find(b=>b.id==='a').velocityMps[0]>0);assert.deepEqual(p.audit(w).constituentG,[10000,10000,4000]);
+});
+test('physical world: exact rest skip for separated bodies and wake on impulse',()=>{
+ const c=cfg(0);c.supports=[];let w=p.create(c);
+ const r=p.step(w,{id:'rest',kind:'advance',expectedRevision:0,durationS:.1,substeps:10,iterations:16});assert.equal(r.receipt.result.mode,'invariant-rest');
+ const dense=p.step(w,{id:'rest',kind:'advance',expectedRevision:0,durationS:.1,substeps:10,iterations:16,adaptive:false});assert.deepEqual(r.state.mechanics,dense.state.mechanics);
+ w=op(r.state,'push','impulse',{actor:'agent',body:'b',impulseNs:[.1,0,0],pointM:[.5,.05,0],durationS:1,maxTorqueNm:1});const o=p.step(w,{id:'next',kind:'advance',expectedRevision:w.revision,durationS:.01,substeps:1,iterations:16});assert.equal(o.receipt.result.mode,'numeric');
+});
