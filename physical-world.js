@@ -5,7 +5,7 @@ import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometr
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,observeInstrumentContactGeometry,instrumentContactLoads} from './instrumentum.js';
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
-import {materialMaintenanceHistory} from './restitutio.js';
+import {materialMaintenanceHistory,materialLineage} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -741,6 +741,7 @@ function stepWorld(state,command){
   const fatigue=command.fatigue===undefined?null:validateInstrumentFatigue(command.fatigue);
   req(!fatigue||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1','fatigue requires material connector');
   let replacement=null;
+  req(command.replacementMode===undefined||command.replacementMode==='lineage-v1'&&command.replacesJointId!==undefined,'replacement provenance mode');
   if(command.replacesJointId!==undefined){
    req(funded&&fatigue&&id(command.replacesJointId)&&command.constitutiveMode==='uniform-traction-ceiling-v1','tracked material replacement required');
    const h=instrumentHistory(s).find(x=>x.jointId===command.replacesJointId);
@@ -751,13 +752,17 @@ function stepWorld(state,command){
    req(old.actor===command.actor&&old.jointKind===command.jointKind&&spare!==h.connectorBodyId&&spare!==survivor&&[command.a,command.b].includes(survivor)&&[command.a,command.b].includes(spare),'distinct connector and original surviving endpoint required');
    req(s.mappedIds.includes(h.connectorBodyId)&&s.mappedIds.includes(spare)&&!s.mechanics.joints.some(j=>[j.a,j.b].includes(spare))&&!s.links.some(j=>[j.a,j.b].includes(spare)),'physical spare and recovered old connector required');
    const provenance=materialMaintenanceHistory(s).find(x=>x.bodyId===spare);
+   const recycled=command.replacementMode==='lineage-v1'?materialLineage(s).live.find(x=>x.bodyId===spare):null;
+   if(command.replacementMode==='lineage-v1')req(recycled?.admissibleSpare,'spare lineage incomplete, damaged or previously connected');
+   else{
    req(!provenance||!provenance.retired&&!provenance.damageSources.length&&!provenance.parents.length&&!provenance.events.some(e=>e.kind==='funded-attach-joint'),'spare has prior damage or connection lineage');
    req(!s.journal.some(j=>['attach-joint','funded-attach-joint','attach','bond','funded-bond'].includes(j.receipt.kind)&&[JSON.parse(j.command).a,JSON.parse(j.command).b].includes(spare)),'spare has prior mechanical connection');
    req(s.genesis.matter.slots.some(x=>x.id===spare)&&!s.matter.journal.some(j=>{const q=JSON.parse(j.command);return [q.from,q.to,q.slot,q.otherId].includes(spare);}), 'spare must be an untransferred original stock');
+   }
    const oldBody=body(s,h.connectorBodyId),newBody=body(s,spare),survivingBody=body(s,survivor);
    req(!convexWorldManifold(oldBody,newBody).some(p=>p.depthM>.0001),'replacement intersects retired connector');
    req([newBody,survivingBody].every(x=>norm(x.velocityMps)<=.05&&norm(mixedRigidInertia(x).angularRadps)<=1),'replacement requires low-speed native contact');
-   replacement={replacesJointId:h.jointId,oldConnectorBodyId:h.connectorBodyId,newConnectorBodyId:spare,survivingBodyId:survivor,oldDamage:h.damage,oldStatus:h.status,model:'new connection at actual contact; old damage retained; survivor healing not asserted'};
+   replacement={replacesJointId:h.jointId,oldConnectorBodyId:h.connectorBodyId,newConnectorBodyId:spare,survivingBodyId:survivor,oldDamage:h.damage,oldStatus:h.status,...(recycled?{provenanceMode:'lineage-v1',spareOriginGrams:copy(recycled.rootGrams),spareVersion:recycled.version}:{}),model:'new connection at actual contact; old damage retained; survivor healing not asserted'};
   }
   req(s.version===5,'cinematica world required');const a=actor(s,command.actor),owner=actorBody(s,a.id),b=body(s,command.a),c=body(s,command.b);req(mapped(s,b.id)&&mapped(s,c.id)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'joint capacity');const points=convexWorldManifold(b,c),p=command.contactIndex==='centroid'&&points.length>=3?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});
   let installation=null;

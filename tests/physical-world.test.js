@@ -565,7 +565,7 @@ test('ATT-05/07/08/09: measured face wear sheds a real solid fragment from a mov
  assert.ok(Math.abs(r.mechanicalEnergyChangeJ)<1e-8);
  assert.deepEqual(['b','chip'].map(id=>out.state.matter.slots.find(x=>x.id===id).grams[2][0]),[1950,50]);
  assert.ok(out.state.mechanics.grips.filter(g=>g.group==='att-wear-tool').every(g=>g.status==='active'));
- const h=fabrica.observeWear(out.state)[0];assert.equal(h.epoch,1);assert.equal(h.availableProxyUJ,0);assert.equal(h.creditedProxyUJ,h.consumedProxyUJ+h.archivedProxyUJ);
+ const h=fabrica.observeWear(out.state)[0];assert.equal(h.epoch,1);assert.equal(h.availableProxyUJ,0); const provenance=fabrica.observeLineage(out.state);for(const id of ['b','chip']){const p=provenance.live.find(x=>x.bodyId===id);assert.ok(p.complete&&!p.admissibleSpare&&p.damageSources.some(x=>x.startsWith('wear:')));}assert.deepEqual(provenance.live.find(x=>x.bodyId==='chip').rootGrams,{b:50});assert.equal(h.creditedProxyUJ,h.consumedProxyUJ+h.archivedProxyUJ);
  assert.throws(()=>v.step(out.state,{...wear,id:'att-wear-repeat',newBodyId:'chip2',expectedRevision:out.state.revision}),/unspent observed wear dose/);
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(sample).constituentG);assert.equal(v.audit(sample).workRemainingUJ-v.audit(out.state).workRemainingUJ,500);
  assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(sample),snap);
@@ -644,6 +644,8 @@ test('RES-02/04/07: funded sibling recovery conserves stock and retires the abso
  assert.equal(r.massG,2000);assert.equal(r.workUJ,20000);assert.equal(out.receipt.workUJ,80000);
  assert.deepEqual(out.state.mechanics.bodies.find(x=>x.id==='blank').shape,{kind:'box',halfM:[.05,.05,.05]});
  assert.ok(h.find(x=>x.bodyId==='piece').retired);assert.ok(!out.state.matter.slots.some(x=>x.id==='piece'));
+ const lineage=fabrica.observeLineage(out.state),lot=lineage.live.find(x=>x.bodyId==='blank');assert.deepEqual(lot.rootGrams,{blank:2000});assert.ok(lot.admissibleSpare);assert.ok(lineage.edges.every(e=>Number(e.from.split('@').at(-1))<Number(e.to.split('@').at(-1))));
+ assert.ok(lineage.nodes.some(n=>n.bodyId==='piece'&&n.kind==='retired'));
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
  const cut={...plan.stages[2].command,id:'res-reuse-id',expectedRevision:out.state.revision};assert.throws(()=>v.step(out.state,cut),/fresh cut fragment identity/);
  const bad=structuredClone(plan);bad.stages[3].command.axis=2;assert.throws(()=>composition.execute(s,bad),/matching physical seam/);assert.equal(JSON.stringify(s),snap);
