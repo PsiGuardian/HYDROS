@@ -43,3 +43,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Convex hybrid v4 candidate: volumetric full tensor, SAT support-feature manifolds, sphere/mesh closest points, persistent impulses and motion-bounded stepping. GJK/EPA independent reference, no stable bump.
 
 - Convex contact consolidation: inclined face clipping, deepest-point projection, swept bounding-sphere rejection and extended mechanical fixtures.
+
+- Experimental convex physical-world v2 and observation v2: authoritative volume/mass binding, native v4 stepping and convex pose deltas with local centroid offset. Existing v1 contracts retained.

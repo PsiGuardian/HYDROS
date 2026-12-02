@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -60,4 +60,14 @@ test('observation: confirmed axial connected component and detach delta',()=>{
  let w=p.create(cfg(0));const a=physicalObservationPort.stepWorld(w,{id:'a1',kind:'attach',expectedRevision:0,actor:'agent',a:'a',b:'b',linkId:'l',stiffnessNpm:10,breakForceN:100});
  assert.deepEqual(a.observation.assemblies[0].bodyIds,['a','b']);assert.equal(a.observation.assemblies[0].rigidAssembly,false);assert.deepEqual(a.observation.links[0].anchorAWorldM,[-.5,.05,0]);
  const d=physicalObservationPort.stepWorld(a.state,{id:'d1',kind:'detach',expectedRevision:1,actor:'agent',linkId:'l'});assert.equal(d.observation.assemblies.length,0);assert.equal(d.delta.links[0].after.broken,true);
+});
+
+test('convex physical world: native material binding, impulse, advance, observed geometry, replay',()=>{
+ const c=cfg(0);c.supports=[];const vertices=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(v=>v.map(x=>x*.05+.1)),triangles=[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]];
+ c.bodies[0].shape=convexContactPort.createShape(vertices,triangles);const v=convexPhysicalWorldPort,o=physicalObservationPortV2,s=v.create(c);
+ assert.equal(s.version,2);assert.equal(s.mechanics.version,4);assert.throws(()=>p.audit(s),/world version/);assert.throws(()=>physicalObservationPort.world(s),/world version/);
+ const cmd={id:'push-c',kind:'impulse',expectedRevision:0,actor:'agent',body:'a',impulseNs:[.1,0,0],pointM:[-.5,.05,0],durationS:1,maxTorqueNm:1};
+ const a=o.stepWorld(s,cmd);assert.deepEqual(a.state,v.step(s,cmd).state);assert.equal(a.observation.schemaVersion,2);const shape=a.observation.bodies.find(b=>b.id==='a');assert.equal(shape.shape.kind,'convex');assert.ok(shape.shapeCentreOfMassLocalM.every(x=>Math.abs(x-.1)<1e-9));assert.equal(shape.massKg,2);
+ const b=o.stepWorld(a.state,{id:'time-c',kind:'advance',expectedRevision:1,durationS:.01,substeps:1,iterations:24});assert.ok(b.delta.bodies.some(x=>x.id==='a'));assert.deepEqual(v.audit(b.state).constituentG,[10000,10000,4000]);assert.deepEqual(v.restore(v.checkpoint(b.state)),b.state);assert.equal(o.stepWorld(a.state,cmd).delta,null);
+ const invalid=structuredClone(c);invalid.bodies[0].shape.vertices[0][0]-=.01;assert.throws(()=>v.create(invalid));
 });

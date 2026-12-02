@@ -133,3 +133,5 @@ C-05 increment: convexContactPort v1 supports closed homogeneous convex meshes, 
 See [PHYSICAL-OBSERVATION-v1.md](PHYSICAL-OBSERVATION-v1.md). Initial read/transaction observations and native directional circulation witnesses implemented. Map remaining requirements to existing MANIPULATION, TERRAIN, CONSTITUTIVE, TOPOLOGY, physiological and X-04/W-06 gates; no new game timeline or closure of open physics tasks.
 
 C-05: convexHybridWorldPort v4 integrates homogeneous convex mesh bodies into common persistent/swept solver; independent validation and performance, general tilted manifolds and PHYSICAL WORLD material binding remain open.
+
+Convex PHYSICAL WORLD v2 and observation v2 candidate: native mass/volume binding and revisioned convex pose observations; remeshing, consumer validation and full coupling remain open.

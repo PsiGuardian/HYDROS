@@ -251,3 +251,11 @@ export function orientedCandidates(bodies){check(Array.isArray(bodies)&&bodies.l
 
 export function createConvexPersistentWorld(config){const s=makeWorld(config,true);s.bodies=s.bodies.map(b=>{const {[convexData]:data,...plain}=b;return plain;});return {...s,version:2,cache:[],lastStepS:0};}
 export function convexWorldManifold(a,b){a=convexWorldBody(a);b=convexWorldBody(b);check(a.id!==b.id,'duplicate');let work=0;return isConvexPair(a,b)?convexPair(a,b,n=>{work+=n;check(work<=20000000,'work cap');}).points:manifold(a,b);}
+
+export function mixedRigidInertia(body){
+ if(body.shape?.kind!=='convex')return rigidInertia(body);
+ const b=convexWorldBody(body),data=b[convexData],ax=axes.map(v=>rotate(b.orientation,v));
+ return {localKgM2:data.inertia,worldKgM2:axes.map((_,i)=>axes.map((_,j)=>ax.reduce((s,a,k)=>s+ax.reduce((t,c,l)=>t+a[i]*data.inertia[k][l]*c[j],0),0))),angularRadps:omega(b),volumeM3:data.volumeM3};
+}
+export function mixedRigidEnvelope(body){const b=convexWorldBody(body);return axes.map(n=>radius(b,n));}
+export function mixedOrientedCandidates(bodies){check(Array.isArray(bodies)&&bodies.length<=128,'body count');const bs=Array.from(bodies,convexWorldBody);check(new Set(bs.map(b=>b.id)).size===bs.length,'duplicate');let work=0;return {pairs:worldPairs(bs,n=>{work+=n;check(work<=20000000,'work cap');}),work};}

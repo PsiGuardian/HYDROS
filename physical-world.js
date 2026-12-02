@@ -1,6 +1,8 @@
+import {convexHybridWorldPort as hybrid} from './hybrid-world.js';
+import {convexMassProperties} from './convex-contact.js';
 // Opt-in unified reduced physical domain. Material slots are authoritative for mobile mass.
 import {spatialMatterPort as matter,evaluateMixtureBond} from './spatial-matter.js';
-import {orientedWorldPort as rigid,orientedCandidates,rigidInertia,rigidManifold} from './rigid-contact.js';
+import {orientedWorldPort as rigid,orientedCandidates,rigidInertia,rigidManifold,mixedRigidInertia,mixedOrientedCandidates,convexWorldManifold} from './rigid-contact.js';
 import {manipulationPort as manipulation,axialLinkPort as axial} from './manipulation.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS PHYSICAL WORLD: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
@@ -17,33 +19,35 @@ function slot(s,i){const x=s.matter.slots.find(x=>x.id===i);req(x,'slot');return
 function body(s,i){const x=s.mechanics.bodies.find(x=>x.id===i);req(x,'body');return x;}
 function actor(s,i){const x=s.matter.actors.find(x=>x.id===i);req(x,'actor');return x;}
 function mapped(s,id){return s.mappedIds.includes(id);}
+function model(s){return s.version===2?hybrid:rigid;}
+function shapeVolume(d){return d.kind==='sphere'?4*Math.PI*d.radiusM**3/3:d.kind==='box'?8*d.halfM?.reduce((a,b)=>a*b,1):convexMassProperties(d.vertices,d.triangles).volumeM3;}
 function audit(s){
- req(s?.version===1&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
+ req([1,2].includes(s?.version)&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
  req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=8192&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  const m=matter.audit(s.matter);
- req(s.mechanics?.version===1&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
+ req(s.mechanics?.version===(s.version===2?4:1)&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
  req(s.mappedIds.length===new Set(s.mappedIds).size&&new Set(s.mechanics.bodies.map(b=>b.id)).size===s.mechanics.bodies.length,'identity');
  req(s.mechanics.gravityMps2.every((g,i)=>g===[0,-s.matter.gravityMps2,0][i]),'gravity mismatch');
- rigid.create(s.mechanics);for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');}else req(b.fixed,'unbacked mobile mass');}
+ model(s).create(s.mechanics);if(s.version===2)req(Array.isArray(s.mechanics.cache)&&s.mechanics.cache.length<=100000&&num(s.mechanics.lastStepS,0,1),'mechanical cache');for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');if(s.version===2){const v=shapeVolume(b.shape),p=matter.observe(s.matter,x.id);req(Math.abs(v-p.solidM3)<=1e-8*Math.max(v,p.solidM3),'shape volume mismatch');}}else req(b.fixed,'unbacked mobile mass');}
  req(s.mappedIds.every(i=>s.mechanics.bodies.some(b=>b.id===i)),'missing mobile body');
  req(new Set(s.links.map(x=>x.id)).size===s.links.length,'link identity');
  for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
  req(new Set(s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).map(l=>l.materialSlot)).size===s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).length,'duplicate bond stock');
  return {...m,revision:s.revision,physicalTimeS:s.mechanics.timeS,bodyCount:s.mechanics.bodies.length,linkCount:s.links.length};
 }
-export function createPhysicalWorld(config){
- req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=L.bodies,'config');
- const m=matter.create(config.matter),s={version:1,revision:0,matter:m,mappedIds:[],links:[],journal:[],genesis:copy(config)};
+function createWorld(config,version){
+ req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version===2?128:L.bodies),'config');
+ const m=matter.create(config.matter),s={version,revision:0,matter:m,mappedIds:[],links:[],journal:[],genesis:copy(config)};
  for(const a of m.actors)req(num(a.gripN,0,1e9)&&num(a.gripFriction,0,2),'grip declaration');
  const mobile=Array.from(config.bodies,d=>{
   const x=slot(s,d.id),p=matter.observe(m,x.id);req(x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[1]&&!g[2])&&p.massG>0,'solid slot');
-  req(d.shape&&['sphere','box'].includes(d.shape.kind),'shape');
-  const volume=d.shape.kind==='sphere'?4*Math.PI*d.shape.radiusM**3/3:8*d.shape.halfM?.reduce((a,b)=>a*b,1);
+  req(d.shape&&(version===2?['sphere','box','convex']:['sphere','box']).includes(d.shape.kind),'shape');
+  const volume=shapeVolume(d.shape);
   req(Number.isFinite(volume)&&Math.abs(volume-p.solidM3)<=1e-8*Math.max(volume,p.solidM3),'shape volume mismatch');
   s.mappedIds.push(x.id);return {...d,id:x.id,fixed:false,massKg:mass(x),positionM:x.positionM.slice()};
  });
  const supports=Array.from(config.supports,d=>{req(!m.slots.some(x=>x.id===d.id),'support identity');return {...d,fixed:true};});
- s.mechanics=rigid.create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0]});audit(s);return s;
+ s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0]});audit(s);return s;
 }
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
@@ -51,14 +55,14 @@ function access(a,...bs){req(bs.every(b=>norm(sub(a.positionM,b.positionM))<=a.r
 function bondedSlot(s,i){return typeof i==='string'&&s.links.some(l=>!l.broken&&l.materialSlot===i);}
 function active(s,i){return s.links.some(l=>!l.broken&&(l.a===i||l.b===i));}
 function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:.5*l.stiffnessNpm*(norm(sub(body(s,l.a).positionM,body(s,l.b).positionM))-l.restLengthM)**2),0);}
-function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,rigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}
+function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,mixedRigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}
 function advance(s,c){
  req(num(c.durationS,1e-6,1)&&Number.isInteger(c.substeps)&&c.substeps>=1&&c.substeps<=L.substeps&&Number.isInteger(c.iterations)&&c.iterations>=1&&c.iterations<=64,'advance options');
  const h=c.durationS/c.substeps,end=s.mechanics.timeS+c.durationS;
  const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+l.stiffnessNpm/b.massKg);}}req([...rates.values()].every(r=>h*Math.sqrt(2*r)<=.1),'aggregate link step guard');req(end>s.mechanics.timeS&&end<=1e9,'clock');
  // Only exact rest in zero gravity, no links and no broadphase candidates is admitted.
  if(c.adaptive!==false&&zero(s.mechanics.gravityMps2)&&s.links.every(x=>x.broken)&&s.mechanics.bodies.every(b=>zero(b.velocityMps)&&zero(b.angularMomentum))){
-  const p=orientedCandidates(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
+  const p=(s.version===2?mixedOrientedCandidates:orientedCandidates)(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
  }
  const before=energy(s);let fracture=0,projection=0,impulse=0,free=0,workUnits=0;
  for(let k=0;k<c.substeps;k++){
@@ -68,7 +72,7 @@ function advance(s,c){
    for(const [x,f] of [[a,r.forceOnAN],[b,r.forceOnBN]])if(!x.fixed)kicks.set(x.id,add(kicks.get(x.id)??[0,0,0],mul(f,h/x.massKg)));
   }
   for(const [i,dv] of kicks){const b=body(s,i);b.velocityMps=add(b.velocityMps,dv);}
-  const r=rigid.step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations});s.mechanics=r.state;workUnits+=r.report.work+s.links.length;req(workUnits<=L.work,'work cap');
+  const r=model(s).step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations,...(s.version===2?{skinM:c.skinM??.0001,maxSteps:c.maxSteps??4096}:{})});s.mechanics=r.state;workUnits+=r.report.work+s.links.length;req(workUnits<=L.work,'work cap');
   projection+=r.report.projectionChangeJ;impulse+=r.report.impulseChangeJ;free+=r.report.freeDriftJ;
   for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const r=axial.evaluate(l,body(s,l.a),body(s,l.b));s.links[i]=r.link;fracture+=r.fractureLossJ;}
  }
@@ -76,7 +80,7 @@ function advance(s,c){
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
  const delta=energy(s)-before;return {mode:'numeric',work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
-export function stepPhysicalWorld(state,command){
+function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');
  const prior=state.journal.find(x=>x.id===command.id);if(prior){req(prior.command===encoded,'transaction conflict');return {state:copy(state),receipt:copy(prior.receipt),retry:true};}
  req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
@@ -100,7 +104,7 @@ export function stepPhysicalWorld(state,command){
   const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor),x=slot(s,command.materialSlot);access(agent,a,b,x);
   req(a.id!==b.id&&!(a.fixed&&b.fixed)&&id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!mapped(s,x.id)&&!bondedSlot(s,x.id),'bond identity');
   req(num(command.areaM2,1e-8,1e4)&&num(command.thicknessM,1e-6,.1),'bond geometry');
-  const points=rigidManifold(a,b);req(points.length>=3,'face contact required');
+  const points=(s.version===2?convexWorldManifold:rigidManifold)(a,b);req(points.length>=3,'face contact required');
   const centre=mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length),normal=points[0].normal;
   const area=Math.abs(points.reduce((sum,c,i)=>sum+dot(cross(sub(c.pointM,centre),sub(points[(i+1)%points.length].pointM,centre)),normal),0))*.5;
   req(command.areaM2<=area+1e-12&&norm(sub(centre,x.positionM))<=command.thicknessM,'contact area or local deposit');
@@ -113,8 +117,16 @@ export function stepPhysicalWorld(state,command){
   const e=.5*l.stiffnessNpm*(norm(sub(a.positionM,b.positionM))-l.restLengthM)**2;l.broken=true;r={link:l.id,exportedStoredEnergyJ:e};
  }else if(command.kind==='advance')r=advance(s,command);
  else throw new RangeError('HYDROS PHYSICAL WORLD: unsupported operation');
+ if(s.version===2&&command.kind!=='advance'){s.mechanics.cache=[];s.mechanics.lastStepS=0;}
  s.revision++;const receipt={id:command.id,kind:command.kind,revision:s.revision,result:r};s.journal.push({id:command.id,command:encoded,receipt});audit(s);return {state:s,receipt:copy(receipt),retry:false};
 }
-export function checkpointPhysicalWorld(s){audit(s);const checkpoint={version:1,config:copy(s.genesis),journal:s.journal.map(x=>JSON.parse(x.command))};req(JSON.stringify(restorePhysicalWorld(checkpoint))===JSON.stringify(s),'checkpoint state differs from replay');return checkpoint;}
-export function restorePhysicalWorld(c){req(c?.version===1&&Array.isArray(c.journal)&&c.journal.length<=L.transactions,'checkpoint');let s=createPhysicalWorld(c.config);for(const command of c.journal){const o=stepPhysicalWorld(s,command);req(!o.retry,'duplicate replay');s=o.state;}return s;}
-export const physicalWorldPort=Object.freeze({version:1,create:createPhysicalWorld,step:stepPhysicalWorld,audit,checkpoint:checkpointPhysicalWorld,restore:restorePhysicalWorld});
+
+function checkpoint(s){audit(s);const checkpoint={version:s.version,config:copy(s.genesis),journal:s.journal.map(x=>JSON.parse(x.command))};req(JSON.stringify(restore(checkpoint))===JSON.stringify(s),'checkpoint state differs from replay');return checkpoint;}
+function restore(c){req([1,2].includes(c?.version)&&Array.isArray(c.journal)&&c.journal.length<=L.transactions,'checkpoint');let s=createWorld(c.config,c.version);for(const command of c.journal){const o=stepWorld(s,command);req(!o.retry,'duplicate replay');s=o.state;}return s;}
+function requireVersion(s,v){req(s?.version===v,'world version');return s;}
+export function createPhysicalWorld(config){return createWorld(config,1);}
+export function stepPhysicalWorld(s,c){return stepWorld(requireVersion(s,1),c);}
+export function checkpointPhysicalWorld(s){return checkpoint(requireVersion(s,1));}
+export function restorePhysicalWorld(c){return restore(requireVersion(c,1));}
+export const physicalWorldPort=Object.freeze({version:1,create:createPhysicalWorld,step:stepPhysicalWorld,audit:s=>audit(requireVersion(s,1)),checkpoint:checkpointPhysicalWorld,restore:restorePhysicalWorld});
+export const convexPhysicalWorldPort=Object.freeze({version:2,create:c=>createWorld(c,2),step:(s,c)=>stepWorld(requireVersion(s,2),c),audit:s=>audit(requireVersion(s,2)),checkpoint:s=>checkpoint(requireVersion(s,2)),restore:c=>restore(requireVersion(c,2))});

@@ -1,13 +1,13 @@
 // Generic reduced manipulation, axial link and ideal constraint primitives.
-import {rigidInertia,rigidGeometry} from './rigid-contact.js';
+import {rigidInertia,rigidGeometry,mixedRigidInertia,mixedRigidEnvelope} from './rigid-contact.js';
 const check=(x,m)=>{if(!x)throw new RangeError('HYDROS MANIPULATION: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
 const v=x=>Array.isArray(x)&&x.length===3&&Array.from(x).every(a=>num(a,-1e6,1e6));
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,s)=>a.map(x=>x*s);
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>Math.hypot(...a);
 const copy=x=>JSON.parse(JSON.stringify(x));
-function valid(b){rigidInertia(b);return copy(b);}
-function envelope(b){if(b.shape.kind==='sphere')return [0,1,2].map(()=>b.shape.radiusM);const q=b.orientation,w=q[0],x=q[1],y=q[2],z=q[3],R=[[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]];return R.map(row=>row.reduce((s,n,i)=>s+Math.abs(n)*b.shape.halfM[i],0));}
+function valid(b){mixedRigidInertia(b);return copy(b);}
+function envelope(b){if(b.shape.kind==='convex')return mixedRigidEnvelope(b);if(b.shape.kind==='sphere')return [0,1,2].map(()=>b.shape.radiusM);const q=b.orientation,w=q[0],x=q[1],y=q[2],z=q[3],R=[[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]];return R.map(row=>row.reduce((s,n,i)=>s+Math.abs(n)*b.shape.halfM[i],0));}
 // Segment against OPEN expanded obstacle; touching is admitted, interior crossing refused.
 function crosses(from,to,centre,half){let lo=0,hi=1;for(let i=0;i<3;i++){const a=from[i]-centre[i],d=to[i]-from[i],h=half[i];if(d===0){if(Math.abs(a)>=h)return false;continue;}const t1=(-h-a)/d,t2=(h-a)/d;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));if(lo>=hi)return false;}return lo<hi;}
 export function planRigidCarry(body,obstacles,{path,actorPositionM,reachM,maxForceN,maxGripN,friction,gravityMps2=[0,-9.81,0],durationS,workBudgetJ}={}){
@@ -35,7 +35,7 @@ export function rigidImpulse(body,{impulseNs,pointM,durationS,maxForceN,maxTorqu
  const arm=sub(pointM,b.positionM),angular=cross(arm,impulseNs),force=norm(impulseNs)/durationS,torque=norm(angular)/durationS;
  const no=reason=>({accepted:false,reason,body:b,workJ:0});
  if(force>maxForceN||torque>maxTorqueNm)return no('effort');
- const energy=x=>.5*x.massKg*dot(x.velocityMps,x.velocityMps)+.5*dot(x.angularMomentum,rigidInertia(x).angularRadps);
+ const energy=x=>.5*x.massKg*dot(x.velocityMps,x.velocityMps)+.5*dot(x.angularMomentum,mixedRigidInertia(x).angularRadps);
  const next={...b,velocityMps:add(b.velocityMps,mul(impulseNs,1/b.massKg)),angularMomentum:add(b.angularMomentum,angular)};
  valid(next);const delta=energy(next)-energy(b),work=Math.max(0,delta);if(work>workBudgetJ)return no('work');
  return {accepted:true,body:next,workJ:work,kineticChangeJ:delta,exportedWorkJ:Math.max(0,-delta),forceN:force,torqueNm:torque};
