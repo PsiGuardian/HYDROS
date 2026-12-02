@@ -4,6 +4,7 @@ import {commonBoxAnchorMigration} from './physiologia.js';
 import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometry.js';
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,observeInstrumentContactGeometry,instrumentContactLoads} from './instrumentum.js';
+import {surfaceWearHistory,rotateWearVector} from './attritio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -319,6 +320,59 @@ function fabricationCut(s,c){
  return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,...(planar?{cutMode:c.cutMode,planeNormalXYZ:normal,offsetM:c.offsetM,cutAreaM2:d.cutAreaM2,inertiaResidualKgM2:d.inertiaResidualPerKgM2*b.massKg}:diagonal?{cutMode:c.cutMode,diagonalAxes:copy(c.diagonalAxes),diagonalSign:c.diagonalSign??1,planeNormalXYZ:normal}:{axis:c.axis}),partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,...(constitutive?{constitutive}:{}),model:constitutive?'ideal geometric partition; funded reduced uniaxial elastic envelope, no fracture propagation':'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
 }
 
+function wearSolid(s,b){
+ const x=slot(s,b.id);
+ return mapped(s,b.id)&&solidFreeStock(s,x)&&!actorForBody(s,b.id)&&!b.fixed&&b.shape.kind==='box'&&x.grams.filter(g=>g[0]>0).length===1&&b.massKg*1000<=1e6;
+}
+function registerToolWear(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','axis','sign','specificProxyUJPerG'].includes(k))&&[0,1,2].includes(c.axis)&&[-1,1].includes(c.sign)&&nat(c.specificProxyUJPerG,1e12)&&c.specificProxyUJPerG>0,'surface wear policy declaration');
+ const a=actor(s,c.actor),b=body(s,c.bodyId);
+ req(wearSolid(s,b)&&!surfaceWearHistory(s).some(x=>x.bodyId===b.id),'fresh homogeneous solid box wear policy');access(a,b);
+ return {bodyId:b.id,actorId:a.id,axis:c.axis,sign:c.sign,specificProxyUJPerG:c.specificProxyUJPerG,shape:copy(b.shape),massG:slot(s,b.id).grams.flat().reduce((n,g)=>n+g,0),workUJ:0,model:'explicit calibrated proxy threshold required; no physical wear coefficient inferred'};
+}
+function abradeSolid(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','maxGrams'].includes(k))&&id(c.newBodyId)&&nat(c.maxGrams,1e6)&&c.maxGrams>0,'abrasion declaration');
+ const a=actor(s,c.actor),b=body(s,c.bodyId),history=surfaceWearHistory(s).find(x=>x.bodyId===b.id);
+ req(history&&history.actorId===a.id&&history.status==='active'&&wearSolid(s,b)&&history.eligibleG>0,'unspent observed wear dose required');
+ req(!s.links.some(l=>l.a===b.id||l.b===b.id)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id),'abrasion requires no attached structural constraints');
+ const grips=s.mechanics.grips.filter(g=>g.a===b.id||g.b===b.id);
+ req(grips.every(g=>g.b===b.id&&(g.status!=='active'||actorOwnsBody(s,a.id,g.a)&&g.axisALocal===undefined)),'simple owned grip required');
+ req(!s.matter.slots.some(x=>x.id===c.newBodyId)&&!s.mechanics.bodies.some(x=>x.id===c.newBodyId)&&s.mechanics.bodies.length<128,'fresh abrasion fragment');
+ const removedG=Math.min(c.maxGrams,history.eligibleG),remainingG=history.massG-removedG,ratio={numerator:remainingG,denominator:history.massG};
+ const cut=partitionBox([0,0,0],b.shape.halfM,history.axis,history.sign===1?ratio:{numerator:removedG,denominator:history.massG});
+ const local=[{halfM:cut.leftHalf,centre:cut.left},{halfM:cut.rightHalf,centre:cut.right}];
+ if(history.sign===-1)local.reverse();
+ const rot=v=>rotateWearVector(b.orientation,v),inverse=v=>rotateWearVector([b.orientation[0],...mul(b.orientation.slice(1),-1)],v);
+ const pos=local.map(p=>add(b.positionM,rot(p.centre)));
+ const omega=mixedRigidInertia(b).angularRadps,omegaLocal=inverse(omega),before=matter.audit(s.matter),mechanicalBefore=energy(s);
+ access(a,b,...pos.map(positionM=>({positionM})));
+ // All material and rigid-field quantities are split at the same time boundary.
+ const op=matter.step(s.matter,{id:c.id,kind:'split-bulk',expectedRevision:s.matter.revision,actor:a.id,slot:b.id,otherId:c.newBodyId,positionM:pos[0],otherPositionM:pos[1],partitionRatio:ratio});
+ req(!op.retry,'unexpected matter retry');s.matter=op.state;
+ const fragments=[b.id,c.newBodyId].map((id,i)=>{
+  const p=local[i],m=mass(slot(s,id)),inertia=p.halfM.map((_,j)=>m/3*(p.halfM[(j+1)%3]**2+p.halfM[(j+2)%3]**2)),angularMomentum=rot(inertia.map((v,j)=>v*omegaLocal[j]));
+  return cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:[{...b,id,positionM:pos[i],shape:{kind:'box',halfM:p.halfM},massKg:m,velocityMps:add(b.velocityMps,cross(omega,sub(pos[i],b.positionM))),angularMomentum}],actuators:[]}).bodies[0];
+ });
+ const P=bs=>bs.reduce((n,x)=>add(n,mul(x.velocityMps,x.massKg)),[0,0,0]),J=bs=>bs.reduce((n,x)=>add(n,add(x.angularMomentum,cross(sub(x.positionM,b.positionM),mul(x.velocityMps,x.massKg)))),[0,0,0]);
+ const dP=sub(P(fragments),P([b])),dJ=sub(J(fragments),J([b]));
+ req(norm(dP)<=1e-9*Math.max(1,norm(P([b])))&&norm(dJ)<=1e-9*Math.max(1,norm(J([b]))),'abrasion momentum closure');
+ for(const g of grips){
+  const next=sub(g.anchorBLocalM,local[0].centre);
+  req(g.status!=='active'||next.every((v,i)=>Math.abs(v)<=local[0].halfM[i]+.0001),'abrasion removes active grip anchor');
+  g.anchorBLocalM=next;
+ }
+ const depth=(a,b)=>Math.max(0,...convexWorldManifold(a,b).map(p=>p.depthM));
+ req(depth(...fragments)<=.0001,'abrasion seam penetration');
+ for(const other of s.mechanics.bodies.filter(x=>x.id!==b.id))for(const child of fragments)req(depth(child,other)<=Math.max(.0001,depth(b,other)+1e-8),'abrasion increases penetration');
+ s.mechanics.bodies=s.mechanics.bodies.map(x=>x.id===b.id?fragments[0]:x);s.mechanics.bodies.push(fragments[1]);s.mappedIds.push(c.newBodyId);
+ const mechanicalEnergyChangeJ=energy(s)-mechanicalBefore;
+ req(Math.abs(mechanicalEnergyChangeJ)<=1e-8*Math.max(1,Math.abs(mechanicalBefore)),'abrasion mechanical energy closure');
+ const workUJ=fabricationDebit(s,actor(s,c.actor),removedG);
+ req(JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(before.constituentG),'abrasion constituent closure');
+ const consumedProxyUJ=removedG*history.specificProxyUJPerG,archivedProxyUJ=history.availableProxyUJ-consumedProxyUJ;
+ return {bodyId:b.id,newBodyId:c.newBodyId,actorId:a.id,axis:history.axis,sign:history.sign,epoch:history.epoch,removedG,massGAfter:remainingG,shapeAfter:copy(fragments[0].shape),availableProxyUJ:history.availableProxyUJ,consumedProxyUJ,archivedProxyUJ,workUJ,momentumDeltaKgMps:dP,angularMomentumDeltaKgM2ps:dJ,mechanicalEnergyChangeJ,physicalTimeDeltaS:0,fragments:fragments.map(x=>({bodyId:x.id,massKg:x.massKg,shape:x.shape,positionM:x.positionM,velocityMps:x.velocityMps,angularMomentum:x.angularMomentum})),model:'reduced local-face slab shedding from observed friction proxy; rigid velocity field preserved; not microscopic fracture or exact dissipation'};
+}
+
 function remeshRestingBody(s,c){
  req(s.version===5,'cinematica world required');const a=actor(s,c.actor),b=body(s,c.body),x=slot(s,b.id);
  req(mapped(s,b.id)&&!actorForBody(s,b.id)&&zero(b.velocityMps)&&zero(b.angularMomentum)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id)&&!active(s,b.id),'resting unowned unconstrained stock required');access(a,b);
@@ -525,7 +579,7 @@ function advance(s,c){
   const toolBefore=toolPairs.length?observeInstrumentContactGeometry(s,toolPairs):null;
   const r=model(s).step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations,...(s.version>=2?{skinM:c.skinM??.0001,maxSteps:c.maxSteps??4096}:{}),...(s.version>=4?{actuationSteps:1,wrenches:attenuation.wrenches}:{}),...(s.version===5?{contractions:attenuation.contractions,...(locomotion||toolPairs.length?{observeMobileReactions:true}:{}),...(c.observeToolFriction?{toolFrictionPairs:toolPairs}:{}),...(locomotion||c.equilibrium!==undefined?{equilibrium:c.equilibrium??null}:{}),...(kernel!=='reference'?{kernel,compiled:true,accelerator:true,topology:cin.compileTopology(s.mechanics)}:{})}:{})});
   if(kernel!=='reference')gripFallbackSubsteps+=(r.report.execution??[]).reduce((n,e)=>n+(e.nucleus?.gripFallbackSubsteps??0),0);
-  if(locomotion)nativeSamples.push({report:r.report,linkImpulses});s.mechanics=r.state;if(toolPairs.length)toolContactLoads.push(...instrumentContactLoads(toolPairs,toolBefore,observeInstrumentContactGeometry(s,toolPairs),r.report,h,k));if(c.observeToolFriction)for(const sample of r.report.constraints)for(const f of sample.toolFriction??[])toolFriction.push({...f,outerSubstep:k,durationS:h});workUnits+=r.report.work+s.links.length;req(workUnits<=L.work,'work cap');
+  if(locomotion)nativeSamples.push({report:r.report,linkImpulses});s.mechanics=r.state;if(toolPairs.length)toolContactLoads.push(...instrumentContactLoads(toolPairs,toolBefore,observeInstrumentContactGeometry(s,toolPairs),r.report,h,k));if(c.observeToolFriction)for(const sample of r.report.constraints)for(const f of sample.toolFriction??[])toolFriction.push({...f,toolShape:copy(body(s,f.toolBodyId).shape),toolMassG:slot(s,f.toolBodyId).grams.flat().reduce((n,g)=>n+g,0),outerSubstep:k,durationS:h});workUnits+=r.report.work+s.links.length;req(workUnits<=L.work,'work cap');
   if(s.version===3)gripReports.push({outerSubstep:k,grips:r.report.grips});
   if(s.version>=4){externalChangeJ+=r.report.externalChangeJ;gripReports.push({outerSubstep:k,constraints:r.report.constraints});for(const x of s.actorBindings){const a=actor(s,x.actorId),ledger=s.mechanics.actuators.find(y=>y.body===x.bodyId),debit=a.workUJ-ledger.remainingUJ;req(nat(debit,a.workUJ)&&ledger.spentUJ===a.spentUJ+debit,'actuator debit');a.workUJ-=debit;a.spentUJ+=debit;}for(const x of r.report.receipts)actuationReceipts.push({...x,outerSubstep:k});}
   projection+=r.report.projectionChangeJ;impulse+=r.report.impulseChangeJ;free+=r.report.freeDriftJ;
@@ -554,6 +608,8 @@ function stepWorld(state,command){
  else if(command.kind==='release-anatomy')r=releaseAnatomy(s,command);
  else if(command.kind==='materialize-solid-stock')r=fabricationMaterialize(s,command);
  else if(command.kind==='cut-solid-body')r=fabricationCut(s,command);
+ else if(command.kind==='register-tool-wear')r=registerToolWear(s,command);
+ else if(command.kind==='abrade-solid-body')r=abradeSolid(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);

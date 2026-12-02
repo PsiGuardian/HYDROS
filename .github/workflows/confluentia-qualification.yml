@@ -7,6 +7,7 @@ on:
       - 'fabricatio-geometry.js'
       - 'artifex-tool.js'
       - 'instrumentum.js'
+      - 'attritio.js'
       - 'fabricatio.js'
       - 'exsecutio.js'
       - 'compositio.js'

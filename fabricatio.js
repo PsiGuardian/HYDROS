@@ -5,6 +5,7 @@ import {physicalCompositionPort as composition} from './exsecutio.js';
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {dynamicCompositionPort as dynamic} from './compositio.js';
 import {instrumentHistory} from './instrumentum.js';
+import {surfaceWearHistory} from './attritio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS FABRICATIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const sum=a=>a.reduce((n,x)=>n+x,0);
@@ -52,4 +53,4 @@ export function prepareDynamicFabrication(s,program){
  const delta=sorted([...new Set([...old.keys(),...now.keys()])]).filter(id=>JSON.stringify(old.get(id))!==JSON.stringify(now.get(id))).map(id=>({slotId:id,before:old.get(id)??null,after:now.get(id)??null}));
  return {...candidate,domain:'fabrication-inventory',observation:after,delta};
 }
-export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));}});
+export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));}});
