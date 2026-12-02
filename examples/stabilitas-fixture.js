@@ -1,0 +1,14 @@
+import {createEventFixture} from './locomotio-event-fixture.js';
+import {stabilitasPort as p} from '../locomotio-event.js';
+export function createStabilitasFixture({sampleS=.004,actuationSteps=2,floorFriction=1,workUJ=1e8,extensionM=-.06,maxPhaseSamples=Math.round(.48/sampleS),maxRecoveryAttempts=2,lossSamples=Math.ceil(.032/sampleS),maxLateralM=.25,maxHeadingRad=.5}={}){
+ const e=createEventFixture({floorFriction,workUJ,sampleS,holdSamples:Math.round(.008/sampleS),maxPhaseSamples});
+ return p.create(e.mechanics,{...e.profile,actuationSteps,extensionM},{headingBodyId:'pelvis',maxLateralM,maxHeadingRad,lossSamples,recoveryHoldSamples:Math.ceil(.012/sampleS),recoveryMaxSamples:Math.ceil(.48/sampleS),maxRecoveryAttempts});
+}
+export function runStabilitasFixture(options={},goal=4,maxSamples=1200){
+ let s=createStabilitasFixture(options),start=p.observe(s).direction.centreOfMassM,workUJ=0,activationUJ=0,mechanicalWorkUJ=0,maxMomentumResidual=0,maxClosureJ=0,maxLateralM=0,maxHeadingRad=0,transitions=[];
+ for(let k=0;k<maxSamples&&s.mode!=='stalled'&&s.event.completedSteps<goal;k++){
+  const o=p.step(s),r=o.receipt;s=o.state;workUJ+=r.workUJ;activationUJ+=r.activationUJ;mechanicalWorkUJ+=r.mechanicalWorkUJ;maxMomentumResidual=Math.max(maxMomentumResidual,Math.hypot(...r.momentumResidualKgMps));maxClosureJ=Math.max(maxClosureJ,Math.abs(r.solver.closureJ));maxLateralM=Math.max(maxLateralM,Math.abs(r.direction.lateralOffsetM));maxHeadingRad=Math.max(maxHeadingRad,Math.abs(r.direction.headingRad??Math.PI));if(r.transition)transitions.push({tick:s.event.tick,...r.transition});
+ }
+ const end=p.observe(s),displacementM=end.direction.centreOfMassM.map((x,i)=>x-start[i]);
+ return {state:s,report:{mode:s.mode,reason:s.reason,phase:s.event.phase,completedSteps:s.event.completedSteps,samples:s.event.tick,timeS:s.event.mechanics.timeS,displacementM,workUJ,activationUJ,mechanicalWorkUJ,maxMomentumResidual,maxClosureJ,maxLateralM,maxHeadingRad,recoveryTotal:s.recoveryTotal,joulesPerForwardMetre:displacementM[0]>1e-6?workUJ/1e6/displacementM[0]:null,transitions}};
+}

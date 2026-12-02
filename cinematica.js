@@ -53,10 +53,13 @@ export function observeBalance(s,{bodyIds,supportIds}){
 }
 import {convexWorldManifold as contact} from './rigid-contact.js';
 // Explicit sampled feedback from measured joint state. Never writes poses.
-export function feedbackContraction(s,{jointId,target,kp,kd,activationCostW,coactivation=0}){
- validate(s);const j=s.joints.find(j=>j.id===jointId);req(j&&j.kind!=='ball'&&j.maxMotorEffort>0&&num(target,j.min,j.max)&&num(kp,0,1e8)&&num(kd,0,1e8)&&num(activationCostW,0,1e6)&&num(coactivation,0,.5),'feedback parameters');
- const a=s.bodies.find(b=>b.id===j.a),b=s.bodies.find(b=>b.id===j.b),f=joints.observe(v7(s)).find(x=>x.id===jointId);
- const wa=mixedRigidInertia(a).angularRadps,wb=mixedRigidInertia(b).angularRadps,n=f.axisWorld;
+export function feedbackContraction(s,options){
+ validate(s);return feedbackMeasured(s,options,joints.observe(v7(s)),new Map());
+}
+function feedbackMeasured(s,{jointId,target,kp,kd,activationCostW,coactivation=0},frames,inertias){
+ const j=s.joints.find(j=>j.id===jointId);req(j&&j.kind!=='ball'&&j.maxMotorEffort>0&&num(target,j.min,j.max)&&num(kp,0,1e8)&&num(kd,0,1e8)&&num(activationCostW,0,1e6)&&num(coactivation,0,.5),'feedback parameters');
+ const a=s.bodies.find(b=>b.id===j.a),b=s.bodies.find(b=>b.id===j.b),f=frames.find(x=>x.id===jointId);
+ const w=b=>{if(!inertias.has(b.id))inertias.set(b.id,mixedRigidInertia(b).angularRadps);return inertias.get(b.id);};const wa=w(a),wb=w(b),n=f.axisWorld;
  const add=(a,b)=>a.map((x,i)=>x+b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  const q=j.kind==='hinge'?f.angleRad:f.displacementM;
  const va=add(a.velocityMps,cross(wa,sub(f.anchorAWorldM,a.positionM))),vb=add(b.velocityMps,cross(wb,sub(f.anchorBWorldM,b.positionM)));
@@ -65,4 +68,8 @@ export function feedbackContraction(s,{jointId,target,kp,kd,activationCostW,coac
  const error=target-q,raw=kp*error-kd*rate,max=(1-2*coactivation)*j.maxMotorEffort,effort=Math.max(-max,Math.min(max,raw)),u=effort/j.maxMotorEffort;
  return {command:{jointId,positive:coactivation+Math.max(0,u),negative:coactivation+Math.max(0,-u),activationCostW},measurement:{coordinate:q,rate,error,unit:j.kind==='hinge'?'rad':'m',requestedEffort:raw,boundedEffort:effort,saturated:Math.abs(raw)>max}};
 }
-export const cinematicaPort=Object.freeze({version:1,create:createCinematica,attachGrip:attachCinematicaGrip,releaseGrip:releaseCinematicaGrip,attachJoint:attachCinematicaJoint,detachJoint:detachCinematicaJoint,step:stepCinematica,observe:observeCinematica,balance:observeBalance,feedback:feedbackContraction});
+export function feedbackContractions(s,options){
+ validate(s);req(Array.isArray(options)&&options.length<=32&&new Set(options.map(x=>x.jointId)).size===options.length,'feedback batch');
+ const frames=joints.observe(v7(s)),inertias=new Map();return options.map(o=>feedbackMeasured(s,o,frames,inertias));
+}
+export const cinematicaPort=Object.freeze({version:1,create:createCinematica,attachGrip:attachCinematicaGrip,releaseGrip:releaseCinematicaGrip,attachJoint:attachCinematicaJoint,detachJoint:detachCinematicaJoint,step:stepCinematica,observe:observeCinematica,balance:observeBalance,feedback:feedbackContraction,feedbackBatch:feedbackContractions});

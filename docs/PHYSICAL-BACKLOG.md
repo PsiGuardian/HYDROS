@@ -168,3 +168,5 @@ LOCOMOTIO: first LOC-01/02/03/07 increment, native five-body bilateral fixture, 
 LOC-02/04: eventLocomotioPort v2, native feedback phases with two-sample witnesses and timeout; directional progression fixture and frictionless negative control. No periodic stability, general terrain or full recovery claim. See LOCOMOTIO-II-v2.md.
 
 LOC-04/08 validation: 4 and 8 alternating steps in the baseline fixture; 2 ms refinement stalls after 3 steps. No convergence or stable gait claim. [Measured results and reproducibility](LOCOMOTIO-II-VALIDATION.md).
+
+STA-01/04: STABILITAS v3 hysteresis and bounded double-support recovery. STA-02/03 direction observation/guard only, no lateral/yaw control. STA-05/07 refined fixture; STA-08 batch feedback. STA-06 terrain still open. See STABILITAS-v3.md.

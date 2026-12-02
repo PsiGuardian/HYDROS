@@ -64,3 +64,67 @@ export function stepEventLocomotio(s){
 }
 export function observeEventLocomotio(s){const {obs,floor}=validate(s);return copy({version:2,tick:s.tick,phase:s.phase,status:s.status,swingFootId:s.profile.feet[s.swing],completedSteps:s.completedSteps,phaseSamples:s.phaseSamples,witnessSamples:s.witnessSamples,physicalTimeS:s.mechanics.timeS,feet:s.profile.feet.map((id,i)=>({id,clearanceM:footClearances(s.mechanics,s.profile,floor)[i]})),joints:obs.joints,actuators:obs.actuators});}
 export const eventLocomotioPort=Object.freeze({version:2,create:createEventLocomotio,commands:eventLocomotioCommands,step:stepEventLocomotio,observe:observeEventLocomotio});
+
+// STABILITAS: opt-in v3 controller around the unchanged v2 event profile.
+// The nested native event snapshot is the sole mechanical state.
+function direction(s){
+ const b=s.event.mechanics.bodies.find(b=>b.id===s.config.headingBodyId),q=b.orientation;
+ const x=1-2*(q[2]**2+q[3]**2),z=2*(q[1]*q[3]-q[0]*q[2]);
+ const mobile=s.event.mechanics.bodies.filter(b=>!b.fixed),mass=mobile.reduce((n,b)=>n+b.massKg,0);
+ const com=[0,1,2].map(i=>mobile.reduce((n,b)=>n+b.massKg*b.positionM[i],0)/mass);
+ const lateralVelocityMps=mobile.reduce((n,b)=>n+b.massKg*b.velocityMps[2],0)/mass;
+ return {centreOfMassM:com,lateralOffsetM:com[2]-s.originM[2],lateralVelocityMps,headingRad:Math.hypot(x,z)>1e-8?Math.atan2(z,x):null};
+}
+function validateStabilitas(s){
+ req(s?.version===3&&s.event?.version===2&&['gait','recovering','stalled'].includes(s.mode),'stabilitas state');
+ const data=validate(s.event),p=s.event.profile,c=s.config;
+ req(c&&data.ids.has(c.headingBodyId)&&!data.ids.get(c.headingBodyId).fixed&&num(c.maxLateralM,.001,100)&&num(c.maxHeadingRad,.001,Math.PI)&&integer(c.lossSamples,1,2048)&&integer(c.recoveryHoldSamples,1,2048)&&integer(c.recoveryMaxSamples,c.recoveryHoldSamples,2048)&&integer(c.maxRecoveryAttempts,0,8),'stabilitas config');
+ req(Array.isArray(s.originM)&&s.originM.length===3&&s.originM.every(x=>Number.isFinite(x))&&Array.isArray(s.contactLatch)&&s.contactLatch.length===2&&s.contactLatch.every(x=>['unknown','loaded','unloaded'].includes(x))&&Array.isArray(s.clearLatch)&&s.clearLatch.length===2&&s.clearLatch.every(x=>typeof x==='boolean'),'observations');
+ req(integer(s.lossCount,0,s.event.tick)&&integer(s.recoverySamples,0,s.event.tick)&&integer(s.recoveryWitness,0,s.recoverySamples)&&integer(s.attempts,0,c.maxRecoveryAttempts)&&integer(s.recoveryTotal,s.attempts,s.event.tick),'counters');
+ req(Array.isArray(s.holdHipM)&&s.holdHipM.length===2&&s.holdHipM.every((q,i)=>{const j=data.obs.joints.find(j=>j.id===p.legs[i].advance.jointId);return num(q,j.min,j.max);}), 'hold coordinates');
+ req((s.mode==='stalled')===(s.event.status==='stalled'),'status agreement');
+ req(s.lastFeet===null||Array.isArray(s.lastFeet)&&s.lastFeet.length===2&&s.lastFeet.every((f,i)=>f.id===p.feet[i]&&Number.isFinite(f.meanVerticalReactionN)&&Number.isFinite(f.clearanceM)),'last feet');
+ return data;
+}
+export function createStabilitas(mechanics,profile,config){
+ const event=createEventLocomotio(mechanics,profile),s={version:3,event,config:copy(config),mode:'gait',originM:[0,0,0],holdHipM:[0,0],contactLatch:['unknown','unknown'],clearLatch:[false,false],lossCount:0,recoverySamples:0,recoveryWitness:0,attempts:0,recoveryTotal:0,lastFeet:null,reason:null};
+ validateStabilitas(s);s.originM=direction(s).centreOfMassM;return copy(s);
+}
+function observedHips(s,obs){return s.event.profile.legs.map(l=>{const j=obs.joints.find(j=>j.id===l.advance.jointId);return Math.max(j.min,Math.min(j.max,j.displacementM));});}
+function stabilitasTargets(s){
+ const e=s.event,p=e.profile,forward=['advance','land','settle'].includes(e.phase),raised=['unload','lift','advance'].includes(e.phase);
+ return p.legs.flatMap((l,i)=>[{...l.advance,target:s.mode==='recovering'||!forward?s.holdHipM[i]:i===e.swing?p.strideM:-p.strideM},{...l.lift,target:s.mode==='gait'&&raised&&i===e.swing?p.retractionM:p.extensionM}]);
+}
+export function stabilitasCommands(s){validateStabilitas(s);req(s.mode!=='stalled','controller stalled');const t=stabilitasTargets(s);return cin.feedbackBatch(s.event.mechanics,t).map((f,i)=>({...f,target:t[i].target}));}
+export function stepStabilitas(s){
+ const {floor}=validateStabilitas(s);req(s.mode!=='stalled'&&s.event.tick<1e9,'controller stalled or tick cap');
+ const e=s.event,p=e.profile,c=s.config,t=stabilitasTargets(s),commands=cin.feedbackBatch(e.mechanics,t).map((f,i)=>({...f,target:t[i].target})),o=advanceLocomotioSample(e.mechanics,p,commands),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
+ const contactLatch=feet.map((f,i)=>f.meanVerticalReactionN>=p.supportN?'loaded':f.meanVerticalReactionN<=p.unloadN?'unloaded':s.contactLatch[i]);
+ const clearLatch=clear.map((x,i)=>x>=p.liftClearanceM?true:x<=p.advanceClearanceM?false:s.clearLatch[i]);
+ const next={...s,event:{...e,mechanics:o.mechanics,tick:e.tick+1,phaseSamples:e.phaseSamples+1},contactLatch,clearLatch,lastFeet:feet};let transition=null;
+ const stop=reason=>{next.mode='stalled';next.reason=reason;next.event.status='stalled';transition={from:e.phase,to:null,reason,completedStep:false};};
+ const beginRecovery=reason=>{if(s.attempts>=c.maxRecoveryAttempts){stop(reason);return;}next.mode='recovering';next.reason=reason;next.holdHipM=observedHips(s,obs);next.attempts++;next.recoveryTotal++;next.recoverySamples=0;next.recoveryWitness=0;next.lossCount=0;next.event.phaseSamples=0;next.event.witnessSamples=0;transition={from:e.phase,to:'recovering',reason,completedStep:false};};
+ const d=direction(next);
+ if(d.headingRad===null||Math.abs(d.headingRad)>c.maxHeadingRad||Math.abs(d.lateralOffsetM)>c.maxLateralM)stop('direction-envelope');
+ else if(s.mode==='recovering'){
+  next.recoverySamples++;const good=feet.every((f,i)=>contactLatch[i]==='loaded'&&f.meanVerticalReactionN>p.supportN&&f.clearanceM<p.landClearanceM);
+  next.recoveryWitness=good?s.recoveryWitness+1:0;
+  if(next.recoveryWitness>=c.recoveryHoldSamples){next.mode='gait';next.event.phase='unload';next.event.phaseSamples=0;next.event.witnessSamples=0;next.reason=null;next.lossCount=0;transition={from:'recovering',to:'unload',reason:'double-support-restored',completedStep:false};}
+  else if(next.recoverySamples>=c.recoveryMaxSamples)stop('recovery-timeout');
+ }else{
+  const i=e.swing,loss=e.phase==='advance'&&(!clearLatch[i]||contactLatch[i]==='loaded');
+  next.lossCount=loss?s.lossCount+1:0;
+  const met=witness(e,o.receipt,obs,clear)&&(['lift','advance'].includes(e.phase)?clearLatch[i]&&contactLatch[i]==='unloaded':true);
+  next.event.witnessSamples=met?e.witnessSamples+1:0;
+  if(next.event.witnessSamples>=p.holdSamples){
+   const done=e.phase==='settle',phase=done?'unload':phases[phases.indexOf(e.phase)+1];transition={from:e.phase,to:phase,swingFootId:p.feet[i],completedStep:done,witnessSamples:next.event.witnessSamples};
+   next.event={...next.event,phase,phaseSamples:0,witnessSamples:0,completedSteps:e.completedSteps+(done?1:0),swing:done?1-i:i};next.lossCount=0;
+   if(done){next.holdHipM=[0,1].map(k=>k===i?p.strideM:-p.strideM);next.attempts=0;}
+  }else if(next.lossCount>=c.lossSamples)beginRecovery('swing-clearance-lost');
+  else if(next.event.phaseSamples>=p.maxPhaseSamples)beginRecovery('phase-timeout');
+ }
+ validateStabilitas(next);
+ return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition}});
+}
+export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventLocomotio(s.event),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,direction:direction(s)});}
+export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});
