@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas,organogenesisPort as org} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas,organogenesisPort as org,adaptationProposal} from '../index.js';
 const z=[0,0,0],shape=g=>({kind:'box',halfM:[.05,.05+g*.00005,.05]});
 export function createPulsatioFixture({workUJ=1000000,headPa=1000}={}){
  const reg=new HydrosMaterials();for(const [id,density] of [['matrix',2000],['water',1000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -203,4 +203,31 @@ test('PHY-09/10: native pressure regulation resumes funded circulation after a t
  assert.deepEqual(pw.audit(s).constituentG,before.constituentG);
  assert.equal(before.workRemainingUJ-pw.audit(s).workRemainingUJ,v.ledger.pumpWorkUJ+v.ledger.handlingWorkUJ);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('ADA-02/03/04/05/09: persistent evidence permits paid bounded durable calibration, with exact replay',()=>{
+ const cfg=structuredClone(regulatedFixture().genesis);
+ const n=cfg.vascularPolicy[0];n.pump.regulation.adaptation={windowSamples:4,stepPPM:50000,minTargetPPM:100000,maxTargetPPM:500000,initialConductancePPM:1000,workUJPer1000PPM:2};
+ let s=pw.create(cfg);const base=pw.audit(s);
+ for(let i=0;i<4;i++){const {a,c}=sample(s,i);s=pw.step(a,c).state;}
+ const m=vas.observe(s,'ring').adaptation;
+ assert.equal(m.samples,4);assert.equal(m.regions.find(r=>r.bodyId==='b').deficitSamples,4);
+ const proposed=adaptationProposal(m,'conductance','ab');assert.equal(proposed.workUJ,100);
+ const before=pw.audit(s),snapshot=JSON.stringify(s);
+ const c=cmd(s,'adapt-conductance','adapt-physiology',{actor:'agent',networkId:'ring',adaptationKind:'conductance',targetId:'ab'});
+ const out=pw.step(s,c),v=vas.observe(out.state,'ring');
+ assert.equal(v.adaptation.edges.find(e=>e.edgeId==='ab').conductancePPM,51000);
+ assert.equal(before.workRemainingUJ-pw.audit(out.state).workRemainingUJ,100);
+ assert.deepEqual(pw.audit(out.state).constituentG,base.constituentG);assert.equal(JSON.stringify(s),snapshot);
+ assert.ok(pw.step(out.state,c).retry);
+ assert.throws(()=>pw.step(out.state,cmd(out.state,'too-early','adapt-physiology',{actor:'agent',networkId:'ring',adaptationKind:'target',targetId:'b'})),/fresh full evidence window/);
+ s=out.state;
+ for(let i=4;i<8;i++){const {a,c}=sample(s,i);s=pw.step(a,c).state;}
+ const next=vas.observe(s,'ring').adaptation,proposal=adaptationProposal(next,'target','b');
+ const b=pw.step(s,cmd(s,'adapt-target','adapt-physiology',{actor:'agent',networkId:'ring',adaptationKind:'target',targetId:'b'}));
+ const after=vas.observe(b.state,'ring');assert.equal(after.adaptation.regions.find(r=>r.bodyId==='b').targetFillPPM,150000);
+ assert.equal(proposal.workUJ,100);assert.equal(after.adaptation.workUJ,200);
+ assert.equal(after.regulation.regions.find(r=>r.bodyId==='b').targetG,51);
+ assert.deepEqual(org.observe(b.state,'agent').functionalGroups[0].adaptation,after.adaptation);
+ assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
 });

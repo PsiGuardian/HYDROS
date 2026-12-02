@@ -1,9 +1,11 @@
 // PHYSIOLOGIA: bounded sampled negative feedback, no parallel physical state.
+import {validateAdaptation} from './adaptatio.js';
 const MAX=1000000,req=(x,m)=>{if(!x)throw RangeError('HYDROS PHYSIOLOGIA: '+m)};
 const ppm=x=>Number.isSafeInteger(x)&&x>=0&&x<=MAX;
 const clamp=x=>Math.max(0,Math.min(MAX,x));
 export function validateRegulation(p){
- req(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['targetFillPPM','minConductancePPM','minHeadPPM','rebalanceRateUJPerS'].includes(k))&&(p.rebalanceRateUJPerS===undefined||Number.isSafeInteger(p.rebalanceRateUJPerS)&&p.rebalanceRateUJPerS>0&&p.rebalanceRateUJPerS<=1e9)&&ppm(p.targetFillPPM)&&p.targetFillPPM>0&&p.targetFillPPM<MAX&&ppm(p.minConductancePPM)&&ppm(p.minHeadPPM),'regulation policy');
+ req(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['targetFillPPM','minConductancePPM','minHeadPPM','rebalanceRateUJPerS','adaptation'].includes(k))&&(p.rebalanceRateUJPerS===undefined||Number.isSafeInteger(p.rebalanceRateUJPerS)&&p.rebalanceRateUJPerS>0&&p.rebalanceRateUJPerS<=1e9)&&ppm(p.targetFillPPM)&&p.targetFillPPM>0&&p.targetFillPPM<MAX&&ppm(p.minConductancePPM)&&ppm(p.minHeadPPM),'regulation policy');
+ if(p.adaptation!==undefined)validateAdaptation(p.adaptation);
  return p;
 }
 export function regionalPressureSignal(c,p){
@@ -21,9 +23,9 @@ export function edgeRegulation(from,to,p){
  const capG=urgencyPPM>0?Math.min(from.donatableG,to.deficitG):0;
  return {urgencyPPM,conductancePPM:capG>0?factor(p.minConductancePPM):0,headPPM:capG>0?factor(p.minHeadPPM):0,capG};
 }
-export function observePressureRegulation(compartments,p){
+export function observePressureRegulation(compartments,p,adaptation=null){
  validateRegulation(p);
- const regions=compartments.map(c=>regionalPressureSignal(c,p));
+ const regions=compartments.map(c=>regionalPressureSignal(c,adaptation?{...p,targetFillPPM:adaptation.regions.find(r=>r.bodyId===c.bodyId).targetFillPPM}:p));
  return {version:1,policy:{...p},regions,totalDeficitG:regions.reduce((n,r)=>n+r.deficitG,0),status:regions.every(r=>r.deficitG===0)?'target-satisfied':'target-deficit',model:'bounded pressure feedback at native sample cadence; no setpoint guarantee'};
 }
 

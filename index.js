@@ -131,3 +131,5 @@ export {aeternitasPort,observeAeternitas} from './aeternitas.js';
 export {perturbatioPort,observePerturbatio} from './perturbatio.js';
 
 export * from './organogenesis.js';
+
+export {adaptationProposal} from './adaptatio.js';

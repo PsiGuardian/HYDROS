@@ -1,4 +1,5 @@
 import {convexWorldManifold} from './rigid-contact.js';
+import {adaptationState,adaptationProposal} from './adaptatio.js';
 import {validateRegulation,observePressureRegulation,edgeRegulation} from './physiologia.js';
 import {pumpFocusDeclarations,pumpFocusPhase,pumpContractionCount,stronglyConnected} from './organogenesis-pump.js';
 import {partitionFraction,partitionInteger,validateDifferentiation,partitionFaceWithinRoundoff} from './differentiatio.js';
@@ -109,14 +110,14 @@ export function observeVascularNetwork(s,networkId){
  const period=n.pump?n.pump.contractSamples+n.pump.relaxSamples:1,phaseIndex=((ledger.samples-delay)%period+period)%period;
  const pumpFoci=n.pump?.additionalFoci?pumpFocusDeclarations(n.pump).map(f=>pumpFocusPhase(n.pump,f,ledger.samples)):null;
  const complianceEnergyJ=compartments.reduce((sum,c)=>sum+volumePerG*.5*c.stiffnessPaPerG*(c.liquidG-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2,0);
- const regulation=n.pump?.regulation?observePressureRegulation(compartments,n.pump.regulation):null;
+ const adaptation=adaptationState(s,n),regulation=n.pump?.regulation?observePressureRegulation(compartments,n.pump.regulation,adaptation):null;
  const edges=n.edges.map(e=>{
   const basePPM=aeternitas?Math.min(...aeternitas.regions.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.vascularPPM)):1000000;
   const exposurePPM=exposure?Math.max(...exposure.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.exposurePPM)):0;
   const factorPPM=Math.floor(basePPM*(1000000-exposurePPM)/1000000);
   return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas||exposure?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*(factorPPM/1000000),effectiveMaxRateGps:e.maxRateGps*(factorPPM/1000000)}:{})};
  });
- return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,...(topology?{topologyRevision:topology.topologyRevision}:{}),...(partition?{compartmentPartition:copy(partition)}:{}),...(partitions.length>1?{compartmentPartitions:copy(partitions)}:{}),elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(regulation?{regulation}:{}),...(pumpFoci?{pumpFoci}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
+ return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,...(topology?{topologyRevision:topology.topologyRevision}:{}),...(partition?{compartmentPartition:copy(partition)}:{}),...(partitions.length>1?{compartmentPartitions:copy(partitions)}:{}),elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(adaptation?{adaptation}:{}),...(regulation?{regulation}:{}),...(pumpFoci?{pumpFoci}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
 export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
@@ -129,7 +130,7 @@ export function planVascularSample(s,networkId){
   const regulation=view.regulation?edgeRegulation(view.regulation.regions.find(r=>r.bodyId===from.bodyId),view.regulation.regions.find(r=>r.bodyId===to.bodyId),view.regulation.policy):null;
   const factorPPM=e.vascularFactorPPM??1000000,headPa=nominalHeadPa*(factorPPM/1000000)*(regulation?regulation.headPPM/1000000:1);
   const dp=view.pump?Math.max(0,e.pressureDifferencePa+headPa):Math.abs(e.pressureDifferencePa);
-  const rateGps=Math.min(e.effectiveMaxRateGps??e.maxRateGps,(e.effectiveConductanceGPerPaS??e.conductanceGPerPaS)*(regulation?regulation.conductancePPM/1000000:1)*dp);
+  const rateGps=Math.min(e.effectiveMaxRateGps??e.maxRateGps,(e.effectiveConductanceGPerPaS??e.conductanceGPerPaS)*(view.adaptation?view.adaptation.edges.find(x=>x.edgeId===e.id).conductancePPM/1000000:1)*(regulation?regulation.conductancePPM/1000000:1)*dp);
   // Limit transfer to the amount at equal pressures, never overshoot.
   const equilibriumG=dp/(from.stiffnessPaPerG+to.stiffnessPaPerG);
   const cap=Math.min(equilibriumG,from.liquidG,to.capacityRemainingG,regulation?.capG??Infinity),prior=view.ledger.fractions[i];
@@ -176,7 +177,7 @@ export function reconfigureVascularEdges(s,c){
  auditVascularLedger(s);
  req(keys(c,['id','kind','expectedRevision','actor','networkId','edges']),'topology command');
  const n=declarations(s).find(n=>n.id===c.networkId),r=s.vascular.find(r=>r.networkId===c.networkId);
- req(n&&r&&n.actorId===c.actor&&!s.vascularPartitions?.some(p=>p.networkId===n.id),'network authority or active compartment partition');
+ req(n&&r&&n.actorId===c.actor&&!n.pump?.regulation?.adaptation&&!s.vascularPartitions?.some(p=>p.networkId===n.id),'network authority or active compartment partition');
  req(r.lastTimeS===s.mechanics.timeS,'reconfiguration requires sample boundary');
  req(Array.isArray(c.edges)&&c.edges.length===n.edges.length&&c.edges.every((e,i)=>keys(e,['edgeId','a','b'])&&e.edgeId===n.edges[i].id),'topology edge declaration');
  const edges=n.edges.map((e,i)=>({...e,a:c.edges[i].a,b:c.edges[i].b}));
@@ -190,6 +191,7 @@ export function reconfigureVascularEdges(s,c){
 }
 
 function partitionedNetwork(s,n,q){
+ req(!n.pump?.regulation?.adaptation,'adaptive history migration across topology unsupported');
  req(!n.pump?.additionalFoci&&!n.pump?.topologyMode,'complex pump topology partition unsupported');
  const c=n.compartments.find(x=>x.bodyId===q.bodyId);
  req(keys(q,['networkId','bodyId','newBodyId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps','partitionRatio','differentiation','splitTimeS'])&&c&&id(q.newBodyId)&&!n.compartments.some(x=>x.bodyId===q.newBodyId)&&id(q.seamEdgeId)&&!n.edges.some(e=>e.id===q.seamEdgeId)&&Array.isArray(q.childEdgeIds)&&new Set(q.childEdgeIds).size===q.childEdgeIds.length&&q.childEdgeIds.every(id=>n.edges.some(e=>e.id===id&&(e.a===q.bodyId||e.b===q.bodyId)))&&num(q.conductanceGPerPaS,1e-9,1e3)&&num(q.maxRateGps,1e-6,1e6),'partition declaration');
@@ -310,4 +312,16 @@ export function extendVascularNetwork(s,c){
  r.fractions.push({edgeId:e.id,from:null,carryG:0});
  auditVascularLedger(s);
  return {contractVersion:1,networkId:n.id,actorId:n.actorId,topologyRevision,edgesBefore:copy(n.edges),edgesAfter:copy(edges),addedEdge:copy(e),retainedTransportG:r.transportedG,retainedHandlingWorkUJ:r.handlingWorkUJ,physicalTimeDeltaS:0,mechanicalEnergyChangeJ:0,model:'passive transport law over existing physical contact; no new vessel construction'};
+}
+
+export function adaptPhysiology(s,c){
+ req(keys(c,['id','kind','expectedRevision','actor','networkId','adaptationKind','targetId']),'adaptation command');
+ const n=effectiveVascularPolicy(s,c.networkId),l=s.vascular.find(r=>r.networkId===n.id);
+ req(n.actorId===c.actor&&l.lastTimeS===s.mechanics.timeS,'adaptation requires owned sample boundary');
+ const memory=adaptationState(s,n),q=adaptationProposal(memory,c.adaptationKind,c.targetId);
+ const a=s.matter.actors.find(x=>x.id===c.actor);
+ const reserved=(s.perfusion??[]).filter(r=>s.genesis.vascularPolicy.find(n=>n.id===r.networkId).actorId===a.id).flatMap(r=>r.regions).reduce((n,r)=>n+r.remainingUJ,0);
+ req(a.workUJ-reserved>=q.workUJ,'unallocated adaptation work');
+ a.workUJ-=q.workUJ;a.spentUJ+=q.workUJ;
+ return {contractVersion:1,networkId:n.id,actorId:a.id,change:{kind:q.kind,id:q.id,beforePPM:q.beforePPM,afterPPM:q.afterPPM},sample:q.sample,workUJ:q.workUJ,physicalTimeDeltaS:0,materialDeltaG:0,model:'paid bounded calibration; no new material or nominal hydraulic capacity'};
 }
