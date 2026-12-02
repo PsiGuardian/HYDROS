@@ -534,26 +534,27 @@ test('ATT-05/07/08/09: measured face wear sheds a real solid fragment from a mov
  const v=cinematicaPhysicalWorldPort,s=v.create(c);
  const hold=v.step(s,{id:'att-wear-hold',kind:'funded-constrain',expectedRevision:0,actor:'agent',body:'b',group:'att-wear-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}).state;
  const registered=v.step(hold,{id:'att-wear-policy',kind:'register-tool-wear',expectedRevision:1,actor:'agent',bodyId:'b',axis:1,sign:-1,specificProxyUJPerG:1}).state;
- const wear={id:'att-wear-shed',kind:'abrade-solid-body',actor:'agent',bodyId:'b',newBodyId:'chip',maxGrams:1};
+ const wear={id:'att-wear-shed',kind:'abrade-solid-body',actor:'agent',bodyId:'b',newBodyId:'chip',maxGrams:50};
  assert.throws(()=>v.step(registered,{...wear,expectedRevision:registered.revision}),/unspent observed wear dose/);
  const sample=v.step(registered,{id:'att-wear-tick',kind:'advance',expectedRevision:registered.revision,durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[20,-10,0],torqueNm:z}],toolLoadPairs:[{toolBodyId:'b',workpieceBodyId:'blank'}],observeToolFriction:true}).state;
  const history=fabrica.observeWear(sample)[0],snap=JSON.stringify(sample);
- assert.ok(history.eligibleG>=1,JSON.stringify({history,friction:sample.journal.at(-1).receipt.result.toolFriction}));
+ assert.ok(history.eligibleG>=50,JSON.stringify({history,friction:sample.journal.at(-1).receipt.result.toolFriction}));
  assert.ok(Math.hypot(...sample.mechanics.bodies.find(x=>x.id==='b').velocityMps)>0);
+ assert.throws(()=>v.step(sample,{...wear,maxGrams:1,expectedRevision:sample.revision}),/fragment below native minimum half extent/);
  const out=v.step(sample,{...wear,expectedRevision:sample.revision}),r=out.receipt.result;
- assert.equal(r.removedG,1);assert.equal(r.workUJ,10);assert.ok(Math.hypot(...r.momentumDeltaKgMps)<1e-9&&Math.hypot(...r.angularMomentumDeltaKgM2ps)<1e-9);
+ assert.equal(r.removedG,50);assert.equal(r.workUJ,500);assert.ok(Math.hypot(...r.momentumDeltaKgMps)<1e-9&&Math.hypot(...r.angularMomentumDeltaKgM2ps)<1e-9);
  assert.ok(Math.abs(r.mechanicalEnergyChangeJ)<1e-8);
- assert.deepEqual(['b','chip'].map(id=>out.state.matter.slots.find(x=>x.id===id).grams[2][0]),[1999,1]);
+ assert.deepEqual(['b','chip'].map(id=>out.state.matter.slots.find(x=>x.id===id).grams[2][0]),[1950,50]);
  assert.ok(out.state.mechanics.grips.filter(g=>g.group==='att-wear-tool').every(g=>g.status==='active'));
  const h=fabrica.observeWear(out.state)[0];assert.equal(h.epoch,1);assert.equal(h.availableProxyUJ,0);assert.equal(h.creditedProxyUJ,h.consumedProxyUJ+h.archivedProxyUJ);
  assert.throws(()=>v.step(out.state,{...wear,id:'att-wear-repeat',newBodyId:'chip2',expectedRevision:out.state.revision}),/unspent observed wear dose/);
- assert.deepEqual(v.audit(out.state).constituentG,v.audit(sample).constituentG);assert.equal(v.audit(sample).workRemainingUJ-v.audit(out.state).workRemainingUJ,10);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(sample).constituentG);assert.equal(v.audit(sample).workRemainingUJ-v.audit(out.state).workRemainingUJ,500);
  assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(sample),snap);
  const harder=v.step(hold,{id:'att-wear-resistant-policy',kind:'register-tool-wear',expectedRevision:1,actor:'agent',bodyId:'b',axis:1,sign:-1,specificProxyUJPerG:1000000000}).state;
  const program={version:1,maxDurationS:.01,maxCommands:2,maxTransitions:4,budgets:[{actorId:'agent',maxWorkUJ:200000}],entry:'slide',nodes:[
  {id:'slide',kind:'native',command:{kind:'advance',durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[20,-10,0],torqueNm:z}],toolLoadPairs:[{toolBodyId:'b',workpieceBodyId:'blank'}],observeToolFriction:true},next:'eligible'},
- {id:'eligible',kind:'branch',condition:{kind:'surface-wear-eligible',bodyId:'b',minG:1},yes:'shed',no:'done'},
- {id:'shed',kind:'native',command:{kind:'abrade-solid-body',actor:'agent',bodyId:'b',newBodyId:'chip',maxGrams:1},next:'done'},
+ {id:'eligible',kind:'branch',condition:{kind:'surface-wear-eligible',bodyId:'b',minG:50},yes:'shed',no:'done'},
+ {id:'shed',kind:'native',command:{kind:'abrade-solid-body',actor:'agent',bodyId:'b',newBodyId:'chip',maxGrams:50},next:'done'},
  {id:'done',kind:'finish',conditions:[]}]};
  const result=praxis.compare([{id:'wearable',world:registered},{id:'resistant',world:harder}],{version:1,id:'att-wear',maxWorkUJ:200000,maxDurationS:.01,objectives:[{kind:'surface-wear-removed-at-most',bodyId:'b',maxG:0}],candidates:[{id:'slide',program}]});
  assert.deepEqual(result.results.map(r=>r.status),['objective-unmet','effective']);assert.equal(result.committed,false);
@@ -584,3 +585,5 @@ test('ATT-10: composite instrument transmits measured loads through two passive 
  const bad=structuredClone(program);bad.nodes.find(n=>n.id==='tick0').witnesses.at(-1).jointIds=['bd'];
  assert.throws(()=>fabrica.prepareDynamic(s,bad),/unmet physical witness instrument-load-path/);assert.equal(JSON.stringify(s),snap);
 });
+
+test('ATT-07: abrasion eligibility respects native shape resolution and dose quantization',async()=>{const {wearFragmentBounds}=await import('../attritio.js');const r=wearFragmentBounds(2000,.05);assert.ok(r.minG>=40&&r.minG<=41);assert.equal(r.maxG,100);assert.ok(wearFragmentBounds(2000,.001).maxG<wearFragmentBounds(2000,.001).minG);});

@@ -338,7 +338,9 @@ function abradeSolid(s,c){
  const grips=s.mechanics.grips.filter(g=>g.a===b.id||g.b===b.id);
  req(grips.every(g=>g.b===b.id&&(g.status!=='active'||actorOwnsBody(s,a.id,g.a)&&g.axisALocal===undefined)),'simple owned grip required');
  req(!s.matter.slots.some(x=>x.id===c.newBodyId)&&!s.mechanics.bodies.some(x=>x.id===c.newBodyId)&&s.mechanics.bodies.length<128,'fresh abrasion fragment');
- const removedG=Math.min(c.maxGrams,history.eligibleG),remainingG=history.massG-removedG,ratio={numerator:remainingG,denominator:history.massG};
+ const removedG=Math.min(c.maxGrams,history.eligibleG);
+ req(removedG>=history.minimumFragmentG,'fragment below native minimum half extent');
+ const remainingG=history.massG-removedG,ratio={numerator:remainingG,denominator:history.massG};
  const cut=partitionBox([0,0,0],b.shape.halfM,history.axis,history.sign===1?ratio:{numerator:removedG,denominator:history.massG});
  const local=[{halfM:cut.leftHalf,centre:cut.left},{halfM:cut.rightHalf,centre:cut.right}];
  if(history.sign===-1)local.reverse();

@@ -3,6 +3,16 @@ const req=(x,m)=>{if(!x)throw RangeError('HYDROS ATTRITIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Match the native rigid box half-extent guard, without relaxing it.
+export function wearFragmentBounds(massG,halfM){
+ req(nat(massG)&&massG>0&&Number.isFinite(halfM)&&halfM>=.001,'wear geometry bounds');
+ let minG=Math.max(1,Math.ceil(massG*.001/halfM)),maxG=Math.min(Math.floor(massG/20),Math.floor(massG*(1-.001/halfM)));
+ // Match the exact partitionBox multiplication/subtraction for both sides.
+ const fits=g=>{const left=halfM*(g/massG),right=halfM-left,other=halfM*((massG-g)/massG);return Math.min(left,right,other,halfM-other)>=.001;};
+ while(minG<=maxG&&!fits(minG))minG++;
+ while(maxG>=minG&&!fits(maxG))maxG--;
+ return {minG,maxG:Math.max(0,maxG)};
+}
 export function surfaceWearHistory(s){
  const rows=new Map();
  for(const entry of s.journal){
@@ -28,7 +38,10 @@ export function surfaceWearHistory(s){
   req(x.creditedProxyUJ===x.consumedProxyUJ+x.archivedProxyUJ+x.availableProxyUJ,'wear history closure');
   const b=s.mechanics.bodies.find(b=>b.id===x.bodyId),stock=s.matter.slots.find(y=>y.id===x.bodyId);
   x.status=b&&stock&&same(b.shape,x.shape)&&stock.grams.flat().reduce((n,g)=>n+g,0)===x.massG?'active':'geometry-changed';
-  x.eligibleG=x.status==='active'?Math.min(Math.floor(x.massG/20),Math.floor(x.availableProxyUJ/x.specificProxyUJPerG)):0;
+  const bounds=wearFragmentBounds(x.massG,x.shape.halfM[x.axis]);
+  x.minimumFragmentG=bounds.minG;
+  const eligible=Math.min(bounds.maxG,Math.floor(x.availableProxyUJ/x.specificProxyUJPerG));
+  x.eligibleG=x.status==='active'&&eligible>=bounds.minG?eligible:0;
  }
  return [...rows.values()];
 }
