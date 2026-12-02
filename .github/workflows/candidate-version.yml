@@ -1,4 +1,4 @@
-name: HYDROS 1.2.0 candidate metadata
+name: HYDROS 1.3.0 candidate metadata
 on:
   push:
     branches: [main]
@@ -20,4 +20,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm run version:check
-      - run: node --input-type=module -e "import {HYDROS_VERSION} from './index.js'; if(HYDROS_VERSION!=='1.2.0') process.exit(1)"
+      - run: node --input-type=module -e "import {HYDROS_VERSION} from './index.js'; if(HYDROS_VERSION!=='1.3.0') process.exit(1)"

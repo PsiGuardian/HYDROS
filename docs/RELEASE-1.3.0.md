@@ -1,0 +1,2 @@
+# HYDROS 1.3.0 — ONTOGENESIS / AETERNITAS
+Current main development candidate. Previous stable scope CONTACT 1.1.1; 1.2.0 and 1.3.0 are experimental development revisions, no stable tag or release promotion. See AETERNITAS-v1.md. Package and release.js synchronized; schema/port versions unchanged. Native CI qualification pending. External pins require explicit integration update.

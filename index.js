@@ -125,3 +125,5 @@ export * from './vascularis.js';
 export {perfusioPort,observePerfusio} from './perfusio.js';
 
 export {regeneratioPort,observeRegeneratio} from './regeneratio.js';
+
+export {aeternitasPort,observeAeternitas} from './aeternitas.js';

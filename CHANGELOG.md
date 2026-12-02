@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 — AETERNITAS (main candidate, qualification pending)
+- Opt-in reversible native motor command and vascular transport attenuation from REGENERATIO integrity; nominal limits retained and original requests validated before scaling. Powered equilibrium refused under impairment; passive mechanics unchanged.
+- Funded repair can restore the declared response without recreating joints or links. Snapshot viability/deficits exposed; no age limit, autonomous recovery, constitutive strength or Ψ-field certification.
+- Package and generated version metadata synchronized. Previous stable scope unchanged.
+
 ## 1.2.0 — ONTOGENESIS / REGENERATIO (main candidate, qualification pending)
 - Experimental common physical world v5 anatomy admission, funded actor creation, directional locomotion, conservative resting growth/retirement, condensed material and explicit finite fuel ledgers.
 - VASCULARIS, PULSATIO, PERFUSIO: native pressure-law circulation, local reserve allocation, funded rhythmic pumping and regional deficits.

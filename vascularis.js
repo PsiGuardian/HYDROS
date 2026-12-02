@@ -1,3 +1,4 @@
+import {vascularAttenuation} from './aeternitas.js';
 import {observePerfusio,perfusioHead,regionalFlowBudget} from './perfusio.js';
 // VASCULARIS v1: pressure-law-driven quasi-static transfers of native stocks.
 // No secondary material inventory, free-fluid solver, or inferred pump energy.
@@ -64,9 +65,13 @@ export function observeVascularNetwork(s,networkId){
  const map=new Map(compartments.map(c=>[c.bodyId,c]));
  const volumePerG=1/(1000*s.matter.materials[n.constituent].density);
  const perfusion=s.genesis.perfusioPolicy?.some(p=>p.networkId===networkId)?observePerfusio(s,networkId):null;
+ const aeternitas=vascularAttenuation(s,networkId);
  const complianceEnergyJ=compartments.reduce((sum,c)=>sum+volumePerG*.5*c.stiffnessPaPerG*(c.liquidG-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2,0);
- const edges=n.edges.map(e=>({...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa}));
- return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:ledger.samples%(n.pump.contractSamples+n.pump.relaxSamples)<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
+ const edges=n.edges.map(e=>{
+  const factorPPM=aeternitas?Math.min(...aeternitas.regions.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.vascularPPM)):1000000;
+  return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*factorPPM/1000000,effectiveMaxRateGps:e.maxRateGps*factorPPM/1000000}:{})};
+ });
+ return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:ledger.samples%(n.pump.contractSamples+n.pump.relaxSamples)<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
 export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
@@ -75,18 +80,19 @@ export function planVascularSample(s,networkId){
  if(view.pump&&dt!==0)req(Math.abs(dt-view.pump.sampleS)<=1e-9,'pump sample cadence');
  const candidates=view.edges.map((e,i)=>{
   const forward=view.pump||e.pressureDifferencePa>=0,from=map.get(forward?e.a:e.b),to=map.get(forward?e.b:e.a);
-  const rhythm=perfusioHead(view,e,from,to),headPa=rhythm?rhythm.headPa:view.pump&&view.phase==='contraction'&&e.id===view.pump.edgeId?view.pump.headPa:0;
+  const rhythm=perfusioHead(view,e,from,to),nominalHeadPa=rhythm?rhythm.headPa:view.pump&&view.phase==='contraction'&&e.id===view.pump.edgeId?view.pump.headPa:0;
+  const factorPPM=e.vascularFactorPPM??1000000,headPa=nominalHeadPa*factorPPM/1000000;
   const dp=view.pump?Math.max(0,e.pressureDifferencePa+headPa):Math.abs(e.pressureDifferencePa);
-  const rateGps=Math.min(e.maxRateGps,e.conductanceGPerPaS*dp);
+  const rateGps=Math.min(e.effectiveMaxRateGps??e.maxRateGps,(e.effectiveConductanceGPerPaS??e.conductanceGPerPaS)*dp);
   // Limit transfer to the amount at equal pressures, never overshoot.
   const equilibriumG=dp/(from.stiffnessPaPerG+to.stiffnessPaPerG);
   const cap=Math.min(equilibriumG,from.liquidG,to.capacityRemainingG),prior=view.ledger.fractions[i];
   const carryBefore=prior.from===from.bodyId&&dp>0&&dt>0?prior.carryG:0;
   // Only fractional mass demand is remembered, never actual material.
   // Discard credit on reversal, blocked capacity, or subgram equilibrium.
-  const demand=cap>=1?Math.min(cap,rateGps*durationS+carryBefore):0;
+  const demand=cap>=1&&factorPPM>0?Math.min(cap,rateGps*durationS+carryBefore):0;
   const requestedG=Math.max(0,Math.floor(demand)),budget=view.perfusion?regionalFlowBudget(view,from,to,headPa,requestedG):null,grams=budget?budget.grams:requestedG,carryAfter=budget?.localFundingLimited?0:demand-requestedG;
-  const result={edgeId:e.id,from:from.bodyId,to:to.bodyId,pressureDifferencePa:dp,rateGps,grams,carryBeforeG:carryBefore,carryAfterG:carryAfter,...(budget?{...budget,requestedG,rhythm}: {})};
+  const result={edgeId:e.id,from:from.bodyId,to:to.bodyId,pressureDifferencePa:dp,rateGps,grams,carryBeforeG:carryBefore,carryAfterG:carryAfter,...(budget?{...budget,requestedG,rhythm}: {}),...(view.aeternitas?{vascularFactorPPM:factorPPM,nominalHeadPa}: {})};
   if(view.pump){
    const complianceDeltaJ=view.volumePerG*((to.pressurePa-from.pressurePa)*grams+.5*(from.stiffnessPaPerG+to.stiffnessPaPerG)*grams**2);
    const pumpWorkUJ=Math.ceil(headPa*view.volumePerG*grams*1e6);
