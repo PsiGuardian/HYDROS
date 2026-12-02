@@ -8,9 +8,9 @@ const nat=x=>Number.isSafeInteger(x)&&x>=0;
 const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x);
 const keys=(x,allowed)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>allowed.includes(k));
-const kinds=new Set(['set-locomotion-intent','advance','constrain','release-constraint','attach-joint','detach-joint','attach','bond','detach','admit-anatomy','release-anatomy','remesh-resting-body','grow-anatomy','grow-articulated-anatomy','split-anatomical-body','merge-anatomical-bodies','transfer-body-material','circulate-material','repair-tissue','restore-structural-link','remodel-structural-link','adapt-physiology','allocate-functional-work','allocate-regional-work']);
+const kinds=new Set(['set-locomotion-intent','advance','constrain','release-constraint','attach-joint','detach-joint','attach','funded-bond','detach','matter','admit-anatomy','release-anatomy','remesh-resting-body','grow-anatomy','grow-articulated-anatomy','split-anatomical-body','merge-anatomical-bodies','transfer-body-material','circulate-material','repair-tissue','restore-structural-link','remodel-structural-link','adapt-physiology','allocate-functional-work','allocate-regional-work']);
 function body(s,id){return s.mechanics.bodies.find(b=>b.id===id);}
-function checkWitness(before,after,q,receipt){
+function checkWitness(before,after,q,receipt,command){
  req(q&&typeof q.kind==='string','witness declaration');
  const simple=(field,collection,predicate)=>{req(keys(q,['kind',field])&&id(q[field]),'witness identity');return collection.some(x=>predicate(x));};
  let passed=false,measured=null;
@@ -20,6 +20,12 @@ function checkWitness(before,after,q,receipt){
   case 'joint-present':passed=simple('jointId',after.mechanics.joints,j=>j.id===q.jointId);break;
   case 'joint-absent':passed=!simple('jointId',after.mechanics.joints,j=>j.id===q.jointId);break;
   case 'link-active':passed=simple('linkId',after.links,l=>l.id===q.linkId&&!l.broken);break;
+  case 'material-bound-link':{
+   req(keys(q,['kind','linkId','materialSlot','minG'])&&id(q.linkId)&&id(q.materialSlot)&&nat(q.minG)&&q.minG>0,'material link witness');
+   const l=after.links.find(l=>l.id===q.linkId),x=after.matter.slots.find(x=>x.id===q.materialSlot);
+   measured=x?.grams.flat().reduce((n,g)=>n+g,0)??0;
+   passed=!!l&&!l.broken&&l.materialSlot===q.materialSlot&&measured>=q.minG;break;
+  }
   case 'grip-active':
   case 'grip-released':{
    req(keys(q,['kind','group'])&&id(q.group),'grip witness identity');
@@ -40,7 +46,9 @@ function checkWitness(before,after,q,receipt){
    if(![a,b,c,d].every(nat))break;
    measured={sourceDebitG:a-c,targetCreditG:d-b};
    const native=receipt.kind==='circulate-material'?receipt.result.transfer:receipt.kind==='repair-tissue'?receipt.result.transfer:receipt.kind==='transfer-body-material'?receipt.result:null;
-   passed=!!native&&native.from===q.from&&native.to===q.to&&native.grams===q.grams&&native.phase===q.phase&&measured.sourceDebitG===q.grams&&measured.targetCreditG===q.grams;break;
+   const op=command.operation,raw=receipt.kind==='matter'?receipt.result:null;
+   const rawWitness=raw&&op?.from===q.from&&op?.to===q.to&&raw.from===q.from&&raw.to===q.to&&(op.kind==='transfer-mixture'?raw.parts?.some(p=>p.constituent===q.constituent&&p.phase===q.phase&&p.grams===q.grams):op.constituent===q.constituent&&op.phase===q.phase&&raw.grams===q.grams);
+   passed=(!!rawWitness||!!native&&native.from===q.from&&native.to===q.to&&native.grams===q.grams&&native.phase===q.phase)&&measured.sourceDebitG===q.grams&&measured.targetCreditG===q.grams;break;
   }
   case 'locomotion-sample':
   case 'locomotion-held':{
@@ -87,13 +95,14 @@ export function executePhysicalComposition(world,plan){
   try{
    const cmd={...copy(stage.command),expectedRevision:state.revision};
    req(cmd.actor===undefined||caps.has(cmd.actor),'undeclared stage actor');
+   if(cmd.kind==='matter')req(cmd.operation&&['transfer','excavate','mix','deposit','separate','transfer-mixture'].includes(cmd.operation.kind)&&caps.has(cmd.operation.actor),'declared material handling actor and operation');
    if(cmd.kind==='advance'){
     req((cmd.wrenches??[]).every(x=>caps.has(x.actor))&&(cmd.contractions??[]).every(x=>caps.has(x.actor)),'undeclared actuation actor');
     req(num(cmd.durationS,1e-6,1)&&state.mechanics.timeS-world.mechanics.timeS+cmd.durationS<=plan.maxDurationS+1e-12,'duration budget');
    }
    const out=pw.step(state,cmd);req(!out.retry,'unexpected native retry');state=out.state;
    req(state.matter.actors.length===original.size&&state.matter.actors.every(a=>original.has(a.id)&&nat(a.spentUJ-original.get(a.id))&&a.spentUJ-original.get(a.id)<=(caps.get(a.id)??0)),'actor work budget exceeded');
-   const witnesses=(stage.witnesses??[]).map(q=>checkWitness(previous,state,q,out.receipt));
+   const witnesses=(stage.witnesses??[]).map(q=>checkWitness(previous,state,q,out.receipt,cmd));
    stages.push({index:i,command:cmd,receipt:out.receipt,witnesses,physicalTimeS:state.mechanics.timeS});
   }catch(e){throw RangeError('HYDROS EXSECUTIO: stage '+i+' ('+stage.command.kind+') refused: '+String(e));}
  }

@@ -135,3 +135,23 @@ test('EXE-01/02/03: compose native grip, funded displacement and release with ac
  assert.throws(()=>composition.execute(out.state,plan),/stale revision/);
  assert.equal(JSON.stringify(s),snap);
 });
+
+test('EXE-07: extract, mix, deposit and install funded material-backed construction in one native composition',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.05,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.15-1e-10,0];c.matter.actors[0].positionM=[0,.05,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const transfer=(id,kind,from,to,constituent,phase,grams)=>({command:{id,kind:'matter',operation:{kind,actor:'agent',from,to,constituent,phase,grams}},witnesses:[{kind:'material-transfer',from,to,constituent,phase,grams}]});
+ const plan={version:1,id:'exe-construction',expectedRevision:0,maxDurationS:.004,budgets:[{actorId:'agent',maxWorkUJ:200000}],stages:[
+ transfer('exe-earth','excavate','soil','mix',0,'solid',1000),
+ transfer('exe-water','mix','water','mix',1,'liquid',500),
+ {command:{id:'exe-deposit',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}},witnesses:[{kind:'material-transfer',from:'mix',to:'joint',constituent:0,phase:'solid',grams:400},{kind:'material-transfer',from:'mix',to:'joint',constituent:1,phase:'liquid',grams:200}]},
+ {command:{id:'exe-bond',kind:'funded-bond',actor:'agent',a:'a',b:'b',linkId:'material-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5}},witnesses:[{kind:'material-bound-link',linkId:'material-link',materialSlot:'joint',minG:600}]},
+ {command:{id:'exe-built-tick',kind:'advance',durationS:.004,substeps:1,iterations:32,skinM:.001},witnesses:[{kind:'link-active',linkId:'material-link'}]}]};
+ const out=composition.execute(s,plan),r=out.receipt.stages[3].receipt.result;
+ assert.equal(r.boundG,600);assert.equal(r.workUJ,6000);assert.equal(out.receipt.workUJ,127000);
+ assert.ok(out.state.links[0].breakForceN>0);assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);
+ assert.equal(JSON.stringify(s),snap);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ assert.throws(()=>composition.execute(s,{...plan,budgets:[{actorId:'agent',maxWorkUJ:126999}]}),/actor work budget exceeded/);
+ const free=structuredClone(plan);free.stages[3].command.kind='bond';assert.throws(()=>composition.execute(s,free),/stage declaration/);
+ const unauthorized=structuredClone(plan);unauthorized.budgets=[];assert.throws(()=>composition.execute(s,unauthorized),/declared material handling actor/);
+});

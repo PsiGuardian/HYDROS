@@ -397,7 +397,7 @@ function restoreStructuralLink(s,c,remodel=false){
  const constituent=x.grams.findIndex(g=>g[0]>0);
  req(constituent>=0&&x.grams.every((g,i)=>g[1]===0&&g[2]===0&&(i===constituent||g[0]===0)),'homogeneous solid repair stock required');
  if(remodel){
-  const original=s.journal.find(j=>j.receipt.kind==='bond'&&j.receipt.result.link===l.id),law=original?JSON.parse(original.command).law:null;
+  const original=s.journal.find(j=>['bond','funded-bond'].includes(j.receipt.kind)&&j.receipt.result.link===l.id),law=original?JSON.parse(original.command).law:null;
   req(law&&c.law&&Object.keys(law).length===Object.keys(c.law).length&&Object.keys(law).every(k=>law[k]===c.law[k]),'remodel retains original material law');
   req(norm(sub(a.positionM,b.positionM))===l.restLengthM,'remodel requires unloaded link');
  }
@@ -549,7 +549,9 @@ function stepWorld(state,command){
  }else if(command.kind==='attach'){
   const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor);access(agent,a,b);req(id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!(a.fixed&&b.fixed),'link identity');
   const l=axial.create(a,b,{id:command.linkId,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:command.stiffnessNpm,breakForceN:command.breakForceN});s.links.push(l);r={link:l.id,storedJ:0};
-  }else if(command.kind==='bond'){
+  }else if(command.kind==='bond'||command.kind==='funded-bond'){
+  const funded=command.kind==='funded-bond';
+  req(!funded||s.version===5,'funded bond requires v5');
   const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor),x=slot(s,command.materialSlot);access(agent,a,b,x);
   req(a.id!==b.id&&!(a.fixed&&b.fixed)&&id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!mapped(s,x.id)&&!bondedSlot(s,x.id),'bond identity');
   req(num(command.areaM2,1e-8,1e4)&&num(command.thicknessM,1e-6,.1),'bond geometry');
@@ -560,7 +562,17 @@ function stepWorld(state,command){
   const material=evaluateMixtureBond(s.matter,x.id,command.law);
   req(command.areaM2*command.thicknessM<=material.volumeM3+1e-12&&material.youngPa>0&&material.cohesionPa>0,'insufficient bonding material');
   const l=axial.create(a,b,{id:command.linkId,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:material.youngPa*command.areaM2/command.thicknessM,breakForceN:material.cohesionPa*command.areaM2});
-  s.links.push({...l,materialSlot:x.id});r={link:l.id,materialSlot:x.id,contactAreaM2:area,stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,model:material.model,storedJ:0};
+  let funding=null;
+  if(funded){
+   // The entire deposit is reserved by the material-backed link. Charge
+   // its existing handling tariff; do not claim a chemical reaction cost.
+   const boundG=x.grams.flat().reduce((n,g)=>n+g,0),workUJ=boundG*s.matter.handlingUJPerG;
+   const reserved=(s.perfusion??[]).filter(r=>s.genesis.vascularPolicy.find(n=>n.id===r.networkId).actorId===agent.id).flatMap(r=>r.regions).reduce((n,r)=>n+r.remainingUJ,0);
+   req(nat(boundG,1e12)&&boundG>0&&nat(workUJ,1e15)&&workUJ>0&&workUJ<=agent.workUJ-reserved,'funded bond installation work budget');
+   agent.workUJ-=workUJ;agent.spentUJ+=workUJ;
+   funding={boundG,workUJ,handlingUJPerG:s.matter.handlingUJPerG,fundingModel:'existing native handling tariff for reserved bond deposit; no chemical conversion'};
+  }
+  s.links.push({...l,materialSlot:x.id});r={link:l.id,materialSlot:x.id,contactAreaM2:area,stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,model:material.model,storedJ:0,...(funding??{})};
  }else if(command.kind==='detach'){
   const l=s.links.find(l=>l.id===command.linkId);req(l&&!l.broken,'active link');const a=body(s,l.a),b=body(s,l.b);access(actor(s,command.actor),a,b);
   const e=.5*l.stiffnessNpm*(norm(sub(a.positionM,b.positionM))-l.restLengthM)**2;l.broken=true;r={link:l.id,exportedStoredEnergyJ:e};
