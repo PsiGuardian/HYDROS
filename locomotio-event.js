@@ -110,6 +110,7 @@ function validateStabilitas(s){
   req(!c.incline&&num(k.captureGain,0,10)&&num(k.transferGain,0,10)&&num(k.headingGain,0,10)&&num(k.maxLateralTargetM,.001,.1)&&num(k.maxYawRad,.001,.5)&&Array.isArray(k.legs)&&k.legs.length===2,'homoeostasis config');
   if(k.aequilibrium)req(num(k.aequilibrium.stanceYawScale,0,1),'aequilibrium config');
   if(k.cohaerentia){const h=k.cohaerentia;req(k.aequilibrium&&integer(h.minIterations,1,64)&&integer(h.maxIterations,h.minIterations,64)&&num(h.warningFraction,.01,1)&&num(h.pathGain,0,10)&&num(h.recoveryFraction,.5,1)&&num(h.anticipationS,0,1),'cohaerentia config');}
+  if(k.directio){const q=k.directio;req(k.aequilibrium&&num(q.swingGain,0,10)&&num(q.stanceGain,0,10)&&num(q.rollGain,0,10)&&num(q.yawMomentumGain,0,10)&&typeof q.decoupleStride==='boolean','directio config');}
   const used=new Set(p.legs.flatMap(l=>[l.advance.jointId,l.lift.jointId]));
   for(const l of k.legs)for(const kind of ['lateral','yaw']){
    const t=l?.[kind],j=data.obs.joints.find(j=>j.id===t?.jointId),bound=kind==='lateral'?k.maxLateralTargetM:k.maxYawRad;
@@ -133,6 +134,7 @@ const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 // it for the original geometric/force witnesses. No body state is modified.
 function continuousProfile(s){
  const p=s.event.profile,c=s.config,k=c.perpetuitas;
+ if(c.homoeostasis?.directio?.decoupleStride)return p;
  if(!k||s.mode!=='gait'||!['unload','lift','advance'].includes(s.event.phase))return p;
  const d=direction(s);if(d.headingRad===null)return p;
  const g=c.steering,raw=g.headingGainMPerRad*d.headingRad+g.lateralGain*(d.lateralOffsetM+k.anticipationS*d.lateralVelocityMps)+g.velocityGainS*d.lateralVelocityMps;
@@ -163,6 +165,26 @@ function aequilibriumSupport(s){
  const margin=h.length<3?null:Math.min(...h.map((a,i)=>{const z=h[(i+1)%h.length],dx=z[0]-a[0],dz=z[1]-a[1];return (dx*(q[1]-a[1])-dz*(q[0]-a[0]))/Math.hypot(dx,dz);}));
  return {supportHullXZ:h,captureMarginM:margin,captureXZ:q};
 }
+// Whole-body angular momentum about the instantaneous COM, in world axes.
+function directioObservation(s){
+ const m=s.event.mechanics,d=direction(s),bs=m.bodies.filter(b=>!b.fixed),mass=bs.reduce((n,b)=>n+b.massKg,0);
+ const L=[0,0,0];for(const b of bs){
+  const r=b.positionM.map((x,i)=>x-d.centreOfMassM[i]),v=b.velocityMps;
+  const orbital=[r[1]*v[2]-r[2]*v[1],r[2]*v[0]-r[0]*v[2],r[0]*v[1]-r[1]*v[0]];
+  for(let i=0;i<3;i++)L[i]+=b.angularMomentum[i]+b.massKg*orbital[i];
+ }
+ return {angularMomentumKgM2ps:L,massKg:mass,centreOfMassM:d.centreOfMassM};
+}
+// Aggregate wrench-derived pressure point on the horizontal support plane.
+// Uses impulse and moment from accepted native fixed-contact receipts.
+function directioPressure(s,receipt){
+ const floor=s.event.mechanics.bodies.find(b=>b.id===s.event.profile.floorId),y=floor.positionM[1]+floor.shape.halfM[1],J=[0,0,0],M=[0,0,0];
+ for(const c of receipt.solver.constraints)for(const r of c.fixedContactReactions){
+  if(r.fixedId!==floor.id)continue;
+  for(let i=0;i<3;i++){J[i]+=r.impulseOnMobileNs[i];M[i]+=r.angularImpulseAboutWorldOriginKgM2ps[i];}
+ }
+ return {impulseNs:J,momentKgM2ps:M,pointXZ:J[1]>1e-9?[(M[2]+y*J[0])/J[1],(y*J[2]-M[0])/J[1]]:null};
+}
 function homoeostasisTargets(s){
  const k=s.config.homoeostasis;if(!k)return [];
  const e=s.event,d=direction(s),floor=e.mechanics.bodies.find(b=>b.id===e.profile.floorId);
@@ -178,8 +200,9 @@ function homoeostasisTargets(s){
    raw=-k.transferGain*(support.captureXZ[1]-mid);
   }
   if(k.cohaerentia)raw-=k.cohaerentia.pathGain*capture;
+  if(k.directio){const q=k.directio,L=directioObservation(s).angularMomentumKgM2ps;raw=swing?q.swingGain*capture:-q.stanceGain*capture+q.rollGain*L[0];}
   const lateral=clamp(raw,-k.maxLateralTargetM,k.maxLateralTargetM);
-  const yaw=clamp(-k.headingGain*(d.headingRad??0)*(a&&!swing?a.stanceYawScale:1),-k.maxYawRad,k.maxYawRad);
+  const yaw=clamp((-k.headingGain*(d.headingRad??0)+(k.directio?k.directio.yawMomentumGain*directioObservation(s).angularMomentumKgM2ps[1]:0))*(a&&!swing?a.stanceYawScale:1),-k.maxYawRad,k.maxYawRad);
   return [{...l.lateral,target:lateral},{...l.yaw,target:yaw}];
  });
 }
@@ -223,7 +246,7 @@ export function stepStabilitas(s,execution={}){
    if(done){
     next.holdHipM=[0,1].map(k=>k===i?p.strideM:-p.strideM);next.attempts=0;
     // At completed-step boundaries only: adapt the next coordinate target, never a body pose.
-    if(c.steering){const k=c.steering,raw=k.headingGainMPerRad*d.headingRad+k.lateralGain*(d.lateralOffsetM+(c.perpetuitas?.anticipationS??0)*d.lateralVelocityMps)+k.velocityGainS*d.lateralVelocityMps,bias=Math.max(-k.maxBiasM,Math.min(k.maxBiasM,raw)),stride=k.nominalStrideM+(next.event.swing===0?1:-1)*bias;
+    if(c.steering&&!c.homoeostasis?.directio?.decoupleStride){const k=c.steering,raw=k.headingGainMPerRad*d.headingRad+k.lateralGain*(d.lateralOffsetM+(c.perpetuitas?.anticipationS??0)*d.lateralVelocityMps)+k.velocityGainS*d.lateralVelocityMps,bias=Math.max(-k.maxBiasM,Math.min(k.maxBiasM,raw)),stride=k.nominalStrideM+(next.event.swing===0?1:-1)*bias;
      next.event.profile={...p,strideM:stride,advanceThresholdM:stride*k.advanceFraction};
      transition.steering={requestedBiasM:raw,boundedBiasM:bias,nextStrideM:stride,headingRad:d.headingRad,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps};
     }
@@ -232,7 +255,7 @@ export function stepStabilitas(s,execution={}){
   else if(next.event.phaseSamples>=p.maxPhaseSamples)beginRecovery('phase-timeout');
  }
  validateStabilitas(next);
- return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements,e.swing)}:{}),...(h?{cohaerentia:{iterations,severity}}:{})}});
+ return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements,e.swing)}:{}),...(h?{cohaerentia:{iterations,severity}}:{}),...(c.homoeostasis?.directio?{directio:{...directioObservation(next),pressure:directioPressure(next,o.receipt)}}:{})}});
 }
 export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventCore(s.event,s.config.incline??null),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,supportModel:s.config.incline?'longitudinal-planar-ramp':'horizontal-plane',direction:direction(s)});}
 export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});
