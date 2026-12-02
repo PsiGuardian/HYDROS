@@ -20,5 +20,16 @@ export function partitionBox(position,half,axis,r){
  req([0,1,2].includes(axis)&&Array.isArray(position)&&position.length===3&&position.every(Number.isFinite)&&Array.isArray(half)&&half.length===3&&half.every(x=>Number.isFinite(x)&&x>0),'box geometry');
  const a=half.slice(),b=half.slice();a[axis]*=f;b[axis]-=a[axis];
  const left=position.slice(),right=position.slice();left[axis]-=b[axis];right[axis]+=a[axis];
+ // SAT requires a nonpositive separation, not a numerically positive gap.
+ // Correct only an outward floating-point rounding error, by at most a few
+ // ulps; the native first-moment, penetration and energy audits still apply.
+ const span=a[axis]+b[axis],gap=right[axis]-left[axis]-span;
+ if(gap>0){
+  const correction=Math.max(gap,Number.EPSILON*Math.max(Math.abs(left[axis]),Math.abs(right[axis]),span));
+  req(correction<=1e-10,'partition seam precision');
+  right[axis]-=correction;
+  if(right[axis]-left[axis]>span)left[axis]+=correction;
+  req(right[axis]-left[axis]<=span&&span-(right[axis]-left[axis])<=1e-10,'partition seam closure');
+ }
  return {left,right,leftHalf:a,rightHalf:b};
 }
