@@ -7,8 +7,8 @@ const ROW=43,LANES=16;
 const load=(a,i)=>V(a[i],a[i+1],a[i+2]),mat=(a,i,v)=>V(dot(load(a,i),v),dot(load(a,i+3),v),dot(load(a,i+6),v));
 // Compile 3x12 point Jacobian response J M^-1 J^T and angular 3x3 response.
 // The geometry and tensor are fixed only during the native iteration phase.
-export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=null,mode=null){
- const n=bodies.length,m=contacts.length+joints.length;req(n>0&&n<=2048&&m<=100000,'packed capacity');
+export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=null,mode=null,grips=[],angularGrips=[]){
+ const n=bodies.length,m=contacts.length+grips.length+angularGrips.length+joints.length;req(n>0&&n<=2048&&m<=100000,'packed capacity');
  const sn=n*LANES,rn=m*ROW;
  let state,rows,direct=null;
  if(workspace){
@@ -31,12 +31,12 @@ export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=
  });
  const applyI=(i,x)=>tensors[i].map(a=>dot(a,x));
  const compile=(c,k,kind)=>{
-  const i=c.i,j=kind===0?c.j:c.k,base=k*ROW,norm=c.normal??c.n??V(),a=c.ra,b=c.rb;
+  const i=c.i,j=kind===0||kind>=4?c.j:c.k,base=k*ROW,norm=c.normal??c.n??V(),a=c.ra??V(),b=c.rb??V();
   const K=transpose(ax.map(u=>add(mul(u,state[6*n+i]+state[6*n+j]),add(cross(applyI(i,cross(a,u)),a),cross(applyI(j,cross(b,u)),b)))));
   const A=tensors[i].map((r,l)=>add(r,tensors[j][l]));
-  rows.set([i,j,kind,...a,...b,...norm,c.target??0,c.mu??0,c.linCap??0,c.angCap??0,kind>1?Math.min(0,(c.j.min-c.q)/c.h):0,kind>1?Math.max(0,(c.j.max-c.q)/c.h):0,kind===0?c.jn:c.stop,...(kind===0?c.jt:c.lin),...(c.ang??V()),...K.flat(),...A.flat()],base);
+  rows.set([i,j,kind,...a,...b,...norm,c.target??0,c.mu??0,kind===4?c.limit:c.linCap??0,kind===5?c.limit:c.angCap??0,kind===2||kind===3?Math.min(0,(c.j.min-c.q)/c.h):0,kind===2||kind===3?Math.max(0,(c.j.max-c.q)/c.h):0,kind===0?c.jn:c.stop??0,...(kind===0?c.jt:kind===4?c.lambda:c.lin??V()),...(kind===5?c.lambda:c.ang??V()),...K.flat(),...A.flat()],base);
  };
- contacts.forEach((c,k)=>compile(c,k,0));joints.forEach((c,k)=>compile(c,k+contacts.length,{ball:1,hinge:2,slider:3}[c.j.kind]));
+ contacts.forEach((c,k)=>compile(c,k,0));grips.forEach((c,k)=>compile(c,k+contacts.length,4));angularGrips.forEach((c,k)=>compile(c,k+contacts.length+grips.length,5));joints.forEach((c,k)=>compile(c,k+contacts.length+grips.length+angularGrips.length,{ball:1,hinge:2,slider:3}[c.j.kind]));
  req(state.every(Number.isFinite)&&rows.every(Number.isFinite),'finite packed coefficients');
  return {n,m,state,rows,direct};
 }
@@ -46,6 +46,7 @@ function solveJS(p,iterations,block=false){
  const impulse=(i,a,x)=>{const im=s[6*n+i];if(im){set(i,0,add(get(i,0),mul(x,im)));set(i,3,add(get(i,3),cross(a,x)));}};
  const linear=(i,j,a,b,x)=>{impulse(i,a,mul(x,-1));impulse(j,b,x);},angular=(i,j,x)=>{if(s[6*n+i])set(i,3,sub(get(i,3),x));if(s[6*n+j])set(j,3,add(get(j,3),x));};
  const mass=(k,u)=>dot(u,mat(r,k,u));
+ const energy=i=>s[6*n+i]===0?0:.5*dot(get(i,0),get(i,0))/s[6*n+i]+.5*dot(get(i,3),omega(i));
  // Small SPD projected block solve by conjugate gradients in the constrained
  // subspace (dimension at most 3). Falls back on directional iteration if ill-conditioned.
  function correction(k,v,n){
@@ -61,6 +62,8 @@ function solveJS(p,iterations,block=false){
   let v=rel(i,j,a,b),lin=load(r,k+19),ang=load(r,k+22);
   if(kind===0){const d=mass(K,u);req(d>0,'positive normal mass');const next=Math.max(0,r[k+18]+(r[k+12]-dot(v,u))/d);linear(i,j,a,b,mul(u,next-r[k+18]));r[k+18]=next;
    v=rel(i,j,a,b);const t=sub(v,mul(u,dot(v,u))),speed=norm(t);let jt=lin;if(speed>1e-14){const q=mul(t,1/speed),d=mass(K,q);req(d>0,'positive tangent mass');jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[k+13]*next);linear(i,j,a,b,sub(jt,lin));r.set(jt,k+19);continue;}
+  if(kind===4){const speed=norm(v);if(speed>1e-14){const q=mul(v,1/speed),den=mass(K,q);req(den>0,'positive grip mass');let next=sub(lin,mul(q,speed/den));if(norm(next)>r[k+14]){next=clamp(next,r[k+14]);r[k+13]=1;}const before=energy(i)+energy(j);linear(i,j,a,b,sub(next,lin));r[k+12]+=energy(i)+energy(j)-before;r.set(next,k+19);}continue;}
+  if(kind===5){const w=sub(omega(j),omega(i)),v=sub(w,mul(u,dot(w,u))),speed=norm(v);if(speed>=1e-14){const q=mul(v,1/speed),den=mass(A,q);if(den>0){const next=clamp(sub(ang,mul(q,speed/den)),r[k+15]);angular(i,j,sub(next,ang));r.set(next,k+22);}}continue;}
   if(kind===3)v=sub(v,mul(u,dot(v,u)));
   if(norm(v)>1e-14){const next=clamp(sub(lin,correction(K,v,kind===3?u:null)),Math.max(0,r[k+14]-(kind===3?Math.abs(r[k+18]):0)));linear(i,j,a,b,sub(next,lin));lin=next;r.set(lin,k+19);}
   if(kind===1)continue;
@@ -93,12 +96,15 @@ export function solvePackedConstraints(p,iterations,mode){
  }
  req(p.state.every(Number.isFinite)&&p.rows.every(Number.isFinite),'nonfinite kernel output');return execution;
 }
-export function unpackNativeConstraints(p,bodies,contacts,joints){
+export function packedGripAvailable(mode){return mode==='nucleus'||mode==='nucleus-block'||native.get(mode)?.grip_abi?.()===1;}
+export function unpackNativeConstraints(p,bodies,contacts,joints,grips=[],angularGrips=[],gripStats=null){
  const {n,state:s,rows:r}=p;
  for(let i=0;i<n;i++)if(!bodies[i].fixed)bodies[i]={...bodies[i],velocityMps:[s[i],s[n+i],s[2*n+i]],angularMomentum:[s[3*n+i],s[4*n+i],s[5*n+i]]};
  for(let k=0;k<p.m;k++){const base=k*ROW,kind=r[base+2],lin=load(r,base+19),ang=load(r,base+22),stop=r[base+18],within=(v,c)=>v<=c+1e-10*Math.max(1,c);
   if(kind===0){const c=contacts[k];req(stop>=0&&within(norm(lin),c.mu*stop),'contact impulse cap');c.jn=stop;c.jt=lin;}
-  else{const c=joints[k-contacts.length];req(within(norm(lin)+(kind===3?Math.abs(stop):0),c.linCap)&&within(norm(ang)+(kind===2?Math.abs(stop):0),c.angCap),'joint impulse cap');c.lin=lin;c.ang=ang;c.stop=stop;}
+  else if(kind===4){const c=grips[k-contacts.length];req(within(norm(lin),c.limit)&&[0,1].includes(r[base+13]),'grip impulse cap');c.lambda=lin;c.saturated=r[base+13]===1;gripStats.get(c.g.id).impulseEnergyChangeJ+=r[base+12];}
+  else if(kind===5){const c=angularGrips[k-contacts.length-grips.length];req(within(norm(ang),c.limit),'angular grip impulse cap');c.lambda=ang;}
+  else{const c=joints[k-contacts.length-grips.length-angularGrips.length];req(within(norm(lin)+(kind===3?Math.abs(stop):0),c.linCap)&&within(norm(ang)+(kind===2?Math.abs(stop):0),c.angCap),'joint impulse cap');c.lin=lin;c.ang=ang;c.stop=stop;}
  }
 }
 

@@ -210,3 +210,5 @@ ACC-01/02/04/05 initial increment: native stage profile, private axes reuse, scr
 ACC-03: compiled swept/current broad-phase AABB scan, native narrow phase retained; differential WASM test.
 
 ACC-04: optional batched translation/quaternion multiplication in WASM with native normalization and angular guard; native reference retained.
+
+ACC-06: point grip/angular pivot packed iteration and native reaction/energy witness checks; legacy binaries/parallel fallback for coupled grip substeps.

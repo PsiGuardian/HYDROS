@@ -32,6 +32,8 @@ static inline void angular(double *s,int n,int i,int j,V x){if(s[6*n+i]!=0)set(s
 static inline V matrix(double *k,V a){return v(dot(load(k),a),dot(load(k+3),a),dot(load(k+6),a));}
 static inline double mass(double *k,V a){return dot(a,matrix(k,a));}
 static inline V clamp(V a,double cap){double l=norm(a);return l>cap?mul(a,cap/l):a;}
+static inline double kinetic(double *s,int n,int i){double im=s[6*n+i];if(im==0)return 0;V u=get(s,n,i,0);return .5*dot(u,u)/im+.5*dot(get(s,n,i,3),omega(s,n,i));}
+__attribute__((export_name("grip_abi"))) int grip_abi(void){return 1;}
 // row: endpoints, kind, arms, axis, target/mu, caps, limit rates,
 // accumulated normal/stop, linear/tangent, angular, two 3x3 response blocks.
 __attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int count,int iterations){
@@ -40,6 +42,8 @@ __attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int
   V rel=relative(s,n,i,j,a,b),lin=load(r+19),ang=load(r+22);
   if(kind==0){double d=mass(K,u);if(!(d>0))return 1;double next=max(0,r[18]+(r[12]-dot(rel,u))/d);linear(s,n,i,j,a,b,mul(u,next-r[18]));r[18]=next;
    rel=relative(s,n,i,j,a,b);V t=sub(rel,mul(u,dot(rel,u)));double speed=norm(t);V jt=lin;if(speed>1e-14){V q=mul(t,1/speed);d=mass(K,q);if(!(d>0))return 2;jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[13]*next);linear(s,n,i,j,a,b,sub(jt,lin));store(r+19,jt);continue;}
+  if(kind==4){double speed=norm(rel);if(speed>1e-14){V q=mul(rel,1/speed);double d=mass(K,q);if(!(d>0))return 4;V next=sub(lin,mul(q,speed/d));if(norm(next)>r[14]){next=clamp(next,r[14]);r[13]=1;}double before=kinetic(s,n,i)+kinetic(s,n,j);linear(s,n,i,j,a,b,sub(next,lin));r[12]+=kinetic(s,n,i)+kinetic(s,n,j)-before;store(r+19,next);}continue;}
+  if(kind==5){V w=sub(omega(s,n,j),omega(s,n,i)),rel=sub(w,mul(u,dot(w,u)));double speed=norm(rel);if(speed>=1e-14){V q=mul(rel,1/speed);double d=mass(A,q);if(d>0){V next=clamp(sub(ang,mul(q,speed/d)),r[15]);angular(s,n,i,j,sub(next,ang));store(r+22,next);}}continue;}
   if(kind==3)rel=sub(rel,mul(u,dot(rel,u)));double speed=norm(rel);
   if(speed>1e-14){V q=mul(rel,1/speed);double d=mass(K,q);if(!(d>0))return 3;V next=clamp(sub(lin,mul(q,speed/d)),max(0,r[14]-(kind==3?absd(r[18]):0)));linear(s,n,i,j,a,b,sub(next,lin));lin=next;store(r+19,lin);}
   if(kind==1)continue;

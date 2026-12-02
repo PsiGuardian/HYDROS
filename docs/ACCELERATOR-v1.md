@@ -6,3 +6,6 @@ ACC-03 increment: WASM sweep_pairs scans native exact sorted swept/current AABBs
 
 
 ACC-04: batched free flight in optional flight_batch WASM export: translation, velocity update and quaternion product, with unchanged native angular velocity, Math.hypot, trigonometric step quaternion, normalization and physical guards. No new integrator or relaxed angular step limit. Old binary fallback. Native total-energy accounting retained. Test includes exact state/constraint comparison on articulated fixture.
+
+
+ACC-06: accelerator opt-in packs point grips and angular pivot constraints in native contact/grip/angular/joint row order. Point grips retain finite preload/friction/torque caps, saturation flags, and incremental two-body kinetic change telemetry; angular pivots preserve free rotation about native axis. Native anchor/axis loss checks and final reactions unchanged. New WASM grip_abi capability gate; old binaries and current parallel backend use native JS iteration for an entire grip-containing substep, never split coupled constraints. Non-accelerator NUCLEUS still refuses active grip rows. Floating-point comparisons use explicit tolerances, no exact equivalence claim for grips.

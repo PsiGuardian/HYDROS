@@ -1,4 +1,4 @@
-import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight} from './nucleus-kernel.js';
+import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight,packedGripAvailable} from './nucleus-kernel.js';
 import {scalarDot3,wasmDot3Kernel,packDirectionalJacobian} from './numeric-kernel.js';
 import {convexData,prepareConvex,convexInverseI,convexRadius,convexPair} from './convex-world-geometry.js';
 // CONTACT oriented primitives: independent SI rigid-body geometry and impulse port.
@@ -370,7 +370,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
  const smallest=Math.min(...s.bodies.map(size));
  let actualSteps=0,linearQueries=0,boundedPairs=0,impactCandidates=0,minStepS=nominalH,sweepPairs=0;
  const islandStats={islandsBuilt:0,maxMobileBodies:0,passes:0,skippedPasses:0,fixedPointIslands:0};
- const packedStats={substeps:0,rows:0,packedBytes:0,iterations:0,parallelIslands:0,workerBatches:0};
+ const packedStats={substeps:0,rows:0,packedBytes:0,iterations:0,parallelIslands:0,workerBatches:0,gripRows:0,gripFallbackSubsteps:0};
  const jointWarmStats={accepted:0,rejected:0,energyChangeJ:0},residualStats={stoppedIslands:0,checks:0,maxAcceptedLinearMps:0,maxAcceptedAngularRadps:0,maxAcceptedFrictionImpulseNs:0};
  const profile=sweep?.profile?{scheduleMs:0,flightMs:0,contactsMs:0,warmStartMs:0,rowsMs:0,iterationsMs:0,telemetryMs:0,projectionMs:0}:null;let stamp=profile?performance.now():0;
  const mark=k=>{if(profile){const t=performance.now();profile[k]+=t-stamp;stamp=t;}};
@@ -430,10 +430,13 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
    for(const c of rows[2])if(c.g.status==='active')solveAngular(s.bodies,c,charge);
    for(const c of rows[3])solveJoint(s.bodies,c,charge);
   };
-  if(sweep?.kernel?.startsWith('nucleus')){
-   check(!gs.length&&!ars.length,'NUCLEUS active grips unsupported');
-   charge(16*s.bodies.length+64*(cs.length+js.length)+iterations*(cs.length+4*js.length));
-   const p=packNativeConstraints(s.bodies,cs,js,inverseI,acceleratorScope?.workspace,sweep.kernel),execution=solvePackedConstraints(p,iterations,sweep.kernel);if(execution){packedStats.parallelIslands+=execution.islands;packedStats.workerBatches+=execution.workerBatches;}unpackNativeConstraints(p,s.bodies,cs,js);
+  const hasGrips=gs.length>0||ars.length>0,packed=sweep?.kernel?.startsWith('nucleus'),gripPacked=!!acceleratorScope&&packedGripAvailable(sweep?.kernel),gripFallback=packed&&hasGrips&&!!acceleratorScope&&!gripPacked;
+  if(gripFallback)packedStats.gripFallbackSubsteps++;
+  if(packed&&!gripFallback){
+   check(!hasGrips||gripPacked,'NUCLEUS active grips unsupported');
+   const activeAngular=ars.filter(c=>c.g.status==='active');
+   charge(16*s.bodies.length+64*(cs.length+gs.length+activeAngular.length+js.length)+iterations*(cs.length+gs.length+activeAngular.length+4*js.length));
+   const p=packNativeConstraints(s.bodies,cs,js,inverseI,acceleratorScope?.workspace,sweep.kernel,gs,activeAngular),execution=solvePackedConstraints(p,iterations,sweep.kernel);if(execution){packedStats.parallelIslands+=execution.islands;packedStats.workerBatches+=execution.workerBatches;}unpackNativeConstraints(p,s.bodies,cs,js,gs,activeAngular,gripStats);packedStats.gripRows+=gs.length+activeAngular.length;
    packedStats.substeps++;packedStats.rows+=p.m;packedStats.packedBytes=Math.max(packedStats.packedBytes,p.state.byteLength+p.rows.byteLength);packedStats.iterations+=iterations;
   }else for(let iter=0;iter<iterations;iter++){
    if(!groups){pass([cs,gs,ars,js]);continue;}

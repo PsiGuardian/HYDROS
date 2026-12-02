@@ -101,3 +101,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - ACCELERATOR optional compiled exact AABB sweep scan for serial WASM/SIMD, old binary fallback.
 
 - ACCELERATOR batched WASM translation and quaternion product with native trigonometry and guards.
+
+- ACCELERATOR packed point and angular grip constraints with native caps, saturation and energy telemetry; safe legacy/parallel fallback.
