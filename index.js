@@ -87,3 +87,5 @@ export * from './articulated-world.js';
 export * from './cinematica.js';
 
 export * from './locomotio.js';
+
+export * from './locomotio-event.js';

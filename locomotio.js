@@ -24,16 +24,22 @@ export function locomotioCommands(s){
  validate(s);const p=s.profile,phase=(s.tick%p.cycleSteps)/p.cycleSteps;
  return p.tracks.map(t=>{const target=t.offset+t.amplitude*Math.cos(2*Math.PI*(phase+t.phaseTurns));const f=cin.feedback(s.mechanics,{jointId:t.jointId,target,kp:t.kp,kd:t.kd,activationCostW:t.activationCostW,coactivation:t.coactivation??0});return {...f,target};});
 }
-export function stepLocomotio(s){
- const commands=locomotioCommands(s),p=s.profile,before=measures(s.mechanics);req(s.tick<1e9,'tick cap');
- const out=cin.step(s.mechanics,{durationS:p.sampleS,actuationSteps:p.actuationSteps,iterations:p.iterations,skinM:p.skinM,contractions:commands.map(x=>x.command)});
+// Shared native sample and telemetry for periodic and event-driven controllers.
+export function advanceLocomotioSample(mechanics,p,commands){
+ const before=measures(mechanics);
+ const out=cin.step(mechanics,{durationS:p.sampleS,actuationSteps:p.actuationSteps,iterations:p.iterations,skinM:p.skinM,contractions:commands.map(x=>x.command)});
  const after=measures(out.state),impulses=out.report.constraints.flatMap(x=>x.fixedContactReactions);
  const groundImpulse=impulses.reduce((v,x)=>add(v,x.impulseOnMobileNs),[0,0,0]);
  const feet=p.feet.map(id=>({id,impulseNs:impulses.filter(x=>x.mobileId===id).reduce((v,x)=>add(v,x.impulseOnMobileNs),[0,0,0])}));
  const y=feet.reduce((n,f)=>n+f.impulseNs[1],0);for(const f of feet){f.meanVerticalReactionN=f.impulseNs[1]/p.sampleS;f.verticalShare=y>0&&feet.every(x=>x.impulseNs[1]>=0)?f.impulseNs[1]/y:null;}
- const gravityImpulse=mul(s.mechanics.gravityMps2,before.massKg*p.sampleS),momentumResidual=sub(sub(after.momentumKgMps,before.momentumKgMps),add(groundImpulse,gravityImpulse));
- const receipt={tick:s.tick,cycleIndex:Math.floor(s.tick/p.cycleSteps),phaseTurns:(s.tick%p.cycleSteps)/p.cycleSteps,physicalDurationS:p.sampleS,before,after,displacementM:sub(after.centreOfMassM,before.centreOfMassM),groundImpulseNs:groundImpulse,gravityImpulseNs:gravityImpulse,momentumResidualKgMps:momentumResidual,feet,workUJ:out.report.workUJ,activationUJ:out.report.receipts.reduce((n,x)=>n+(x.activationCostUJ??0),0),mechanicalWorkUJ:out.report.receipts.reduce((n,x)=>n+(x.mechanicalWorkUJ??0),0),measurements:commands.map(x=>({jointId:x.command.jointId,target:x.target,...x.measurement})),solver:out.report};
- return copy({state:{...s,tick:s.tick+1,mechanics:out.state},receipt});
+ const gravityImpulse=mul(mechanics.gravityMps2,before.massKg*p.sampleS),momentumResidual=sub(sub(after.momentumKgMps,before.momentumKgMps),add(groundImpulse,gravityImpulse));
+ const receipt={physicalDurationS:p.sampleS,before,after,displacementM:sub(after.centreOfMassM,before.centreOfMassM),groundImpulseNs:groundImpulse,gravityImpulseNs:gravityImpulse,momentumResidualKgMps:momentumResidual,feet,workUJ:out.report.workUJ,activationUJ:out.report.receipts.reduce((n,x)=>n+(x.activationCostUJ??0),0),mechanicalWorkUJ:out.report.receipts.reduce((n,x)=>n+(x.mechanicalWorkUJ??0),0),measurements:commands.map(x=>({jointId:x.command.jointId,target:x.target,...x.measurement})),solver:out.report};
+ return {mechanics:out.state,receipt};
+}
+export function stepLocomotio(s){
+ const commands=locomotioCommands(s),p=s.profile;req(s.tick<1e9,'tick cap');
+ const out=advanceLocomotioSample(s.mechanics,p,commands);
+ return copy({state:{...s,tick:s.tick+1,mechanics:out.mechanics},receipt:{tick:s.tick,cycleIndex:Math.floor(s.tick/p.cycleSteps),phaseTurns:(s.tick%p.cycleSteps)/p.cycleSteps,...out.receipt}});
 }
 export function observeLocomotio(s){const obs=validate(s);return copy({tick:s.tick,phaseTurns:(s.tick%s.profile.cycleSteps)/s.profile.cycleSteps,physicalTimeS:s.mechanics.timeS,...measures(s.mechanics),feet:s.profile.feet,joints:obs.joints,actuators:obs.actuators});}
 export const locomotioPort=Object.freeze({version:1,create:createLocomotio,commands:locomotioCommands,step:stepLocomotio,observe:observeLocomotio});
