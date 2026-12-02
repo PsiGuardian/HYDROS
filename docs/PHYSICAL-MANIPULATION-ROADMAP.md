@@ -54,3 +54,5 @@ Direct main, incremental commits, no force push, no branches. Preserve historic 
 
 ## Implemented candidate ports (current research branch: main)
 CONTACT: contactPort, contactWorldPort, rigidContactPort, orientedWorldPort. MANIPULATION: manipulationPort. TERRAIN/CONSTITUTIVE/HYDRAULICS: spatialMatterPort and evaluateMixtureBond. THERMOPHASE: thermophasePort and spatial latent-budget transfer. TOPOLOGY: axialLinkPort and reserved mixture bonds. MECHANISMS: transmissionPort (ideal scalar virtual work only). ADAPTIVE/PHYSICAL WORLD: physicalWorldPort with exact zero-gravity rest gate, material identity binding, revisioned transactions and replay. See module documents. All target versions remain proposed; no stable release or full acceptance claimed. Benchmark scripts record CPU, elapsed time, RSS, candidate/work counts and equal observations; exact rest case is not general population performance.
+
+See [candidate validation record](PHYSICAL-CANDIDATE-VALIDATION.md) for measured benchmark results and remaining acceptance gates.
