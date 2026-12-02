@@ -12,3 +12,6 @@ Experimental differential stride control is now available through config.steerin
 
 ### Optional longitudinal ramp
 The v3 controller can also admit a single finite fixed box whose rotation is about world Z, with config.incline.maxSlopeRad <= 0.2 rad. Initial advance/lift axes must align with the support's local +X/+Y. Gravity stays vertical; native contact forces remain unchanged. The clearance witness is now the exact directional minimum projection of the foot minus the finite top plane, with full projected footprint containment required. The v2 controller remains horizontal-only. Fixture creation rotates the entire initial geometry before stepping, preserving local anchors; it never rotates poses during a gait. The .04 rad uphill fixture completes four steps; no automatic slope transition, arbitrary terrain, multiple surfaces, stair/obstacle crossing or adaptation to a previously unknown slope is asserted.
+
+
+[Measured validation, benchmark and remaining gates](STABILITAS-VALIDATION.md).

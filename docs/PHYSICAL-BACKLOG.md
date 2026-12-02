@@ -176,3 +176,5 @@ STA-06 terrain sensor candidate: native finite box top-face height/slope, cleara
 STA-02/03 increment: optional observed-state differential stride controller and eight-step controlled comparison; general active steering and anatomy remain open.
 
 STA-06: opt-in single finite longitudinal ramp in STABILITAS; native slope-frame clearance and four-step uphill fixture. General slope adaptation, changing supports and obstacle traversal remain open.
+
+STA-01–08 measured validation and residual gates: [STABILITAS-VALIDATION.md](STABILITAS-VALIDATION.md). No stable promotion or full endurance/convergence claim.
