@@ -33,3 +33,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Event-driven continuous multicorps candidate for zero-gravity mobile spheres and fixed obstacles; earliest TOI, impact, remaining-time rescan, momentum/energy diagnostics and bounded atomic refusal.
 
 - Hybrid world v3 candidate: common persistent multi-contact solver with linear TOI and adaptive separation/motion bounds for accelerated and rotating pairs; pure bounded step and comparative tests.
+
+- C-05 convex geometry candidate: homogeneous triangular polyhedron volume/centroid/full inertia, support mapping GJK separation and bounded EPA penetration with explicit indeterminate outcomes.

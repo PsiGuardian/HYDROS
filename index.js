@@ -73,3 +73,5 @@ export * from './linear-ccd.js';
 export * from './continuous-world.js';
 
 export * from './hybrid-world.js';
+
+export * from './convex-contact.js';

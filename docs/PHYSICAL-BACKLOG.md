@@ -126,3 +126,5 @@ C-02 increment: finite supporting-edge closest points and persistentWorldPort v2
 C-01 increment: event-driven continuousWorldPort for a bounded zero-gravity sphere/fixed-obstacle world. Angular cuboid and accelerated CCD, integration with persistent loaded contacts and certified degeneracy handling remain open.
 
 C-01/C-02 integration increment: hybridWorldPort v3 shares the persistent solver and schedules linear TOI or motion-bounded substeps under gravity and rotation. Exact accelerated/rotational TOI, robust simultaneous impacts, independent numerical certification and scalability remain open.
+
+C-05 increment: convexContactPort v1 supports closed homogeneous convex meshes, analytic tetrahedral mass properties and GJK/EPA pair queries. General world integration, convex manifolds, swept convex collisions and broader independent validation remain open.
