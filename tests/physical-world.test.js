@@ -483,5 +483,16 @@ test('INS-02/03/04/05/06/08: actual joint loads accumulate reduced fatigue and r
  assert.equal(failed.receipt.result.instrumentLoads[0].failed,true);assert.ok(!failed.state.mechanics.joints.some(j=>j.id==='ins-joint'));
  assert.equal(fabrica.observeInstruments(failed.state)[0].status,'fatigue-released');
  assert.deepEqual(v.audit(failed.state).constituentG,v.audit(fragile).constituentG);
- assert.deepEqual(v.restore(v.checkpoint(failed.state)),failed.state);assert.equal(JSON.stringify(s),snap);
+ assert.deepEqual(v.restore(v.checkpoint(failed.state)),failed.state);
+ const program={version:1,maxDurationS:.08,maxCommands:16,maxTransitions:17,budgets:[{actorId:'agent',maxWorkUJ:200000}],entry:'tick0',nodes:[
+ ...Array.from({length:16},(_,i)=>({id:'tick'+i,kind:'native',command:{kind:'advance',durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,10,0],torqueNm:z}]},next:i===15?'done':'tick'+(i+1)})),
+ {id:'done',kind:'finish',conditions:[]}]};
+ const campaign={version:1,id:'instrument-fatigue',maxWorkUJ:200000,maxDurationS:.08,objectives:[{kind:'instrument-damage-at-most',jointId:'ins-joint',maxDamage:.1}],candidates:[{id:'motion',program}]};
+ const experiment=praxis.compare([{id:'durable',world:s},{id:'fragile',world:fragile}],campaign);
+ assert.equal(experiment.results[0].status,'effective');assert.equal(experiment.results[1].status,'objective-unmet');
+ assert.equal(experiment.results[1].objectives[0].measured.status,'fatigue-released');
+ assert.deepEqual(experiment.candidates[0].qualifiedContextIds,['durable']);assert.deepEqual(experiment.pareto,[]);
+ assert.equal(experiment.committed,false);assert.equal(JSON.stringify(s),snap);
+ assert.equal(fabrica.observeInstruments(fragile)[0].damage,0);
+
 });
