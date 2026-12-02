@@ -1,7 +1,7 @@
 import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
 import {partitionFaceWithinRoundoff,partitionBox} from './differentiatio.js';
 import {commonBoxAnchorMigration} from './physiologia.js';
-import {diagonalPrismPartition} from './fabricatio-geometry.js';
+import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometry.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -282,17 +282,17 @@ function fabricationMaterialize(s,c){
  return {contractVersion:1,bodyId:b.id,slotId:x.id,massKg:b.massKg,volumeM3:volume,workUJ,mechanicalPotentialIntroducedJ:-b.massKg*dot(s.mechanics.gravityMps2,b.positionM),model:'representation of existing stationary solid stock; handling tariff, not shaping chemistry'};
 }
 function fabricationCut(s,c){
- req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','axis','partitionRatio','toolBodyId','gripGroup','cutMode','diagonalAxes','diagonalSign'].includes(k))&&id(c.newBodyId),'cut declaration');
- const diagonal=c.cutMode==='diagonal-prism-v1';
- req(diagonal?c.axis===undefined&&c.partitionRatio?.numerator===1&&c.partitionRatio?.denominator===2:c.cutMode===undefined&&c.diagonalAxes===undefined&&c.diagonalSign===undefined&&[0,1,2].includes(c.axis),'cut geometry mode');
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','axis','partitionRatio','toolBodyId','gripGroup','cutMode','diagonalAxes','diagonalSign','normalXYZ','offsetM'].includes(k))&&id(c.newBodyId),'cut declaration');
+ const diagonal=c.cutMode==='diagonal-prism-v1',planar=c.cutMode==='convex-plane-v1';
+ req(planar?c.axis===undefined&&c.diagonalAxes===undefined&&c.diagonalSign===undefined: c.normalXYZ===undefined&&c.offsetM===undefined&&(diagonal?c.axis===undefined&&c.partitionRatio?.numerator===1&&c.partitionRatio?.denominator===2:c.cutMode===undefined&&c.diagonalAxes===undefined&&c.diagonalSign===undefined&&[0,1,2].includes(c.axis)),'cut geometry mode');
  const a=actor(s,c.actor),b=body(s,c.bodyId),x=slot(s,b.id),tool=body(s,c.toolBodyId);
- req(mapped(s,b.id)&&solidFreeStock(s,x)&&!actorForBody(s,b.id)&&!b.fixed&&b.shape.kind==='box'&&JSON.stringify(b.orientation)==='[1,0,0,0]'&&zero(b.velocityMps)&&zero(b.angularMomentum)&&!s.links.some(l=>l.a===b.id||l.b===b.id)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id),'resting unowned unconstrained solid box required');
+ req(mapped(s,b.id)&&solidFreeStock(s,x)&&!actorForBody(s,b.id)&&!b.fixed&&(b.shape.kind==='box'||planar&&b.shape.kind==='convex')&&JSON.stringify(b.orientation)==='[1,0,0,0]'&&zero(b.velocityMps)&&zero(b.angularMomentum)&&!s.links.some(l=>l.a===b.id||l.b===b.id)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id),'resting unowned unconstrained solid box required');
  req(tool.id!==b.id&&mapped(s,tool.id)&&solidFreeStock(s,slot(s,tool.id))&&!actorForBody(s,tool.id)&&zero(tool.velocityMps)&&zero(tool.angularMomentum),'resting material tool required');
  const gs=s.mechanics.grips.filter(g=>g.group===c.gripGroup);
  req(gs.length&&gs.every(g=>g.status==='active'&&g.b===tool.id&&actorOwnsBody(s,a.id,g.a)),'active owned tool grip required');access(a,b,tool);
  req(!s.matter.slots.some(y=>y.id===c.newBodyId)&&!s.mechanics.bodies.some(y=>y.id===c.newBodyId)&&!s.journal.some(j=>j.receipt.kind==='cut-solid-body'&&j.receipt.result.newBodyId===c.newBodyId)&&s.mechanics.bodies.length<128,'fresh cut fragment identity');
- const p=diagonal?null:partitionBox(b.positionM,b.shape.halfM,c.axis,c.partitionRatio);
- const d=diagonal?diagonalPrismPartition(b.positionM,b.shape.halfM,c.diagonalAxes,c.diagonalSign??1):null;
+ const p=diagonal||planar?null:partitionBox(b.positionM,b.shape.halfM,c.axis,c.partitionRatio);
+ const d=planar?planarConvexPartition(b.positionM,b.shape,c.normalXYZ,c.offsetM,c.partitionRatio):diagonal?diagonalPrismPartition(b.positionM,b.shape.halfM,c.diagonalAxes,c.diagonalSign??1):null;
  const planeM=d?d.planeM:b.positionM[c.axis]-b.shape.halfM[c.axis]+2*p.leftHalf[c.axis];
  const pieces=d?d.fragments:[{shape:{kind:'box',halfM:p.leftHalf},positionM:p.left},{shape:{kind:'box',halfM:p.rightHalf},positionM:p.right}];
  const normal=d?d.normal:[0,1,2].map(i=>i===c.axis?1:0),points=convexWorldManifold(tool,b);
@@ -310,7 +310,7 @@ function fabricationCut(s,c){
  s.mechanics.bodies=s.mechanics.bodies.map(y=>y.id===b.id?fragments[0]:y);s.mechanics.bodies.push(fragments[1]);s.mappedIds.push(c.newBodyId);
  const workUJ=fabricationDebit(s,actor(s,c.actor),Math.round(b.massKg*1000));
  req(JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(before.constituentG),'cut constituent closure');
- return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,...(diagonal?{cutMode:c.cutMode,diagonalAxes:copy(c.diagonalAxes),diagonalSign:c.diagonalSign??1,planeNormalXYZ:normal}:{axis:c.axis}),partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,model:'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
+ return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,...(planar?{cutMode:c.cutMode,planeNormalXYZ:normal,offsetM:c.offsetM,cutAreaM2:d.cutAreaM2,inertiaResidualKgM2:d.inertiaResidualPerKgM2*b.massKg}:diagonal?{cutMode:c.cutMode,diagonalAxes:copy(c.diagonalAxes),diagonalSign:c.diagonalSign??1,planeNormalXYZ:normal}:{axis:c.axis}),partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,model:'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
 }
 
 function remeshRestingBody(s,c){

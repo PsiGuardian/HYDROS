@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {diagonalPrismPartition} from '../fabricatio-geometry.js';
+import {diagonalPrismPartition,planarConvexPartition} from '../fabricatio-geometry.js';
 import {convexMassProperties} from '../convex-contact.js';
 import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5,physicalCompositionPort as composition,dynamicCompositionPort as dynamic,physicalExperimentPort as praxis,fabricationPort as fabrica} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -380,4 +380,25 @@ test('FAB-06: diagonal box cutting yields native triangular prisms with exact ma
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
  const bad=structuredClone(plan);bad.stages[2].command.partitionRatio={numerator:1,denominator:3};
  assert.throws(()=>composition.execute(s,bad),/cut geometry mode/);assert.equal(JSON.stringify(s),snap);
+});
+
+test('ART-02/03: general plane clipping preserves volume and parallel-axis inertia, including recursive convex cuts',()=>{
+ const box={kind:'box',halfM:[.05,.05,.05]},r={numerator:3,denominator:5};
+ const d=planarConvexPartition([0,0,0],box,[1,0,0],.01,r);
+ assert.ok(Math.abs(d.cutAreaM2-.01)<1e-12);assert.ok(d.inertiaResidualPerKgM2<1e-12);
+ const e=planarConvexPartition(d.fragments[0].positionM,d.fragments[0].shape,[0,0,1],0,{numerator:1,denominator:2});
+ assert.ok(e.fragments.every(f=>Math.abs(f.volumeM3-.0003)<1e-12));
+ const oblique=planarConvexPartition([0,0,0],box,[1,2,3],0,{numerator:1,denominator:2});
+ assert.ok(oblique.inertiaResidualPerKgM2<1e-12);
+ assert.throws(()=>planarConvexPartition([0,0,0],box,[1,0,0],.01,{numerator:1,denominator:2}),/volume does not match/);
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const plan={version:1,id:'art-plane',expectedRevision:0,maxDurationS:0,budgets:[{actorId:'agent',maxWorkUJ:60000}],stages:[
+ {command:{id:'art-stock',kind:'materialize-solid-stock',actor:'agent',slotId:'blank',shape:box}},
+ {command:{id:'art-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'art-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}},
+ {command:{id:'art-cut',kind:'cut-solid-body',actor:'agent',bodyId:'blank',newBodyId:'piece',cutMode:'convex-plane-v1',normalXYZ:[1,0,0],offsetM:.01,partitionRatio:r,toolBodyId:'b',gripGroup:'art-tool'}}]};
+ const out=composition.execute(s,plan),q=out.receipt.stages[2].receipt.result;
+ assert.deepEqual(q.fragments.map(x=>x.massKg),[1.2,.8]);assert.ok(q.inertiaResidualKgM2<1e-12);assert.equal(out.receipt.workUJ,60000);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(s),snap);
 });
