@@ -1,0 +1,28 @@
+// PHYSIOLOGIA: bounded sampled negative feedback, no parallel physical state.
+const MAX=1000000,req=(x,m)=>{if(!x)throw RangeError('HYDROS PHYSIOLOGIA: '+m)};
+const ppm=x=>Number.isSafeInteger(x)&&x>=0&&x<=MAX;
+const clamp=x=>Math.max(0,Math.min(MAX,x));
+export function validateRegulation(p){
+ req(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===3&&ppm(p.targetFillPPM)&&p.targetFillPPM>0&&p.targetFillPPM<MAX&&ppm(p.minConductancePPM)&&ppm(p.minHeadPPM),'regulation policy');
+ return p;
+}
+export function regionalPressureSignal(c,p){
+ const targetG=c.minG+Math.floor((c.maxG-c.minG)*p.targetFillPPM/MAX);
+ const targetPressurePa=c.referencePressurePa+c.stiffnessPaPerG*(targetG-c.referenceG);
+ const pressureErrorPa=targetPressurePa-c.pressurePa;
+ const deficitPPM=clamp(Math.round(MAX*pressureErrorPa/(c.stiffnessPaPerG*Math.max(1,targetG-c.minG))));
+ return {bodyId:c.bodyId,targetG,targetPressurePa,pressureErrorPa,deficitPPM,deficitG:Math.max(0,targetG-c.liquidG),donatableG:Math.max(0,c.liquidG-c.minG)};
+}
+export function edgeRegulation(from,to,p){
+ const urgencyPPM=Math.max(0,to.deficitPPM-from.deficitPPM);
+ const factor=floor=>floor+Math.floor((MAX-floor)*urgencyPPM/MAX);
+ // Pressure target is a bound, not a source of fluid. A donor must have
+ // actual material above its declared minimum and a lower relative deficit.
+ const capG=urgencyPPM>0?Math.min(from.donatableG,to.deficitG):0;
+ return {urgencyPPM,conductancePPM:capG>0?factor(p.minConductancePPM):0,headPPM:capG>0?factor(p.minHeadPPM):0,capG};
+}
+export function observePressureRegulation(compartments,p){
+ validateRegulation(p);
+ const regions=compartments.map(c=>regionalPressureSignal(c,p));
+ return {version:1,policy:{...p},regions,totalDeficitG:regions.reduce((n,r)=>n+r.deficitG,0),status:regions.every(r=>r.deficitG===0)?'target-satisfied':'target-deficit',model:'bounded pressure feedback at native sample cadence; no setpoint guarantee'};
+}

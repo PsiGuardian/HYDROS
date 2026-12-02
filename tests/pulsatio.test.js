@@ -132,3 +132,43 @@ test('ORG-04/05: opt-in powered graph admits strongly connected branching and re
  const bad=structuredClone(cfg);bad.vascularPolicy[0].edges=bad.vascularPolicy[0].edges.filter(e=>e.id!=='cb');
  assert.throws(()=>pw.create(bad),/strongly connected directed graph/);
 });
+
+function regulatedFixture({multi=false,field=false}={}){
+ const cfg=structuredClone(createPulsatioFixture().genesis);
+ const n=cfg.vascularPolicy[0];n.pump.regulation={targetFillPPM:200000,minConductancePPM:250000,minHeadPPM:250000};
+ if(multi)n.pump.additionalFoci=[{edgeId:'cd',headPa:1000,phaseOffsetSamples:2}];
+ if(field)cfg.perturbatioPolicy={initialWorkUJ:100000,costUJPerMs:10,maxRadiusM:1,propagationMps:100,maxDurationMs:1000,maxPhaseDelaySamples:2};
+ for(const x of cfg.matter.slots){const g=({a:90,b:30,c:90,d:30})[x.id];x.grams[1][1]=g;cfg.bodies.find(b=>b.id===x.id).shape=shape(g);}
+ return pw.create(cfg);
+}
+test('PHY-03/04/05/07/10: bounded feedback drives native liquid toward pressure targets over 64 samples',()=>{
+ for(const multi of [false,true]){
+  let s=regulatedFixture({multi}),before=pw.audit(s),start=vas.observe(s,'ring').regulation.totalDeficitG,flow=0;
+  for(let i=0;i<64;i++){
+   const {a,p,c}=sample(s,i);
+   for(const q of p.candidates){
+    const from=p.regulation.regions.find(r=>r.bodyId===q.from),to=p.regulation.regions.find(r=>r.bodyId===q.to);
+    assert.ok(q.grams<=from.donatableG&&q.grams<=to.deficitG);
+    assert.ok(q.regulation.conductancePPM<=1000000&&q.regulation.headPPM<=1000000);
+   }
+   if(p.selected)flow+=p.selected.grams;
+   s=pw.step(a,c).state;
+   assert.deepEqual(pw.audit(s).constituentG,before.constituentG);
+   assert.ok(vas.observe(s,'ring').compartments.every(r=>r.liquidG>=r.minG));
+  }
+  const v=vas.observe(s,'ring');
+  assert.ok(flow>0&&v.regulation.totalDeficitG<start);
+  assert.equal(v.ledger.transportedG,flow);
+  assert.equal(before.workRemainingUJ-pw.audit(s).workRemainingUJ,v.ledger.pumpWorkUJ+v.ledger.handlingWorkUJ);
+  assert.deepEqual(org.observe(s,'agent').functionalGroups[0].regulation,v.regulation);
+  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+ }
+});
+test('PHY-09: pressure feedback respects externally funded conductance attenuation',()=>{
+ let s=regulatedFixture({field:true});const unperturbed=sample(s,0),base=unperturbed.p.candidates.find(q=>q.edgeId==='ab');
+ s=pw.step(s,cmd(s,'physio-pulse','emit-psi-pulse',{originM:[0,.5,0],radiusM:.5,amplitudePPM:1000000,durationMs:1000})).state;
+ const {a,p,c}=sample(s,0),q=p.candidates.find(q=>q.edgeId==='ab');
+ assert.ok(q.rateGps<=base.rateGps);assert.ok(q.headPa<=base.headPa);
+ const out=pw.step(a,c);assert.deepEqual(pw.audit(out.state).constituentG,pw.audit(s).constituentG);
+ assert.deepEqual(out.state.perturbations,s.perturbations);assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
+});
