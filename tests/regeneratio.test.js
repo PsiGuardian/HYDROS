@@ -53,3 +53,45 @@ test('REG: no intrinsic age deterioration under satisfied declared demands, 64 s
  for(let i=0;i<64;i++){s=tick(s,i).state;assert.equal(reg.observe(s,'ring').regions[0].damage,0);}
  assert.equal(prf.observe(s,'ring').regions[0].remainingUJ,3600);assert.deepEqual(pw.audit(s).constituentG,[8000,200]);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
+
+function differentiationFixture(){
+ const cfg=structuredClone(setup().genesis);
+ const p=cfg.perfusioPolicy[0].regions.find(x=>x.bodyId==='b');p.initialWorkUJ=10000;p.vitalRateUJPerS=800;
+ const d=cfg.regeneratioPolicy[0].regions.find(x=>x.bodyId==='b');d.initialDamage=1000;
+ return pw.create(cfg);
+}
+const difSplit=s=>cmd(s,'dif-split','split-anatomical-body',{actor:'agent',bodyId:'b',newBodyId:'child',seamJointId:'seam',axis:2,partitionRatio:{numerator:2,denominator:5},vascularPartition:{networkId:'ring',seamEdgeId:'seam-flow',childEdgeIds:['bc'],conductanceGPerPaS:.1,maxRateGps:100}});
+function withHistory(s){
+ s=pw.step(s,cmd(s,'credit','allocate-regional-work',{actor:'agent',networkId:'ring',bodyId:'b',direction:'allocate',workUJ:2000})).state;
+ s=pw.step(s,cmd(s,'release','allocate-regional-work',{actor:'agent',networkId:'ring',bodyId:'b',direction:'release',workUJ:500})).state;
+ const vol=id=>s.matter.slots.find(x=>x.id===id).grams[0][0]/2000000+s.matter.slots.find(x=>x.id===id).grams[1][1]/1000000;
+ const shapeFor=v=>({kind:'box',halfM:[.05,v/.02,.05]});
+ return pw.step(s,cmd(s,'prior-repair','repair-tissue',{actor:'agent',networkId:'ring',from:'c',to:'b',constituent:0,grams:10,sourceShape:shapeFor(vol('c')-10/2000000),targetShape:shapeFor(vol('b')+10/2000000)})).state;
+}
+test('DIF-02/03: native regional reserve and repair history migrate exactly without artificial rejuvenation',()=>{
+ const s=withHistory(differentiationFixture()),snap=JSON.stringify(s),a=pw.step(s,difSplit(s)),w=a.receipt.result.vascularMigration;
+ const before=prf.observe(s,'ring'),after=prf.observe(a.state,'ring'),old=reg.observe(s,'ring').regions.find(x=>x.bodyId==='b'),children=reg.observe(a.state,'ring').regions.filter(x=>['b','child'].includes(x.bodyId));
+ assert.deepEqual(children.map(x=>x.damageCapacity),[400000,600000]);
+ assert.deepEqual(children.map(x=>x.damage),[360,540]);assert.ok(children.every(x=>x.integrityPPM===old.integrityPPM));
+ assert.deepEqual(children.map(x=>x.repairMaterialG),[4,6]);assert.deepEqual(children.map(x=>x.repairSpentUJ),[80,120]);
+ assert.deepEqual(after.regions.filter(x=>['b','child'].includes(x.bodyId)).map(x=>x.remainingUJ),[4520,6780]);
+ assert.equal(after.regionalRemainingUJ,before.regionalRemainingUJ);assert.equal(after.actorRemainingUJ,before.actorRemainingUJ);
+ assert.ok(w.regionalReserveMigration&&w.regionalIntegrityMigration);assert.equal(JSON.stringify(s),snap);
+ assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ const b=pw.step(a.state,cmd(a.state,'dif-fusion','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})).state;
+ assert.deepEqual(prf.observe(b,'ring'),before);assert.deepEqual(reg.observe(b,'ring'),reg.observe(s,'ring'));
+ assert.deepEqual(pw.restore(pw.checkpoint(b)),b);
+});
+test('DIF-02/03: regional cumulative vital demand remains conservative after subdivision',()=>{
+ const a=pw.step(differentiationFixture(),difSplit(differentiationFixture())).state;
+ const s=pw.step(a,cmd(a,'dif-tick','advance',{durationS:.125,substeps:1,iterations:32,skinM:.001})).state;
+ const p=prf.observe(s,'ring'),children=p.regions.filter(x=>['b','child'].includes(x.bodyId));
+ assert.deepEqual(children.map(x=>x.vitalDueUJ),[40,60]);assert.deepEqual(children.map(x=>x.vitalSpentUJ),[40,60]);
+ assert.equal(s.matter.actors[0].workUJ,a.matter.actors[0].workUJ-100);
+ assert.deepEqual(reg.observe(s,'ring').regions.filter(x=>['b','child'].includes(x.bodyId)).map(x=>x.integrityPPM),[999000,999000]);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+test('DIF-02/03: a nonintegral historic credit cannot silently round or mint work',()=>{
+ const a=differentiationFixture(),s=pw.step(a,cmd(a,'odd-credit','allocate-regional-work',{actor:'agent',networkId:'ring',bodyId:'b',direction:'allocate',workUJ:1})).state,snap=JSON.stringify(s);
+ assert.throws(()=>pw.step(s,difSplit(s)),/nonintegral homogeneous partition/);assert.equal(JSON.stringify(s),snap);
+});

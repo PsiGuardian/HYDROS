@@ -2,7 +2,8 @@ import {convexWorldManifold} from './rigid-contact.js';
 import {partitionFraction,partitionInteger} from './differentiatio.js';
 import {exposureAt} from './perturbatio.js';
 import {vascularAttenuation} from './aeternitas.js';
-import {observePerfusio,perfusioHead,regionalFlowBudget} from './perfusio.js';
+import {observePerfusio,perfusioHead,regionalFlowBudget,migratePerfusioPartition,auditPerfusio} from './perfusio.js';
+import {migrateRegeneratioPartition,auditRegeneratio} from './regeneratio.js';
 // VASCULARIS v1: pressure-law-driven quasi-static transfers of native stocks.
 // No secondary material inventory, free-fluid solver, or inferred pump energy.
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS VASCULARIS: '+m)};
@@ -160,7 +161,7 @@ export function reconfigureVascularEdges(s,c){
 }
 
 function partitionedNetwork(s,n,q){
- req(s.genesis.perturbatioPolicy===undefined&&!s.genesis.perfusioPolicy?.some(x=>x.networkId===n.id)&&!s.genesis.regeneratioPolicy?.some(x=>x.networkId===n.id)&&!s.genesis.aeternitasPolicy?.some(x=>x.networkId===n.id),'regional physiology migration not implemented');
+ req(s.genesis.perturbatioPolicy===undefined&&!s.genesis.aeternitasPolicy?.some(x=>x.networkId===n.id),'aeternitas or perturbation migration not implemented');
  const c=n.compartments.find(x=>x.bodyId===q.bodyId);
  req(keys(q,['networkId','bodyId','newBodyId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps','partitionRatio'])&&c&&id(q.newBodyId)&&!n.compartments.some(x=>x.bodyId===q.newBodyId)&&id(q.seamEdgeId)&&!n.edges.some(e=>e.id===q.seamEdgeId)&&Array.isArray(q.childEdgeIds)&&new Set(q.childEdgeIds).size===q.childEdgeIds.length&&q.childEdgeIds.every(id=>n.edges.some(e=>e.id===id&&(e.a===q.bodyId||e.b===q.bodyId)))&&num(q.conductanceGPerPaS,1e-9,1e3)&&num(q.maxRateGps,1e-6,1e6),'partition declaration');
  let left,right;
@@ -231,8 +232,9 @@ export function settlePassivePartition(s,plan,merge=false){
   if(removed.length)r.retiredEdgeTransportG=[...(r.retiredEdgeTransportG??[]),...removed];
   r.edgeTransportG=plan.next.edges.map(e=>previous.find(x=>x.edgeId===e.id)??{edgeId:e.id,grams:0});
  }
- auditVascularLedger(s);contactNetwork(s,plan.next);
+ const regionalReserveMigration=migratePerfusioPartition(s,q,merge),regionalIntegrityMigration=migrateRegeneratioPartition(s,q,merge);
+ auditVascularLedger(s);auditPerfusio(s);auditRegeneratio(s);contactNetwork(s,plan.next);
  const storageAfterJ=passiveStorage(s,plan.next),pressureAfterPa=plan.next.compartments.filter(c=>c.bodyId===q.bodyId||c.bodyId===q.newBodyId).map(c=>compartment(s,plan.next,c).pressurePa);
  req(Math.abs(storageAfterJ-plan.storageBeforeJ)<=1e-10*Math.max(1,Math.abs(plan.storageBeforeJ))&&pressureAfterPa.every(p=>Math.abs(p-plan.pressureBeforePa)<=1e-10*Math.max(1,Math.abs(p))),'compartment pressure and storage closure');
- return {networkId:q.networkId,kind:merge?'fusion':'partition',partition:copy(q),compartmentsBefore:copy(plan.n.compartments),compartmentsAfter:copy(plan.next.compartments),edgesBefore:copy(plan.n.edges),edgesAfter:copy(plan.next.edges),pressureBeforePa:plan.pressureBeforePa,pressureAfterPa,storageBeforeJ:plan.storageBeforeJ,storageAfterJ,retainedTransportG:r.transportedG,retainedHandlingWorkUJ:r.handlingWorkUJ,...(plan.n.pump?{retainedPumpWorkUJ:r.pumpWorkUJ,retainedSamples:r.samples,retainedPumpSamples:r.pumpSamples,phase:r.samples%(plan.n.pump.contractSamples+plan.n.pump.relaxSamples)<plan.n.pump.contractSamples?'contraction':'relaxation',retainedHydraulicLossJ:r.hydraulicLossJ,retiredEdgeTransportG:copy(r.retiredEdgeTransportG??[])}:{}),physicalTimeDeltaS:0};
+ return {networkId:q.networkId,kind:merge?'fusion':'partition',partition:copy(q),compartmentsBefore:copy(plan.n.compartments),compartmentsAfter:copy(plan.next.compartments),edgesBefore:copy(plan.n.edges),edgesAfter:copy(plan.next.edges),pressureBeforePa:plan.pressureBeforePa,pressureAfterPa,storageBeforeJ:plan.storageBeforeJ,storageAfterJ,retainedTransportG:r.transportedG,retainedHandlingWorkUJ:r.handlingWorkUJ,...(plan.n.pump?{retainedPumpWorkUJ:r.pumpWorkUJ,retainedSamples:r.samples,retainedPumpSamples:r.pumpSamples,phase:r.samples%(plan.n.pump.contractSamples+plan.n.pump.relaxSamples)<plan.n.pump.contractSamples?'contraction':'relaxation',retainedHydraulicLossJ:r.hydraulicLossJ,retiredEdgeTransportG:copy(r.retiredEdgeTransportG??[])}:{}),...(regionalReserveMigration?{regionalReserveMigration}:{}),...(regionalIntegrityMigration?{regionalIntegrityMigration}:{}),physicalTimeDeltaS:0};
 }

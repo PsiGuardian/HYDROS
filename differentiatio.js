@@ -33,3 +33,26 @@ export function partitionBox(position,half,axis,r){
  }
  return {left,right,leftHalf:a,rightHalf:b};
 }
+
+// Immutable declaration-derived regional migration. Exact homogeneous
+// extensive histories are required; nonintegral histories are rejected.
+export const regionalPartitionRatio=q=>q.partitionRatio??{numerator:1,denominator:2};
+export function partitionRegionalRecord(record,q,fields){
+ const ratio=regionalPartitionRatio(q),a={...record},b={...record,bodyId:q.newBodyId};
+ for(const k of fields){const [x,y]=partitionInteger(record[k],ratio);a[k]=x;b[k]=y;}
+ return [a,b];
+}
+export function mergeRegionalRecords(a,b,fields){
+ const out={...a};
+ for(const k of fields){
+  req(Number.isSafeInteger(a[k])&&a[k]>=0&&Number.isSafeInteger(b[k])&&b[k]>=0&&Number.isSafeInteger(a[k]+b[k]),'regional history overflow');
+  out[k]=a[k]+b[k];
+ }
+ return out;
+}
+// Split cumulative integer demand, not independently rounded regional clocks.
+export function partitionCumulative(n,r){
+ partitionFraction(r);req(Number.isSafeInteger(n)&&n>=0,'invalid cumulative demand');
+ const left=Number(BigInt(n)*BigInt(r.numerator)/BigInt(r.denominator));
+ return [left,n-left];
+}
