@@ -172,3 +172,35 @@ test('PHY-09: pressure feedback respects externally funded conductance attenuati
  const out=pw.step(a,c);assert.deepEqual(pw.audit(out.state).constituentG,pw.audit(s).constituentG);
  assert.deepEqual(out.state.perturbations,s.perturbations);assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
 });
+
+test('PHY-08: funded liquid remesh relocates a supported ball-joint anchor by a shared displacement',()=>{
+ const cfg=structuredClone(regulatedFixture().genesis);
+ for(const [id,g] of [['c',30],['d',90]]){cfg.matter.slots.find(x=>x.id===id).grams[1][1]=g;cfg.bodies.find(x=>x.id===id).shape=shape(g);}
+ let s=pw.create(cfg);s=pw.step(s,cmd(s,'physio-joint','attach-joint',{actor:'agent',a:'a',b:'d',jointId:'ad-joint',jointKind:'ball',contactIndex:0,maxGapM:.001,maxForceN:10,maxTorqueNm:1})).state;
+ const {a,p,c}=sample(s,0),snap=JSON.stringify(a),before=pw.audit(a);
+ assert.equal(p.selected.edgeId,'ab');
+ assert.throws(()=>pw.step(a,c),/growth joint anchor leaves material/);assert.equal(JSON.stringify(a),snap);
+ const out=pw.step(a,{...c,remodelMode:'common-box-anchor-v1'}),j=out.receipt.result.transfer.jointChanges.find(j=>j.jointId==='ad-joint');
+ assert.ok(j.migration&&Math.hypot(...j.migration.worldDisplacementM)>0);
+ assert.equal(out.state.mechanics.joints.find(j=>j.id==='ad-joint').maxForceN,10);
+ assert.deepEqual(pw.audit(out.state).constituentG,before.constituentG);
+ assert.equal(before.workRemainingUJ-pw.audit(out.state).workRemainingUJ,out.receipt.result.transfer.workUJ+p.pumpWorkUJ);
+ assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
+});
+test('PHY-09/10: native pressure regulation resumes funded circulation after a temporary external field',()=>{
+ let s=regulatedFixture({field:true});const before=pw.audit(s),start=vas.observe(s,'ring').regulation.totalDeficitG;
+ s=pw.step(s,cmd(s,'long-physio-field','emit-psi-pulse',{originM:[0,.5,0],radiusM:.5,amplitudePPM:1000000,durationMs:1000})).state;
+ const ledger=structuredClone(s.perturbations);let affected=0,resumed=0;
+ for(let i=0;i<64;i++){
+  const {a,p,c}=sample(s,i);
+  if(p.perturbation.regions.some(r=>r.exposurePPM>0))affected++;
+  else if(p.selected)resumed+=p.selected.grams;
+  s=pw.step(a,c).state;
+ }
+ const v=vas.observe(s,'ring');assert.ok(affected>0&&resumed>0);
+ assert.ok(v.perturbation.regions.every(r=>r.exposurePPM===0));
+ assert.ok(v.regulation.totalDeficitG<start);assert.deepEqual(s.perturbations,ledger);
+ assert.deepEqual(pw.audit(s).constituentG,before.constituentG);
+ assert.equal(before.workRemainingUJ-pw.audit(s).workRemainingUJ,v.ledger.pumpWorkUJ+v.ledger.handlingWorkUJ);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});

@@ -1,5 +1,6 @@
 import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
 import {partitionFaceWithinRoundoff} from './differentiatio.js';
+import {commonBoxAnchorMigration} from './physiologia.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -196,11 +197,24 @@ function retireAnatomy(s,c){
  return {contractVersion:1,actorId:a.id,bodyIds:[...ids],detachedJoints:joints,archivedGrips:archived,controller,materialRetained:true,mechanicalBodiesRetained:true,actorAccountRetained:true,workUJ:0,mechanicalEnergyChangeJ:0};
 }
 // VASCULARIS: plan against native stocks and execute the existing atomic remesh.
+function physiologicalRemodelAnchors(s,q,sourceShape,targetShape){
+ const proposed=new Map([[q.from,sourceShape],[q.to,targetShape]]);
+ const candidate=id=>({...body(s,id),shape:proposed.get(id)??body(s,id).shape});
+ const migrations=[];
+ for(const j of s.mechanics.joints.filter(j=>proposed.has(j.a)||proposed.has(j.b))){
+  if(j.kind!=='ball')continue;
+  const a=candidate(j.a),b=candidate(j.b);
+  if(![a,b].every(x=>x.shape?.kind==='box'&&JSON.stringify(x.orientation)==='[1,0,0,0]'))continue;
+  const needs=(x,p)=>p.some((v,i)=>Math.abs(v)>x.shape.halfM[i]+1e-8);
+  if(needs(a,j.anchorALocalM)||needs(b,j.anchorBLocalM))migrations.push(commonBoxAnchorMigration(a,b,j));
+ }
+ return migrations;
+}
 function circulateMaterial(s,c){
- req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','networkId','sourceShape','targetShape'].includes(k)),'vascular sample declaration');
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','networkId','sourceShape','targetShape','remodelMode'].includes(k))&&(c.remodelMode===undefined||c.remodelMode==='common-box-anchor-v1'),'vascular sample declaration');
  const plan=planVascularSample(s,c.networkId);req(plan.elapsedS>0,'vascular sample requires elapsed physical time');req(!passive(s,plan.actorId),'passive actor');
  const q=plan.selected;let transfer=null;
- if(q){req(c.sourceShape&&c.targetShape,'vascular remesh required');transfer=growRestingAnatomy(s,{id:c.id,kind:'transfer-body-material',expectedRevision:c.expectedRevision,actor:plan.actorId,from:q.from,to:q.to,constituent:plan.constituent,grams:q.grams,phase:'liquid',purpose:'distribution',sourceShape:c.sourceShape,targetShape:c.targetShape},true,true);}
+ if(q){req(c.sourceShape&&c.targetShape,'vascular remesh required');const jointAnchors=c.remodelMode?physiologicalRemodelAnchors(s,q,c.sourceShape,c.targetShape):undefined;transfer=growRestingAnatomy(s,{id:c.id,kind:'transfer-body-material',expectedRevision:c.expectedRevision,actor:plan.actorId,from:q.from,to:q.to,constituent:plan.constituent,grams:q.grams,phase:'liquid',purpose:'distribution',sourceShape:c.sourceShape,targetShape:c.targetShape,...(jointAnchors?{jointAnchors}:{})},true,true);}
  else req(c.sourceShape===undefined&&c.targetShape===undefined,'no-flow sample has no remesh');
  if(plan.phase){
   const a=actor(s,plan.actorId),pumpUJ=plan.pumpWorkUJ;
@@ -212,7 +226,7 @@ function circulateMaterial(s,c){
   req(Math.abs(stored-plan.complianceEnergyBeforeJ-(q?.complianceDeltaJ??0))<=1e-9*Math.max(1,stored,plan.complianceEnergyBeforeJ),'pump compliance witness');
  }
  const receipt=commitVascularSample(s,plan,transfer),perfusion=settlePerfusio(s,plan);
- return {...receipt,...(perfusion?{perfusion}: {})};
+ return {...receipt,...(c.remodelMode?{remodelMode:c.remodelMode}:{}),...(perfusion?{perfusion}: {})};
 }
 // MET-09: keep the mechanical anatomy and ownership, suppress its motor authority.
 function passivateAnatomy(s,c){

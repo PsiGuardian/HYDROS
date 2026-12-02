@@ -26,3 +26,18 @@ export function observePressureRegulation(compartments,p){
  const regions=compartments.map(c=>regionalPressureSignal(c,p));
  return {version:1,policy:{...p},regions,totalDeficitG:regions.reduce((n,r)=>n+r.deficitG,0),status:regions.every(r=>r.deficitG===0)?'target-satisfied':'target-deficit',model:'bounded pressure feedback at native sample cadence; no setpoint guarantee'};
 }
+
+// Nearest common translation preserving both world-space anchor separation
+// and actual material support; restricted to axis-aligned box ball joints.
+export function commonBoxAnchorMigration(a,b,j,maxShiftM=.05){
+ req(j?.kind==='ball'&&[a,b].every(x=>x?.shape?.kind==='box'&&JSON.stringify(x.orientation)==='[1,0,0,0]'&&x.shape.halfM.every(h=>Number.isFinite(h)&&h>0)),'common box ball-joint remodel');
+ const u=j.anchorALocalM,v=j.anchorBLocalM;
+ req([u,v].every(x=>Array.isArray(x)&&x.length===3&&x.every(Number.isFinite)),'anchor coordinates');
+ const shift=u.map((x,i)=>{
+  const lo=Math.max(-a.shape.halfM[i]-x,-b.shape.halfM[i]-v[i]),hi=Math.min(a.shape.halfM[i]-x,b.shape.halfM[i]-v[i]);
+  req(lo<=hi,'no common supported anchor displacement');
+  return Math.max(lo,Math.min(0,hi));
+ });
+ req(Math.hypot(...shift)<=maxShiftM,'remodel displacement limit');
+ return {jointId:j.id,anchorALocalM:u.map((x,i)=>x+shift[i]),anchorBLocalM:v.map((x,i)=>x+shift[i])};
+}
