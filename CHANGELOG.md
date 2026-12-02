@@ -6,3 +6,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le dÃ
 
 ## Unreleased â€” CONTACT candidate
 - Pure isolated 3D solid-sphere impact with rotation, restitution, Coulomb-limited impulse and explicit mechanical energy residual; reference and parameter sweep tests. No version bump.
+
+- CONTACT world candidate: deterministic broadphase, discrete gravity, sphere and rotation-locked box contacts, iterative friction, supported stack tests and sparse benchmark. General rotational geometry and stable release remain open.
