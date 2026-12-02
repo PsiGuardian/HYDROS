@@ -148,9 +148,9 @@ const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 function continuousProfile(s){
  const p=s.event.profile,c=s.config,k=c.perpetuitas;
  if(c.homoeostasis?.directio?.decoupleStride)return p;
- if(!k||s.mode!=='gait'||!['unload','lift','advance'].includes(s.event.phase))return p;
+ if(!k||s.navigationHold||s.mode!=='gait'||!['unload','lift','advance'].includes(s.event.phase))return p;
  const d=direction(s);if(d.headingRad===null)return p;
- const g=c.steering,raw=g.headingGainMPerRad*d.headingRad+g.lateralGain*(d.lateralOffsetM+k.anticipationS*d.lateralVelocityMps)+g.velocityGainS*d.lateralVelocityMps;
+ const g=c.steering,raw=g.headingGainMPerRad*(d.headingRad-(s.navigationHeadingRad??0))+g.lateralGain*(d.lateralOffsetM+k.anticipationS*d.lateralVelocityMps)+g.velocityGainS*d.lateralVelocityMps;
  const desired=g.nominalStrideM+(s.event.swing===0?1:-1)*clamp(raw,-g.maxBiasM,g.maxBiasM);
  const step=k.strideRateMps*p.sampleS,stride=clamp(desired,p.strideM-step,p.strideM+step);
  return {...p,strideM:stride,advanceThresholdM:stride*g.advanceFraction};
@@ -158,7 +158,7 @@ function continuousProfile(s){
 function supportTarget(s,i,raised){
  const p=s.event.profile,k=s.config.perpetuitas;if(raised)return p.retractionM;
  if(!k||!s.lastFeet||k.supportGainMPerN===0)return p.extensionM;
- const load=s.lastFeet.map(f=>Math.max(0,f.meanVerticalReactionN)),both=s.mode==='recovering'||['support','land','settle'].includes(s.event.phase);
+ const load=s.lastFeet.map(f=>Math.max(0,f.meanVerticalReactionN)),both=s.navigationHold||s.mode==='recovering'||['support','land','settle'].includes(s.event.phase);
  const goal=both?(load[0]+load[1])*.5:p.unloadSupportN;
  const offset=clamp(k.supportGainMPerN*(load[i]-goal),-k.supportMaxOffsetM,k.supportMaxOffsetM);
  // Underloaded stance leg extends; loaded leg yields only in double support.
@@ -204,7 +204,7 @@ function homoeostasisTargets(s){
  const height=d.centreOfMassM[1]-floor.positionM[1]-floor.shape.halfM[1];
  const omega=Math.sqrt(-e.mechanics.gravityMps2[1]/Math.max(height,.05));
  const capture=d.lateralOffsetM+d.lateralVelocityMps/omega;
- const active=s.mode==='gait'&&['unload','lift','advance'].includes(e.phase),a=k.aequilibrium,support=a?aequilibriumSupport(s):null;
+ const active=!s.navigationHold&&s.mode==='gait'&&['unload','lift','advance'].includes(e.phase),a=k.aequilibrium,support=a?aequilibriumSupport(s):null;
  return k.legs.flatMap((l,i)=>{
   const swing=active&&i===e.swing;
   let raw=swing?k.captureGain*capture:-k.transferGain*capture;
@@ -220,7 +220,7 @@ function homoeostasisTargets(s){
    raw+=clamp(q.pressureGain*(target-s.pressureXZ[1]),-q.maxPressureOffsetM,q.maxPressureOffsetM);
   }
   const lateral=clamp(raw,-k.maxLateralTargetM,k.maxLateralTargetM);
-  const yaw=clamp((-k.headingGain*(d.headingRad??0)+(k.directio?k.directio.yawMomentumGain*directioObservation(s).angularMomentumKgM2ps[1]*(k.concordia?.momentumWeight??1):0))*(a&&!swing?a.stanceYawScale:1),-k.maxYawRad,k.maxYawRad);
+  const yaw=clamp((-k.headingGain*((d.headingRad??0)-(s.navigationHeadingRad??0))+(k.directio?k.directio.yawMomentumGain*directioObservation(s).angularMomentumKgM2ps[1]*(k.concordia?.momentumWeight??1):0))*(a&&!swing?a.stanceYawScale:1),-k.maxYawRad,k.maxYawRad);
   return [{...l.lateral,target:lateral},{...l.yaw,target:yaw}];
  });
 }
@@ -230,7 +230,7 @@ function homoeostasisDiagnostic(s,feet,measurements,i){
 }
 function stabilitasTargets(s){
  const e=s.event,p=e.profile,forward=['advance','land','settle'].includes(e.phase),raised=['unload','lift','advance'].includes(e.phase);
- return [...p.legs.flatMap((l,i)=>[{...l.advance,target:s.mode==='recovering'||!forward?s.holdHipM[i]:i===e.swing?p.strideM:-p.strideM},{...l.lift,target:supportTarget(s,i,s.mode==='gait'&&raised&&i===e.swing)}]),...homoeostasisTargets(s)];
+ return [...p.legs.flatMap((l,i)=>[{...l.advance,target:s.navigationHold||s.mode==='recovering'||!forward?s.holdHipM[i]:i===e.swing?p.strideM:-p.strideM},{...l.lift,target:supportTarget(s,i,!s.navigationHold&&s.mode==='gait'&&raised&&i===e.swing)}]),...homoeostasisTargets(s)];
 }
 // Allocate within each owner and effort unit; native CINEMATICA remains final authority.
 function concordiaCommands(s,t){
@@ -310,6 +310,13 @@ export function finishStabilitasSample(s,plan,o,{collisionRecovery=false}={}){
   if(next.recoveryWitness>=c.recoveryHoldSamples){next.mode='gait';next.event.phase='unload';next.event.phaseSamples=0;next.event.witnessSamples=0;next.reason=null;next.lossCount=0;transition={from:'recovering',to:'unload',reason:'double-support-restored',completedStep:false};}
   else if(next.recoverySamples>=c.recoveryMaxSamples)stop('recovery-timeout');
  }else if(collisionRecovery){beginRecovery('inter-organism-contact');}
+ else if(s.navigationHold){
+  // Maintain double support using native feedback, not a pose lock.
+  const good=feet.every((f,i)=>contactLatch[i]==='loaded'&&f.meanVerticalReactionN>p.supportN&&f.clearanceM<p.landClearanceM);
+  next.event.phaseSamples=e.phaseSamples;next.event.witnessSamples=e.witnessSamples;
+  next.lossCount=good?0:s.lossCount+1;
+  if(next.lossCount>=p.maxPhaseSamples)beginRecovery('hold-support-lost');
+ }
  else if(h&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*h.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+h.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('cohaerentia-predicted-envelope');}
  else if(c.perpetuitas&&c.perpetuitas.anticipationS>0&&e.phase==='advance'&&Math.abs(d.lateralOffsetM)>c.maxLateralM*c.perpetuitas.recoveryFraction&&d.lateralOffsetM*d.lateralVelocityMps>0&&Math.abs(d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps)>=c.maxLateralM){beginRecovery('predicted-lateral-envelope');}
  else{
@@ -323,7 +330,7 @@ export function finishStabilitasSample(s,plan,o,{collisionRecovery=false}={}){
    if(done){
     next.holdHipM=[0,1].map(k=>k===i?p.strideM:-p.strideM);next.attempts=0;
     // At completed-step boundaries only: adapt the next coordinate target, never a body pose.
-    if(c.steering&&!c.homoeostasis?.directio?.decoupleStride){const k=c.steering,raw=k.headingGainMPerRad*d.headingRad+k.lateralGain*(d.lateralOffsetM+(c.perpetuitas?.anticipationS??0)*d.lateralVelocityMps)+k.velocityGainS*d.lateralVelocityMps,bias=Math.max(-k.maxBiasM,Math.min(k.maxBiasM,raw)),stride=k.nominalStrideM+(next.event.swing===0?1:-1)*bias;
+    if(c.steering&&!c.homoeostasis?.directio?.decoupleStride){const k=c.steering,raw=k.headingGainMPerRad*(d.headingRad-(s.navigationHeadingRad??0))+k.lateralGain*(d.lateralOffsetM+(c.perpetuitas?.anticipationS??0)*d.lateralVelocityMps)+k.velocityGainS*d.lateralVelocityMps,bias=Math.max(-k.maxBiasM,Math.min(k.maxBiasM,raw)),stride=k.nominalStrideM+(next.event.swing===0?1:-1)*bias;
      next.event.profile={...p,strideM:stride,advanceThresholdM:stride*k.advanceFraction};
      transition.steering={requestedBiasM:raw,boundedBiasM:bias,nextStrideM:stride,headingRad:d.headingRad,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps};
     }

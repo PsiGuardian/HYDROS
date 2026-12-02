@@ -1,5 +1,5 @@
 import {cinematicaPort as cin} from './cinematica.js';
-import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion} from './world-locomotion.js';
+import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent} from './world-locomotion.js';
 import {actuatedManipulationPort as act} from './actuated-manipulation.js';
 import {dynamicManipulationPort as grip} from './dynamic-manipulation.js';
 import {convexHybridWorldPort as hybrid} from './hybrid-world.js';
@@ -208,7 +208,8 @@ function stepWorld(state,command){
  const prior=state.journal.find(x=>x.id===command.id);if(prior){req(prior.command===encoded,'transaction conflict');return {state:copy(state),receipt:copy(prior.receipt),retry:true};}
  req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
  const s=copy(state);let r;
- if(command.kind==='create-actor')r=createFundedActor(s,command);
+ if(command.kind==='set-locomotion-intent')r=setLocomotionIntent(s,command);
+ else if(command.kind==='create-actor')r=createFundedActor(s,command);
  else if(command.kind==='admit-anatomy')r=admitAnatomy(s,command);
  else if(command.kind==='release-anatomy')r=releaseAnatomy(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
@@ -270,7 +271,7 @@ function stepWorld(state,command){
  }else if(command.kind==='advance')r=advance(s,command);
  else throw new RangeError('HYDROS PHYSICAL WORLD: unsupported operation');
  syncActuatorLedgers(s);
- if(s.version>=2&&command.kind!=='advance'){s.mechanics.cache=[];s.mechanics.lastStepS=0;}
+ if(s.version>=2&&command.kind!=='advance'&&command.kind!=='set-locomotion-intent'){s.mechanics.cache=[];s.mechanics.lastStepS=0;}
  s.revision++;const receipt={id:command.id,kind:command.kind,revision:s.revision,result:r};s.journal.push({id:command.id,command:encoded,receipt});audit(s);return {state:s,receipt:copy(receipt),retry:false};
 }
 

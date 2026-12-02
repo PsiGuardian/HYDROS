@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,observeMechanicalAnatomy} from '../index.js';
 import {createArticulatioFixture} from '../examples/articulatio-fixture.js';
+import {prepareWorldLocomotion} from '../world-locomotion.js';
 const z=[0,0,0];
 function fixture(withObject=false,admission=false){
  const f=createArticulatioFixture({aequilibrium:{stanceYawScale:.25}}),m=f.event.mechanics,reg=new HydrosMaterials(),mobile=m.bodies.filter(b=>!b.fixed);
@@ -53,4 +54,46 @@ test('CFL: atomic nine-body admission with controller and material object in the
  }
  assert.equal(obs.world(s,{includeContacts:false}).actors[0].locomotion.tick,4);assert.deepEqual(pw.audit(s).constituentG,mass);assert.ok(s.matter.actors[0].workUJ<initialWork);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('HM: journaled directional intent updates native targets without resetting controller or mechanics',()=>{
+ let {s,profile,config}=fixture();
+ const op=(id,kind,args)=>{const cmd={id,kind,expectedRevision:s.revision,...args},r=pw.step(s,cmd);s=r.state;return r;};
+ op('hm-bind','bind-locomotion',{actor:'agent',profile,config});
+ const controller=structuredClone(s.locomotion[0].controller),mechanics=structuredClone(s.mechanics);
+ const a=op('hm-move','set-locomotion-intent',{actor:'agent',intent:{kind:'move',directionXYZ:[1,0,.1]}});
+ assert.deepEqual(s.mechanics,mechanics);assert.deepEqual(s.locomotion[0].controller,controller);
+ assert.equal(a.receipt.result.intentId,'hm-move');assert.equal(a.receipt.result.controllerReset,false);
+ const options={durationS:profile.sampleS,substeps:profile.actuationSteps,iterations:profile.iterations,skinM:profile.skinM,equilibrium:{gain:.1,maxLinearMps:.25,maxAngularRadps:2}};
+ const first=prepareWorldLocomotion(s,options).groups[0].plan.t;
+ op('hm-turn','set-locomotion-intent',{actor:'agent',intent:{kind:'move',directionXYZ:[1,0,-.1]}});
+ const second=prepareWorldLocomotion(s,options).groups[0].plan.t;
+ assert.notDeepEqual(first,second);assert.deepEqual(s.locomotion[0].controller,controller);
+ const r=op('hm-go','advance',options).receipt.result.locomotion[0];
+ assert.equal(r.intentId,'hm-turn');assert.equal(r.progress.intentId,'hm-turn');assert.ok(Number.isFinite(r.progress.progressM));assert.ok(r.progress.locomotorWorkUJ<=r.workUJ);
+ assert.equal(r.progress.individualContactDissipationJ,null);assert.equal(s.locomotion[0].controller.event.tick,1);
+ const snap=JSON.stringify(s),cmd={id:'hm-bad',kind:'set-locomotion-intent',expectedRevision:s.revision,actor:'agent',intent:{kind:'move',directionXYZ:[0,1,0]}};
+ assert.throws(()=>pw.step(s,cmd),/horizontal direction/);assert.equal(JSON.stringify(s),snap);
+ const previous=structuredClone(s.locomotion[0].controller);
+ const limited=op('hm-back','set-locomotion-intent',{actor:'agent',intent:{kind:'move',directionXYZ:[-1,0,0]}});
+ assert.equal(limited.receipt.result.limited,true);assert.deepEqual(s.locomotion[0].controller,previous);
+ assert.equal(obs.world(s,{includeContacts:false}).actors[0].locomotion.intention.intentId,'hm-back');
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+test('HM: stop at support boundary uses native sustentation and keeps the cycle clock',()=>{
+ let {s,profile,config}=fixture(true);
+ const op=(id,kind,args)=>{const cmd={id,kind,expectedRevision:s.revision,...args},r=pw.step(s,cmd);s=r.state;return r;};
+ op('hm-bind-stop','bind-locomotion',{actor:'agent',profile,config});
+ op('hm-grip','constrain',{actor:'agent',body:'object',group:'carry',constraintKind:'grip',contactIndices:[0],preloadN:20,maxForceN:20,maxTorqueNm:5,releaseDistanceM:.02});
+ op('hm-link','attach',{actor:'agent',a:'pelvis',b:'object',linkId:'assembly',stiffnessNpm:10,breakForceN:100});
+ op('hm-stop','set-locomotion-intent',{actor:'agent',intent:{kind:'stop'}});
+ const options={durationS:profile.sampleS,substeps:profile.actuationSteps,iterations:profile.iterations,skinM:profile.skinM,equilibrium:{gain:.1,maxLinearMps:.25,maxAngularRadps:2}};
+ const before=structuredClone(s.locomotion[0].controller.event),plan=prepareWorldLocomotion(s,options).groups[0].plan;
+ assert.ok(plan.t.slice(0,4).filter((_,i)=>i%2===1).every(t=>t.target===profile.extensionM));
+ const a=op('hm-stop-tick','advance',options),r=a.receipt.result.locomotion[0];
+ assert.equal(s.locomotion[0].controller.event.tick,before.tick+1);assert.equal(s.locomotion[0].controller.event.completedSteps,before.completedSteps);assert.equal(s.locomotion[0].controller.event.phase,before.phase);
+ assert.equal(r.intentId,'hm-stop');assert.ok(['braking','holding'].includes(r.progress.status));assert.equal(s.links.length,1);assert.ok(s.mechanics.grips.length>0);
+ const held=structuredClone(s.locomotion[0].controller);
+ op('hm-resume','set-locomotion-intent',{actor:'agent',intent:{kind:'move',directionXYZ:[1,0,0]}});
+ assert.deepEqual(s.locomotion[0].controller,held);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
