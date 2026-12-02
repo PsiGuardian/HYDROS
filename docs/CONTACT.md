@@ -1,0 +1,9 @@
+# CONTACT v1 — isolated sphere impact candidate
+
+First incremental milestone of the autonomous CONTACT programme. Pure instantaneous 3D collision response for two homogeneous solid spheres, no integration or positional correction. All values SI. Inputs: id, massKg, radiusM, positionM, velocityMps, angularRadps. Explicit policy restitution [0,1], friction [0,10], contactToleranceM [0,1e-5]. Bounds enforced for finite inputs and outputs. No inferred material coefficients.
+
+Let n point from A to B, use a shared point halfway between their nominal surface points, lever arms rA and rB. I=2mr²/5. Relative contact velocity u=(vB+omegaB cross rB)-(vA+omegaA cross rA). For approaching contact, Jn=-(1+e)un/(1/mA+1/mB). Tangential effective inverse mass kt=1/mA+1/mB+|rA|²/IA+|rB|²/IB. Jt=min(|ut|/kt,mu Jn). Apply equal opposite impulses and angular increments r cross J/I. The shared point ensures internal torque cancellation in exact arithmetic. No rolling resistance or static sustained friction.
+
+Expected loss = (1-e²)un²/(2 inverseMass) + Jt(|ut|-kt Jt/2). Return measured kinetic change plus expected loss as numerical residual. Also report linear and angular momentum about the initial A centre. Loss is not credited to heat. No correction of residual. Inputs untouched; no persisted stock or commit. Geometry outside tolerance is refused, as is separating contact; invalid input throws. Result accepted means only a supported approaching impact, not a stable configuration. No automatic broadphase, gravity evolution, continuous collision detection, planes, simultaneous contacts, stacking or general shapes yet. This does not replace STRUCTURE. No dependencies outside HYDROS.
+
+Tests: equal/unequal masses, perfectly inelastic response, friction/spin, rejection, deterministic replay, and 1000 deterministic parameter cases. Native test suite and further range/convergence benchmarks required for stable release.

@@ -53,3 +53,5 @@ export * from './vitalis.js';
 export * from './circulation.js';
 
 export * from "./rhythmos.js";
+
+export * from './contact.js';
