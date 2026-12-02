@@ -2,6 +2,7 @@ import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
 import {partitionFaceWithinRoundoff,partitionBox} from './differentiatio.js';
 import {commonBoxAnchorMigration} from './physiologia.js';
 import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometry.js';
+import {toolContactEnvelope} from './artifex-tool.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -259,8 +260,9 @@ function restituteRestingMaterial(s,c){
 // Restricted remesh of a separated, resting unowned stock. No constitutive
 // transformation or manufacturing energy is claimed by this representation operation.
 // FABRICATIO: the stock is the mass authority, not a second inventory.
-function fabricationDebit(s,a,grams){
- const workUJ=grams*s.matter.handlingUJPerG;
+function fabricationDebit(s,a,grams,additionalUJ=0){
+ req(nat(additionalUJ,1e15),'fabrication additional work');
+ const workUJ=grams*s.matter.handlingUJPerG+additionalUJ;
  const reserved=(s.perfusion??[]).filter(r=>s.genesis.vascularPolicy.find(n=>n.id===r.networkId).actorId===a.id).flatMap(r=>r.regions).reduce((n,r)=>n+r.remainingUJ,0);
  req(nat(workUJ,1e15)&&workUJ>0&&workUJ<=a.workUJ-reserved,'fabrication work budget');
  a.workUJ-=workUJ;a.spentUJ+=workUJ;return workUJ;
@@ -282,7 +284,7 @@ function fabricationMaterialize(s,c){
  return {contractVersion:1,bodyId:b.id,slotId:x.id,massKg:b.massKg,volumeM3:volume,workUJ,mechanicalPotentialIntroducedJ:-b.massKg*dot(s.mechanics.gravityMps2,b.positionM),model:'representation of existing stationary solid stock; handling tariff, not shaping chemistry'};
 }
 function fabricationCut(s,c){
- req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','axis','partitionRatio','toolBodyId','gripGroup','cutMode','diagonalAxes','diagonalSign','normalXYZ','offsetM'].includes(k))&&id(c.newBodyId),'cut declaration');
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','axis','partitionRatio','toolBodyId','gripGroup','cutMode','diagonalAxes','diagonalSign','normalXYZ','offsetM','constitutiveMode','processZoneM'].includes(k))&&id(c.newBodyId),'cut declaration');
  const diagonal=c.cutMode==='diagonal-prism-v1',planar=c.cutMode==='convex-plane-v1';
  req(planar?c.axis===undefined&&c.diagonalAxes===undefined&&c.diagonalSign===undefined: c.normalXYZ===undefined&&c.offsetM===undefined&&(diagonal?c.axis===undefined&&c.partitionRatio?.numerator===1&&c.partitionRatio?.denominator===2:c.cutMode===undefined&&c.diagonalAxes===undefined&&c.diagonalSign===undefined&&[0,1,2].includes(c.axis)),'cut geometry mode');
  const a=actor(s,c.actor),b=body(s,c.bodyId),x=slot(s,b.id),tool=body(s,c.toolBodyId);
@@ -298,6 +300,9 @@ function fabricationCut(s,c){
  const normal=d?d.normal:[0,1,2].map(i=>i===c.axis?1:0),points=convexWorldManifold(tool,b);
  req(points.length&&points.every(q=>q.depthM<=.0001)&&Math.min(...points.map(q=>dot(q.pointM,normal)))<=planeM+1e-10&&Math.max(...points.map(q=>dot(q.pointM,normal)))>=planeM-1e-10,'tool contact intersects cut plane');
  access(a,...points.map(q=>({positionM:q.pointM})));
+ req(c.constitutiveMode===undefined?c.processZoneM===undefined:planar&&c.constitutiveMode==='uniaxial-elastic-envelope-v1','constitutive cut mode');
+ const constitutive=c.constitutiveMode?toolContactEnvelope(s,{actorId:a.id,toolBodyId:tool.id,bodyId:b.id,gripGroup:c.gripGroup,cutAreaM2:d.cutAreaM2,processZoneM:c.processZoneM}):null;
+ req(!constitutive||constitutive.admissible,'constitutive tool or actuator envelope exceeded');
  const before=matter.audit(s.matter),op=matter.step(s.matter,{id:c.id,kind:'split-bulk',expectedRevision:s.matter.revision,actor:a.id,slot:b.id,otherId:c.newBodyId,positionM:pieces[0].positionM,otherPositionM:pieces[1].positionM,partitionRatio:c.partitionRatio});
  req(!op.retry,'unexpected matter retry');s.matter=op.state;
  const make=(id,piece)=>cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:[{...b,id,shape:piece.shape,positionM:piece.positionM,massKg:mass(slot(s,id))}],actuators:[]}).bodies[0];
@@ -308,9 +313,9 @@ function fabricationCut(s,c){
  const moment=fragments.reduce((n,f)=>add(n,mul(f.positionM,f.massKg)),[0,0,0]),residual=norm(sub(moment,mul(b.positionM,b.massKg)));
  req(residual<=1e-9*Math.max(1,b.massKg,norm(moment)),'cut first moment closure');
  s.mechanics.bodies=s.mechanics.bodies.map(y=>y.id===b.id?fragments[0]:y);s.mechanics.bodies.push(fragments[1]);s.mappedIds.push(c.newBodyId);
- const workUJ=fabricationDebit(s,actor(s,c.actor),Math.round(b.massKg*1000));
+ const workUJ=fabricationDebit(s,actor(s,c.actor),Math.round(b.massKg*1000),constitutive?.workUJ??0);
  req(JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(before.constituentG),'cut constituent closure');
- return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,...(planar?{cutMode:c.cutMode,planeNormalXYZ:normal,offsetM:c.offsetM,cutAreaM2:d.cutAreaM2,inertiaResidualKgM2:d.inertiaResidualPerKgM2*b.massKg}:diagonal?{cutMode:c.cutMode,diagonalAxes:copy(c.diagonalAxes),diagonalSign:c.diagonalSign??1,planeNormalXYZ:normal}:{axis:c.axis}),partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,model:'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
+ return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,...(planar?{cutMode:c.cutMode,planeNormalXYZ:normal,offsetM:c.offsetM,cutAreaM2:d.cutAreaM2,inertiaResidualKgM2:d.inertiaResidualPerKgM2*b.massKg}:diagonal?{cutMode:c.cutMode,diagonalAxes:copy(c.diagonalAxes),diagonalSign:c.diagonalSign??1,planeNormalXYZ:normal}:{axis:c.axis}),partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,...(constitutive?{constitutive}:{}),model:constitutive?'ideal geometric partition; funded reduced uniaxial elastic envelope, no fracture propagation':'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
 }
 
 function remeshRestingBody(s,c){

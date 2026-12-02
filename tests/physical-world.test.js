@@ -402,3 +402,28 @@ test('ART-02/03: general plane clipping preserves volume and parallel-axis inert
  assert.deepEqual(q.fragments.map(x=>x.massKg),[1.2,.8]);assert.ok(q.inertiaResidualKgM2<1e-12);assert.equal(out.receipt.workUJ,60000);
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(s),snap);
 });
+
+test('ART-04/05/06: native contact and material envelope controls an explicitly funded reduced cut',()=>{
+ const make=(toolStrength=2000,properties=true)=>{
+  const c=cfg(0);c.supports=[];
+  if(properties)c.matter.registry.entries=c.matter.registry.entries.map(e=>['soil','rock'].includes(e.id)?{...e,properties:{...e.properties,young:{value:100000,lower:100000,upper:100000,status:'estimated',source:'synthetic'},ruptureStress:{value:e.id==='soil'?1000:toolStrength,lower:e.id==='soil'?1000:toolStrength,upper:e.id==='soil'?1000:toolStrength,status:'estimated',source:'synthetic'}}}:e);
+  c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+  c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0],grams:[[2000,0,0],z,z]});
+  const v=cinematicaPhysicalWorldPort;let s=v.create(c);
+  s=v.step(s,{id:'art-env-stock',kind:'materialize-solid-stock',expectedRevision:0,actor:'agent',slotId:'blank',shape:{kind:'box',halfM:[.05,.05,.05]}}).state;
+  s=v.step(s,{id:'art-env-hold',kind:'funded-constrain',expectedRevision:1,actor:'agent',body:'b',group:'art-env-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}).state;
+  return s;
+ };
+ const s=make(),v=cinematicaPhysicalWorldPort,snap=JSON.stringify(s);
+ const q={actorId:'agent',toolBodyId:'b',bodyId:'blank',gripGroup:'art-env-tool',cutAreaM2:.01,processZoneM:.001};
+ const envelope=fabrica.observeTool(s,q);assert.ok(envelope.admissible);assert.ok(Math.abs(envelope.tractionForceN-10)<1e-10);assert.ok(Math.abs(envelope.toolForceLimitN-20)<1e-10);
+ const cmd={id:'art-env-cut',kind:'cut-solid-body',expectedRevision:s.revision,actor:'agent',bodyId:'blank',newBodyId:'piece',cutMode:'convex-plane-v1',normalXYZ:[1,0,0],offsetM:0,partitionRatio:{numerator:1,denominator:2},toolBodyId:'b',gripGroup:'art-env-tool',constitutiveMode:'uniaxial-elastic-envelope-v1',processZoneM:.001};
+ const out=v.step(s,cmd),r=out.receipt.result;
+ assert.ok(r.constitutive.admissible&&r.constitutive.workUJ>=50&&r.constitutive.workUJ<=51);
+ assert.equal(r.workUJ,20000+r.constitutive.workUJ);assert.equal(v.audit(s).workRemainingUJ-v.audit(out.state).workRemainingUJ,r.workUJ);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const weak=make(500),ws=JSON.stringify(weak);assert.equal(fabrica.observeTool(weak,q).admissible,false);
+ assert.throws(()=>v.step(weak,cmd),/constitutive tool or actuator envelope exceeded/);assert.equal(JSON.stringify(weak),ws);
+ assert.throws(()=>v.step(make(2000,false),cmd),/missing or unsupported uniaxial constitutive data/);
+ assert.equal(JSON.stringify(s),snap);
+});

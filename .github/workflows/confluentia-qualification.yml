@@ -5,6 +5,7 @@ on:
     paths:
       - 'physical-world.js'
       - 'fabricatio-geometry.js'
+      - 'artifex-tool.js'
       - 'fabricatio.js'
       - 'exsecutio.js'
       - 'compositio.js'
