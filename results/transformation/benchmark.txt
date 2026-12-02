@@ -1,0 +1,143 @@
+{
+  "node": "v22.16.0",
+  "cycles": 1000,
+  "committed": 2002,
+  "duplicateRetries": 1000,
+  "commitMs": 240.26288499999998,
+  "serializeMs": 0.9232400000000212,
+  "restoreMs": 180.96846399999998,
+  "snapshotBytes": 245567,
+  "report": {
+    "schemaVersion": 1,
+    "items": 4,
+    "usedIds": 3006,
+    "operations": 2002,
+    "massG": [
+      {
+        "key": "a@1",
+        "value": "1000"
+      },
+      {
+        "key": "b@1",
+        "value": "400"
+      }
+    ],
+    "wasteG": [
+      {
+        "key": "b@1",
+        "value": "150"
+      }
+    ],
+    "energy": {
+      "initialUJ": "10001000",
+      "remainingUJ": "9650900",
+      "spentUJ": "350100",
+      "residualUJ": "0"
+    },
+    "owners": [
+      {
+        "id": "alice",
+        "energyUJ": 9649900,
+        "capabilities": [
+          "transfer",
+          "split",
+          "cut",
+          "assemble",
+          "disassemble"
+        ],
+        "spentUJ": 350100
+      },
+      {
+        "id": "bob",
+        "energyUJ": 1000,
+        "capabilities": [
+          "transfer"
+        ],
+        "spentUJ": 0
+      }
+    ]
+  },
+  "cut": {
+    "operationId": "cut",
+    "sequence": 1,
+    "kind": "cut",
+    "actor": "alice",
+    "inputs": [
+      {
+        "id": "block",
+        "owner": "alice",
+        "kind": "piece",
+        "parts": [
+          {
+            "ref": {
+              "id": "a",
+              "revision": 1
+            },
+            "massG": 1000,
+            "shape": {
+              "kind": "cuboid",
+              "sizeMm": [
+                100,
+                100,
+                100
+              ]
+            },
+            "waste": false
+          }
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "id": "left",
+        "owner": "alice",
+        "kind": "piece",
+        "parts": [
+          {
+            "ref": {
+              "id": "a",
+              "revision": 1
+            },
+            "massG": 600,
+            "shape": {
+              "kind": "cuboid",
+              "sizeMm": [
+                60,
+                100,
+                100
+              ]
+            },
+            "waste": false
+          }
+        ]
+      },
+      {
+        "id": "right",
+        "owner": "alice",
+        "kind": "piece",
+        "parts": [
+          {
+            "ref": {
+              "id": "a",
+              "revision": 1
+            },
+            "massG": 400,
+            "shape": {
+              "kind": "cuboid",
+              "sizeMm": [
+                40,
+                100,
+                100
+              ]
+            },
+            "waste": false
+          }
+        ]
+      }
+    ],
+    "energyCostUJ": 50000,
+    "status": "committed",
+    "physicalModel": "ideal zero-kerf cuboid partition"
+  },
+  "limitations": "Synthetic cost policy; zero-kerf cuboid; grouping is unbonded; benchmark includes assertions on retry receipts but no durable database or network."
+}

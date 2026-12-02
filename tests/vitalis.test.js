@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createReserveLedger,commitReserve,assertReserveLedger,reserveTotal} from '../vitalis.js';
+const breakdown={activity:5,physiology:0,reproduction:0,death:0};
+test('VITALIS exact ledger records independent debit categories and credit',()=>{const l=createReserveLedger(100);commitReserve(l,{before:100,after:105,food:10,loss:5,rounding:0,breakdown});assert.equal(l.stock,105);assert.equal(l.breakdown.activity,5);assert.ok(assertReserveLedger(l));assert.equal(reserveTotal([{energy:0.123456},{energy:0.000001}]),123457);});
+test('VITALIS rejects unbalanced or mislabeled flux without mutation',()=>{const l=createReserveLedger(100),b=structuredClone(l);assert.throws(()=>commitReserve(l,{before:100,after:106,food:10,loss:5,rounding:0,breakdown}),/unbalanced/);assert.throws(()=>commitReserve(l,{before:100,after:105,food:10,loss:5,rounding:0,breakdown:{...breakdown,activity:0}}),/unbalanced/);assert.deepEqual(l,b);l.stock++;assert.throws(()=>assertReserveLedger(l),/ledger/);});

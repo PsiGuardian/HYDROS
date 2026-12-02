@@ -1,0 +1,118 @@
+TAP version 13
+# Subtest: all analytic: clock barriers do not reclassify or integrate
+ok 1 - all analytic: clock barriers do not reclassify or integrate
+  ---
+  duration_ms: 14.131152
+  type: 'test'
+  ...
+# Subtest: sample and report do not change state or checkpoint
+ok 2 - sample and report do not change state or checkpoint
+  ---
+  duration_ms: 2.385844
+  type: 'test'
+  ...
+# Subtest: exact stationary contact state can advance without numerical steps
+ok 3 - exact stationary contact state can advance without numerical steps
+  ---
+  duration_ms: 0.689522
+  type: 'test'
+  ...
+# Subtest: tiny nonzero speed never qualifies for invariant
+ok 4 - tiny nonzero speed never qualifies for invariant
+  ---
+  duration_ms: 0.832795
+  type: 'test'
+  ...
+# Subtest: load invalidation is local, with continuous position and velocity
+ok 5 - load invalidation is local, with continuous position and velocity
+  ---
+  duration_ms: 4.047846
+  type: 'test'
+  ...
+# Subtest: transverse load invalidates analytic plan and uses full dynamics
+ok 6 - transverse load invalidates analytic plan and uses full dynamics
+  ---
+  duration_ms: 3.400746
+  type: 'test'
+  ...
+# Subtest: expired horizons recompile only affected branches
+ok 7 - expired horizons recompile only affected branches
+  ---
+  duration_ms: 3.23286
+  type: 'test'
+  ...
+# Subtest: same numeric islands share execution, then copy on load change
+ok 8 - same numeric islands share execution, then copy on load change
+  ---
+  duration_ms: 3.920591
+  type: 'test'
+  ...
+# Subtest: declared dormant sphere pair prevents splitting
+ok 9 - declared dormant sphere pair prevents splitting
+  ---
+  duration_ms: 14.842233
+  type: 'test'
+  ...
+# Subtest: plane impact transitions to numerical regime and retains mass
+ok 10 - plane impact transitions to numerical regime and retains mass
+  ---
+  duration_ms: 9.504373
+  type: 'test'
+  ...
+# Subtest: fracture energy counted once after checkpoint and further advances
+ok 11 - fracture energy counted once after checkpoint and further advances
+  ---
+  duration_ms: 4.290987
+  type: 'test'
+  ...
+# Subtest: failure on a later branch is atomic, including journal and counters
+ok 12 - failure on a later branch is atomic, including journal and counters
+  ---
+  duration_ms: 3.782353
+  type: 'test'
+  ...
+# Subtest: initial history survives legacy snapshot import
+ok 13 - initial history survives legacy snapshot import
+  ---
+  duration_ms: 2.175551
+  type: 'test'
+  ...
+# Subtest: replay retains analytic origins and numeric schedule
+ok 14 - replay retains analytic origins and numeric schedule
+  ---
+  duration_ms: 32.503342
+  type: 'test'
+  ...
+# Subtest: numeric policy retains legacy independent local trajectory at identical barriers
+ok 15 - numeric policy retains legacy independent local trajectory at identical barriers
+  ---
+  duration_ms: 14.37642
+  type: 'test'
+  ...
+# Subtest: versioned protocol, detached checkpoints and actual worker
+ok 16 - versioned protocol, detached checkpoints and actual worker
+  ---
+  duration_ms: 86.786976
+  type: 'test'
+  ...
+# Subtest: shared branches count physical work per island, not per distinct computation
+ok 17 - shared branches count physical work per island, not per distinct computation
+  ---
+  duration_ms: 2.162823
+  type: 'test'
+  ...
+# Subtest: a rejected later island cannot commit an earlier compiled renewal
+ok 18 - a rejected later island cannot commit an earlier compiled renewal
+  ---
+  duration_ms: 1.286548
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 332.456727

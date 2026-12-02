@@ -1,0 +1,155 @@
+
+> hydros-physics-framework@0.9.0 benchmark:validation
+> node examples/validation-benchmark.js
+
+{
+  "node": "v22.16.0",
+  "platform": "linux",
+  "cases": 36,
+  "passed": 36,
+  "failed": 0,
+  "maxResidual": 1.7302710375588504e-9,
+  "maxMomentumError": 1.0075639428487505e-13,
+  "maxDivergence": 9.71445146547012e-16,
+  "maxRelativeDisagreement": 2.0539125955565396e-14,
+  "convergence": [
+    {
+      "window": 0.1,
+      "positionError": 0.00034042371772646796,
+      "velocityError": 2.220446049250313e-16,
+      "heatError": 8.881784197001252e-16
+    },
+    {
+      "window": 0.05,
+      "positionError": 0.00008512647956315789,
+      "velocityError": 2.220446049250313e-16,
+      "heatError": 0
+    },
+    {
+      "window": 0.025,
+      "positionError": 0.000021282904626662713,
+      "velocityError": 0,
+      "heatError": 0
+    },
+    {
+      "window": 0.0125,
+      "positionError": 0.0000053208064576537595,
+      "velocityError": 2.220446049250313e-16,
+      "heatError": 8.881784197001252e-16
+    },
+    {
+      "window": 0.00625,
+      "positionError": 0.0000013302066346199126,
+      "velocityError": 8.881784197001252e-16,
+      "heatError": 8.881784197001252e-16
+    }
+  ],
+  "analytic": {
+    "observations": 40,
+    "dt": 0.05,
+    "subwindow": 0.01,
+    "timings": [
+      {
+        "numericMs": 178.17205699999977,
+        "compileMs": 0.43893900000011854,
+        "sampleMs": 0.07981699999982084,
+        "totalMs": 0.5187559999999394
+      },
+      {
+        "numericMs": 150.50723300000027,
+        "compileMs": 0.4875729999998839,
+        "sampleMs": 0.1856920000000173,
+        "totalMs": 0.6732649999999012
+      },
+      {
+        "numericMs": 157.92456800000036,
+        "compileMs": 0.5344569999997475,
+        "sampleMs": 0.0824480000001131,
+        "totalMs": 0.6169049999998606
+      },
+      {
+        "numericMs": 167.676653,
+        "compileMs": 0.4759960000001229,
+        "sampleMs": 0.09193099999993137,
+        "totalMs": 0.5679270000000542
+      },
+      {
+        "numericMs": 179.64468899999974,
+        "compileMs": 0.3574880000005578,
+        "sampleMs": 0.09521399999994173,
+        "totalMs": 0.45270200000049954
+      }
+    ],
+    "medianNumericMs": 167.676653,
+    "medianCompileMs": 0.4759960000001229,
+    "medianSampleMs": 0.09193099999993137,
+    "medianTotalMs": 0.5679270000000542,
+    "errors": {
+      "position": 0.0000073141868854875725,
+      "velocity": 8.881784197001252e-16,
+      "heat": 4.884981308350689e-15,
+      "temperature": 6.252776074688882e-13
+    }
+  },
+  "endurance": {
+    "duration": 10,
+    "checkpoints": 100,
+    "serialized": 10,
+    "failures": 0,
+    "maxResidual": 7.218746134185494e-8,
+    "maxMomentum": 4.2132342113554307e-14,
+    "maxDiv": 4.440892098500626e-16,
+    "ms": 370.7412600000007
+  },
+  "inventory": {
+    "version": 1,
+    "pass": true,
+    "checks": {
+      "mass": true,
+      "budget": true
+    },
+    "initial": [
+      {
+        "key": "a@1",
+        "value": "1000"
+      },
+      {
+        "key": "ab@1",
+        "value": "20"
+      },
+      {
+        "key": "b@1",
+        "value": "400"
+      },
+      {
+        "key": "unknown@1",
+        "value": "50"
+      }
+    ],
+    "current": [
+      {
+        "key": "a@1",
+        "value": "1000"
+      },
+      {
+        "key": "ab@1",
+        "value": "20"
+      },
+      {
+        "key": "b@1",
+        "value": "400"
+      },
+      {
+        "key": "unknown@1",
+        "value": "50"
+      }
+    ],
+    "budget": {
+      "initialUJ": "10001000",
+      "remainingUJ": "10001000",
+      "spentUJ": "0",
+      "residualUJ": "0"
+    },
+    "operations": 200
+  }
+}

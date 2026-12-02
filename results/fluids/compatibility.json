@@ -1,0 +1,26 @@
+{
+  "matter.js": {
+    "identical": true,
+    "sha256": "3a4f93166b8b4f35bc680a090a8f8f1a7b01b5b8b2f47b90e86d0391c09a226d"
+  },
+  "ledger.js": {
+    "identical": true,
+    "sha256": "31bde6e3b06f6ad6394c91835a4e206f75b3737708402146d0ab6a1746b58b27"
+  },
+  "mechanics.js": {
+    "identical": true,
+    "sha256": "e5ff61c7f2dcd33d44caf9bdcc8af9e1ae5bc8908b123ea55ed63e5fb2124fde"
+  },
+  "mechanics-protocol.js": {
+    "identical": true,
+    "sha256": "aab9e58cf50da1ac869e5e2891433df1121ab8c6f8af9a19994ce22aa823d490"
+  },
+  "mechanics-worker.js": {
+    "identical": true,
+    "sha256": "ded6f27a3696715c2aad7df7ab9ea18d0278d149708750d8920e68450d2b68a2"
+  },
+  "tests/mechanics.test.js": {
+    "identical": true,
+    "sha256": "52fa19dfb55f80a355e11814a0b3f0f0e43b37848069a9d43d3a03f1b4ec16a9"
+  }
+}

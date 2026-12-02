@@ -1,0 +1,3 @@
+// A stiff contact island and independent soft oscillators: no hidden contacts.
+export function mixedIslands(n=64){const nodes=[{position:[0,0,0],mass:1,radius:.1,velocity:[1,0,0]},{position:[.4,0,0],mass:1,radius:.1,velocity:[-1,0,0]}],bars=[],contactPairs=[{a:0,b:1,stiffness:10000}];for(let i=2;i<n;i+=2){const y=i;nodes.push({position:[0,y,0],mass:1,fixed:true},{position:[1,y,0],mass:1,displacement:[.08,0,0],velocity:[.1,0,0]});bars.push({a:i,b:i+1,young:4,area:1})}return {nodes,bars,contactPairs,maxStep:.02}}
+export function fallingIsland(){return {nodes:[{position:[0,5,0],mass:1,radius:.1}],bars:[],gravity:[0,-9.81,0],planes:[{normal:[0,1,0],offset:0,stiffness:1000,nodes:[0]}],maxStep:.01}}

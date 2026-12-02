@@ -1,0 +1,168 @@
+
+> hydros-physics-framework@0.6.3 benchmark:analytic
+> node examples/analytic-benchmark.js
+
+{
+  n: 16,
+  duration: 0.5,
+  numericSteps: 157,
+  numericMs: 7.312581999999992,
+  analyticMs: 1.7269229999999993,
+  speedup: 4.234457471468036,
+  maxPositionError: 0.000017676514662223752,
+  maxVelocityError: 0.000146768103302497,
+  maxAnalyticError: 0,
+  analyticResidual: -4.440892098500626e-16,
+  numericResidual: -0.00044974366791850073,
+  raw: {
+    numeric: [ 8.680827000000008, 7.312581999999992, 6.151785000000004 ],
+    analytic: [ 1.7269229999999993, 2.1357229999999987, 1.0450060000000008 ]
+  }
+}
+{
+  n: 16,
+  duration: 4,
+  numericSteps: 1250,
+  numericMs: 47.43020999999999,
+  analyticMs: 1.392267000000004,
+  speedup: 34.06689234177055,
+  maxPositionError: 0.00012481717564771788,
+  maxVelocityError: 0.0009877533436482011,
+  maxAnalyticError: 1.1102230246251565e-16,
+  analyticResidual: 6.661338147750939e-16,
+  numericResidual: -0.00030934801243387433,
+  raw: {
+    numeric: [ 59.129502, 47.43020999999999, 42.17474299999998 ],
+    analytic: [ 3.075720000000018, 0.85287500000004, 1.392267000000004 ]
+  }
+}
+{
+  n: 64,
+  duration: 0.5,
+  numericSteps: 157,
+  numericMs: 14.256560000000036,
+  analyticMs: 3.716793999999993,
+  speedup: 3.8357143279934434,
+  maxPositionError: 0.000018302222476451746,
+  maxVelocityError: 0.00016511411621444871,
+  maxAnalyticError: 0,
+  analyticResidual: -1.7763568394002505e-15,
+  numericResidual: -0.001967325379718332,
+  raw: {
+    numeric: [ 12.323572000000013, 14.256560000000036, 15.266632000000016 ],
+    analytic: [ 3.716793999999993, 3.4090569999999616, 3.841231999999991 ]
+  }
+}
+{
+  n: 64,
+  duration: 4,
+  numericSteps: 1250,
+  numericMs: 68.27427599999999,
+  analyticMs: 4.786389999999983,
+  speedup: 14.264252599558379,
+  maxPositionError: 0.00013525927592983322,
+  maxVelocityError: 0.0011112225116062246,
+  maxAnalyticError: 1.1102230246251565e-16,
+  analyticResidual: 5.329070518200751e-15,
+  numericResidual: -0.0013659718941401167,
+  raw: {
+    numeric: [ 68.27427599999999, 66.86339499999997, 70.04853200000002 ],
+    analytic: [ 4.786389999999983, 4.383094000000028, 4.959267000000068 ]
+  }
+}
+{
+  n: 512,
+  duration: 0.5,
+  numericSteps: 157,
+  numericMs: 92.05152700000008,
+  analyticMs: 23.27554299999997,
+  speedup: 3.9548605589996417,
+  maxPositionError: 0.000018302222476451746,
+  maxVelocityError: 0.00016511411621444871,
+  maxAnalyticError: 0,
+  analyticResidual: 8.526512829121202e-14,
+  numericResidual: -0.0161142733221169,
+  raw: {
+    numeric: [ 99.41316099999995, 84.10166700000002, 92.05152700000008 ],
+    analytic: [ 31.742242000000033, 21.46350899999993, 23.27554299999997 ]
+  }
+}
+{
+  n: 512,
+  duration: 4,
+  numericSteps: 1250,
+  numericMs: 529.8653219999997,
+  analyticMs: 22.72369300000014,
+  speedup: 23.317746899678518,
+  maxPositionError: 0.00013525927592983322,
+  maxVelocityError: 0.0011112225116062246,
+  maxAnalyticError: 1.1102230246251565e-16,
+  analyticResidual: 1.1368683772161603e-13,
+  numericResidual: -0.011202238202102421,
+  raw: {
+    numeric: [ 688.5109550000002, 529.8653219999997, 520.471474 ],
+    analytic: [ 22.72369300000014, 22.852670999999646, 22.005756999999903 ]
+  }
+}
+{
+  n: 512,
+  queries: 100,
+  horizon: 4,
+  setupMs: 8.386391000000003,
+  directMs: 0.10433300000022427,
+  numericMs: 1179.0558230000006,
+  maxPositionError: 0.00008086016835817667,
+  maxVelocityError: 0.0007804583116510846,
+  raw: [
+    {
+      setupMs: 8.386391000000003,
+      directMs: 0.09087799999997515,
+      numericMs: 1113.091101,
+      maxPositionError: 0.00008086016835817667,
+      maxVelocityError: 0.0007804583116510846
+    },
+    {
+      setupMs: 8.161488000000645,
+      directMs: 0.19020999999975174,
+      numericMs: 1202.5674059999992,
+      maxPositionError: 0.00008086016835817667,
+      maxVelocityError: 0.0007804583116510846
+    },
+    {
+      setupMs: 10.046051000000261,
+      directMs: 0.10433300000022427,
+      numericMs: 1179.0558230000006,
+      maxPositionError: 0.00008086016835817667,
+      maxVelocityError: 0.0007804583116510846
+    }
+  ],
+  speedupIncludingSetup: 138.86399122147523,
+  speedupAfterSetup: 11300.890638603953
+}
+{
+  setupMs: 0.13520600000083505,
+  directMs: 0.09698399999979301,
+  numericMs: 7.264667999999801,
+  raw: [
+    {
+      setupMs: 0.14083299999947485,
+      directMs: 0.09698399999979301,
+      numericMs: 6.5245560000003024,
+      maxPositionError: 0.00008086016835817667
+    },
+    {
+      setupMs: 0.13520600000083505,
+      directMs: 0.11636800000087533,
+      numericMs: 9.960849000000962,
+      maxPositionError: 0.00008086016835817667
+    },
+    {
+      setupMs: 0.12371199999870441,
+      directMs: 0.03558400000110851,
+      numericMs: 7.264667999999801,
+      maxPositionError: 0.00008086016835817667
+    }
+  ],
+  speedupIncludingSetup: 31.287600671778073,
+  speedupAfterSetup: 74.90584013873737
+}

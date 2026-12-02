@@ -1,0 +1,7 @@
+import {HydrosMaterials} from '../materials.js';
+const r=id=>({id,revision:1});
+export const part=(material,massG,shape=null,waste=false)=>({ref:r(material),massG,shape,waste});
+export const block=(sizeMm)=>({kind:'cuboid',sizeMm});
+export const item=(id,parts,owner='alice')=>({id,owner,kind:parts.length===1?'piece':'assembly',parts});
+export const command=(operationId,kind,inputIds,extra={},actor='alice')=>({operationId,actor,kind,inputIds,...extra});
+export function fixture(){const m=new HydrosMaterials();for(const [id,density] of [['a',1000],['b',2000],['unknown',null]])m.registerSubstance({id,revision:1,properties:{density:density===null?null:{value:density,status:'estimated',source:'synthetic fixture'}},provenance:{kind:'fixture',source:'transformation lab'}});m.registerComposite({id:'ab',revision:1,parts:[{ref:r('a'),massPpm:500000},{ref:r('b'),massPpm:500000}],arrangement:{kind:'unknown'},provenance:{kind:'fixture',source:'transformation lab'}});return {materials:m.snapshot(),owners:[{id:'alice',energyUJ:10000000,capabilities:['transfer','split','cut','assemble','disassemble']},{id:'bob',energyUJ:1000,capabilities:['transfer']}],items:[item('block',[part('a',1000,block([100,100,100]))]),item('bulk',[part('b',400)]),item('mix',[part('ab',20)]),item('unknown-stock',[part('unknown',50)])],policy:{splitUJ:100,assembleUJ:200,disassembleUJ:100,cutUJPerMm2:5,source:'illustrative model, not measured'}}}

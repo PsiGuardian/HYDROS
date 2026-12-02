@@ -1,0 +1,8 @@
+// Shared geometry of the existing finite terrain, independent of ARKHE/Three.js.
+export const WORLD_BOUNDS=Object.freeze({minX:-63,maxX:63,minZ:-69.5,maxZ:45.5});
+export const WALK_BOUNDS=Object.freeze({minX:-62.5,maxX:62.5,minZ:-69,maxZ:45});
+export function riverX(z){return -31+2.6*Math.sin(z*.09)+1.2*Math.sin(z*.19+1);}
+export function terrainHeight(x,z){const r=Math.abs(x-riverX(z)),edge=Math.max(0,Math.abs(z)-19,Math.abs(x)-28),banks=r<6?-.78*Math.max(0,1-r/6):0,hills=(1-Math.exp(-edge*.09))*(1.15+.95*Math.sin(x*.15+z*.09)+.65*Math.cos(z*.27-x*.13)),ridge=Math.max(0,(-z-35)/38);return banks+hills+ridge*ridge*(10+5*Math.sin(x*.13)+3*Math.sin(x*.33));}
+export function seeded(seed=27){let s=seed>>>0;return ()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);}
+// Identical PRNG sequence and filters to landscape.js. Only solid trunks and rocks, not foliage.
+export function worldObstacles(){const r=seeded(717),out=[{id:'ark',min:[-3.8,-1,-3.8],max:[3.8,8,3.8]}];for(let i=0;i<127*116;i++)r();for(let i=0;i<145;i++){const x=-55+r()*110,z=-44+r()*77;if(Math.abs(x-riverX(z))<7||(x>-24&&x<28&&Math.abs(z)<20))continue;const h=3+r()*5.2,y=terrainHeight(x,z);r();const radius=h*.06*.65;out.push({id:`tree:${i}`,min:[x-radius,y,z-radius],max:[x+radius,y+h*.76,z+radius]});for(let j=0;j<5;j++){r();r();r();for(let k=0;k<6;k++){r();r();r();}}}for(let i=0;i<150;i++){const x=-50+r()*100,z=-44+r()*77;if(Math.hypot(x,z)<5||Math.abs(x-riverX(z))<4.8||(x>-23&&x<27&&Math.abs(z)<19))continue;const s=.28+r()*1.1,y=terrainHeight(x,z);r();r();out.push({id:`rock:${i}`,min:[x-s,y-.35*s,z-s],max:[x+s,y+.75*s,z+s]});}return out;}

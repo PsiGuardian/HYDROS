@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: partition includes dormant pair and broken bar, shared fixed anchor conservative
+ok 1 - partition includes dormant pair and broken bar, shared fixed anchor conservative
+  ---
+  duration_ms: 8.498037
+  type: 'test'
+  ...
+# Subtest: static plane does not join independent participants
+ok 2 - static plane does not join independent participants
+  ---
+  duration_ms: 2.342701
+  type: 'test'
+  ...
+# Subtest: global policy reproduces snapshot and report exactly
+ok 3 - global policy reproduces snapshot and report exactly
+  ---
+  duration_ms: 48.078579
+  type: 'test'
+  ...
+# Subtest: hybrid free motion matches analytic reference and leaves global step counter
+ok 4 - hybrid free motion matches analytic reference and leaves global step counter
+  ---
+  duration_ms: 3.455205
+  type: 'test'
+  ...
+# Subtest: mixed regimes use independent clocks; isolated contact agrees with same local schedule
+ok 5 - mixed regimes use independent clocks; isolated contact agrees with same local schedule
+  ---
+  duration_ms: 17.154579
+  type: 'test'
+  ...
+# Subtest: numeric policy has local step counts and independent stiffness
+ok 6 - numeric policy has local step counts and independent stiffness
+  ---
+  duration_ms: 15.505691
+  type: 'test'
+  ...
+# Subtest: ballistic plane clearance admits complete precontact trajectory
+ok 7 - ballistic plane clearance admits complete precontact trajectory
+  ---
+  duration_ms: 3.639995
+  type: 'test'
+  ...
+# Subtest: plane impact after guarded prefix is not skipped
+ok 8 - plane impact after guarded prefix is not skipped
+  ---
+  duration_ms: 3.210171
+  type: 'test'
+  ...
+# Subtest: potential sphere contact can be guarded only before clearance horizon
+ok 9 - potential sphere contact can be guarded only before clearance horizon
+  ---
+  duration_ms: 6.093176
+  type: 'test'
+  ...
+# Subtest: already touching and damping cannot use guarded path
+ok 10 - already touching and damping cannot use guarded path
+  ---
+  duration_ms: 3.795972
+  type: 'test'
+  ...
+# Subtest: history ledger and initial fracture preserved over repeated commits
+ok 11 - history ledger and initial fracture preserved over repeated commits
+  ---
+  duration_ms: 4.886894
+  type: 'test'
+  ...
+# Subtest: new fracture in local island contributes to global ledger once
+ok 12 - new fracture in local island contributes to global ledger once
+  ---
+  duration_ms: 4.688374
+  type: 'test'
+  ...
+# Subtest: budget failure and invalid options do not mutate source
+ok 13 - budget failure and invalid options do not mutate source
+  ---
+  duration_ms: 7.876042
+  type: 'test'
+  ...
+# Subtest: determinism, detached outputs and continuation through legacy port
+ok 14 - determinism, detached outputs and continuation through legacy port
+  ---
+  duration_ms: 17.663984
+  type: 'test'
+  ...
+# Subtest: versioned protocol, error responses and real worker exchange
+ok 15 - versioned protocol, error responses and real worker exchange
+  ---
+  duration_ms: 64.195681
+  type: 'test'
+  ...
+# Subtest: inadmissible batch falls back without dropping independent admissible trajectories
+ok 16 - inadmissible batch falls back without dropping independent admissible trajectories
+  ---
+  duration_ms: 1.779874
+  type: 'test'
+  ...
+# Subtest: interleaved components preserve node and bar indices
+ok 17 - interleaved components preserve node and bar indices
+  ---
+  duration_ms: 1.679885
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 298.661479

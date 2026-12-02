@@ -1,0 +1,10 @@
+import {performance} from 'node:perf_hooks';
+import {writeFileSync,mkdirSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {HydrosTransformation} from '../transformation.js';
+import {fixture,command,part,item,block} from './transformation-fixture.js';
+const out=process.argv[2]??'results/transformation';mkdirSync(out,{recursive:true});
+const f=fixture();f.items=[item('block',[part('a',1000,block([100,100,100]))]),item('bulk',[part('b',400)])];const w=new HydrosTransformation(f),before=w.assert();let t=performance.now();
+const first=w.commit(command('cut','cut',['block'],{outputIds:['left','right'],axis:0,atMm:60}));w.commit(command('split','split',['bulk'],{outputIds:['use','waste'],portions:[{massG:250,waste:false},{massG:150,waste:true}]}));let a='left',b='use';const cycles=1000;for(let i=0;i<cycles;i++){const c=command(`group-${i}`,'assemble',[a,b],{outputIds:[`grouped-${i}`]});const r=w.commit(c);assert.deepEqual(w.commit(c),r);const d=command(`ungroup-${i}`,'disassemble',[`grouped-${i}`],{outputIds:[`a-${i}`,`b-${i}`]});w.commit(d);a=`a-${i}`;b=`b-${i}`;}const commitMs=performance.now()-t;
+const report=w.assert();assert.deepEqual(report.massG,before.massG);assert.equal(report.energy.spentUJ,String(50100+300*cycles));assert.equal(w.get(a).parts[0].massG,600);assert.equal(w.get(b).parts[0].massG,250);const snapshot=w.snapshot();t=performance.now();const json=JSON.stringify(snapshot);const serializeMs=performance.now()-t;t=performance.now();const restored=HydrosTransformation.restore(JSON.parse(json));const restoreMs=performance.now()-t;assert.deepEqual(restored.snapshot(),snapshot);assert.deepEqual(restored.receipt('cut'),first);
+const result={node:process.version,cycles,committed:report.operations,duplicateRetries:cycles,commitMs,serializeMs,restoreMs,snapshotBytes:Buffer.byteLength(json),report,cut:first,limitations:'Synthetic cost policy; zero-kerf cuboid; grouping is unbonded; benchmark includes assertions on retry receipts but no durable database or network.'};writeFileSync(`${out}/benchmark.json`,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result,null,2));

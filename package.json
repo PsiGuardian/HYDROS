@@ -1,0 +1,30 @@
+{
+  "name": "hydros-physics-framework",
+  "version": "1.0.14",
+  "type": "module",
+  "exports": "./index.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "benchmark": "node examples/mechanics-benchmark.js",
+    "serve": "python3 -m http.server 8080",
+    "benchmark:fluids": "node examples/fluids-benchmark.js",
+    "benchmark:thermos": "node examples/thermos-benchmark.js",
+    "benchmark:materials": "node examples/materials-benchmark.js",
+    "benchmark:structure": "node examples/structure-benchmark.js",
+    "benchmark:acceleration": "node examples/acceleration-benchmark.js",
+    "benchmark:causality": "node examples/causality-benchmark.js",
+    "benchmark:analytic": "node examples/analytic-benchmark.js",
+    "benchmark:multiscale": "node examples/multiscale-benchmark.js",
+    "benchmark:compiler": "node examples/compiler-benchmark.js",
+    "benchmark:transformation": "node examples/transformation-benchmark.js",
+    "benchmark:multiphysics": "node examples/multiphysics-benchmark.js",
+    "benchmark:validation": "node examples/validation-benchmark.js",
+    "benchmark:compatibility": "node examples/validation-compatibility.js",
+    "benchmark:integration": "node examples/integration-benchmark.js",
+    "integration:stdio": "node integration-stdio.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

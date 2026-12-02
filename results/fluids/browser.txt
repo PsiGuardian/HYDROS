@@ -1,0 +1,4 @@
+HTTP 200
+Chromium: initial diagnostics not confirmed.
+JS syntax checks passed.
+Node worker_threads message exchange via browser API shim: passed (see tests.txt).

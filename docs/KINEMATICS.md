@@ -1,0 +1,3 @@
+# KINEMATICS v1 — HYDROS 1.0.1
+
+`evaluateGroundPath` admet ou refuse une polyligne de points du sol en mètres, fournie par un hôte. Elle contrôle la longueur, la pente, les limites d'échantillonnage, le volume du corps, les bornes et les intersections avec les obstacles AABB statiques déclarés. Le résultat est conservatif pour le modèle échantillonné : il ne valide pas les reliefs non échantillonnés ni les obstacles absents des données d'entrée. Aucun solveur dynamique, aucune collision inter-agents, aucune interpolation de terrain, aucun pathfinding automatique. Les formats de sauvegarde et le port MATTER v1 restent inchangés.

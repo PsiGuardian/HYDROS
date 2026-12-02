@@ -1,0 +1,115 @@
+{
+  "node": "v22.16.0",
+  "compatibility": {
+    "referenceVersion": "0.9.0",
+    "comparisons": 153,
+    "counts": {
+      "matter": 17,
+      "mechanics": 17,
+      "fluids": 17,
+      "thermos": 17,
+      "materials": 17,
+      "structure": 17,
+      "compiler": 17,
+      "transformation": 17,
+      "multiphysics": 17
+    },
+    "identicalModules": [
+      "analytic-protocol.js",
+      "analytic-worker.js",
+      "compiler-worker.js",
+      "fluids-protocol.js",
+      "fluids-worker.js",
+      "fluids.js",
+      "ledger.js",
+      "materials-protocol.js",
+      "materials.js",
+      "matter.js",
+      "mechanics-protocol.js",
+      "mechanics-worker.js",
+      "mechanics.js",
+      "multiphysics-analytic.js",
+      "multiphysics-protocol.js",
+      "multiphysics-worker.js",
+      "multiphysics.js",
+      "multiscale-protocol.js",
+      "multiscale-worker.js",
+      "structure-analytic.js",
+      "structure-causality.js",
+      "structure-ensemble.js",
+      "structure-materials.js",
+      "structure-multiscale.js",
+      "structure-protocol.js",
+      "structure-worker.js",
+      "structure.js",
+      "thermos-coupling.js",
+      "thermos-protocol.js",
+      "thermos-worker.js",
+      "thermos.js",
+      "transformation-worker.js",
+      "validation.js"
+    ],
+    "ports": 9
+  },
+  "benchmark": {
+    "operationsPerRun": 100,
+    "repeats": 5,
+    "medians": {
+      "directMs": 3.906307000000197,
+      "transactionMs": 167.66659900000002,
+      "batchedMs": 32.058460999999966,
+      "checkpointMs": 1.4775260000000117,
+      "replayMs": 167.74669199999994,
+      "retryMs": 5.027759999999944,
+      "checkpointBytes": 43129
+    },
+    "samples": [
+      {
+        "directMs": 6.020983000000001,
+        "transactionMs": 167.66659900000002,
+        "batchedMs": 32.058460999999966,
+        "checkpointMs": 1.4775260000000117,
+        "replayMs": 167.74669199999994,
+        "retryMs": 13.533502999999996,
+        "checkpointBytes": 43129
+      },
+      {
+        "directMs": 5.605846999999812,
+        "transactionMs": 239.29172299999982,
+        "batchedMs": 49.960092999999915,
+        "checkpointMs": 2.773256000000174,
+        "replayMs": 172.410846,
+        "retryMs": 5.66565300000002,
+        "checkpointBytes": 43129
+      },
+      {
+        "directMs": 3.906307000000197,
+        "transactionMs": 206.47397,
+        "batchedMs": 30.19624799999997,
+        "checkpointMs": 3.057514000000083,
+        "replayMs": 157.4606839999999,
+        "retryMs": 4.292963999999984,
+        "checkpointBytes": 43129
+      },
+      {
+        "directMs": 2.7377070000000003,
+        "transactionMs": 159.78245300000003,
+        "batchedMs": 24.384505999999874,
+        "checkpointMs": 1.2263260000004266,
+        "replayMs": 172.30495199999996,
+        "retryMs": 5.027759999999944,
+        "checkpointBytes": 43129
+      },
+      {
+        "directMs": 2.6922089999998207,
+        "transactionMs": 155.96593100000018,
+        "batchedMs": 33.4274290000003,
+        "checkpointMs": 1.2457859999999528,
+        "replayMs": 161.362396,
+        "retryMs": 3.87208499999997,
+        "checkpointBytes": 43129
+      }
+    ]
+  },
+  "limitations": "Local trusted sessions; inventory and compiler fork validated private state; other ports restore touched snapshots; full replay cost grows with journal; no durable transaction or cross-domain physical ownership."
+}

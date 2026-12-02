@@ -1,0 +1,92 @@
+{
+  "morphosR1": {
+    "verified": 15,
+    "files": [
+      "AGENTS.md",
+      "README.md",
+      "docs/00_INDEX.md",
+      "docs/01_VISION_AUTORITES.md",
+      "docs/02_CONTRATS_DONNEES.md",
+      "docs/03_GRAMMAIRE_FORMES.md",
+      "docs/04_MATIERES_ET_PHYSIQUE.md",
+      "docs/05_CORPS_EQUIPEMENT.md",
+      "docs/06_SPRITES_CACHE.md",
+      "docs/07_COUPLAGE.md",
+      "docs/08_TESTS_ACCEPTATION.md",
+      "docs/09_ROADMAP.md",
+      "docs/10_SECURITE_LIVRAISON.md",
+      "docs/11_ETAT_SOURCES.md",
+      "docs/12_SCENARIOS_LABORATOIRE.md"
+    ],
+    "source": "MORPHOS-Instructions-R1(1).zip",
+    "reviewed": [
+      "docs/07_COUPLAGE.md",
+      "docs/04_MATIERES_ET_PHYSIQUE.md"
+    ]
+  },
+  "legacyMatter": {
+    "reference": "HYDROS 0.1.0 and ZETA 1.7.0/src/hydros",
+    "byteIdentical": {
+      "matter.js": "3a4f93166b8b4f35bc680a090a8f8f1a7b01b5b8b2f47b90e86d0391c09a226d",
+      "ledger.js": "31bde6e3b06f6ad6394c91835a4e206f75b3737708402146d0ab6a1746b58b27"
+    }
+  },
+  "previous": {
+    "referenceVersion": "0.9.0",
+    "comparisons": 153,
+    "counts": {
+      "matter": 17,
+      "mechanics": 17,
+      "fluids": 17,
+      "thermos": 17,
+      "materials": 17,
+      "structure": 17,
+      "compiler": 17,
+      "transformation": 17,
+      "multiphysics": 17
+    },
+    "identicalModules": [
+      "analytic-protocol.js",
+      "analytic-worker.js",
+      "compiler-worker.js",
+      "fluids-protocol.js",
+      "fluids-worker.js",
+      "fluids.js",
+      "ledger.js",
+      "materials-protocol.js",
+      "materials.js",
+      "matter.js",
+      "mechanics-protocol.js",
+      "mechanics-worker.js",
+      "mechanics.js",
+      "multiphysics-analytic.js",
+      "multiphysics-protocol.js",
+      "multiphysics-worker.js",
+      "multiphysics.js",
+      "multiscale-protocol.js",
+      "multiscale-worker.js",
+      "structure-analytic.js",
+      "structure-causality.js",
+      "structure-ensemble.js",
+      "structure-materials.js",
+      "structure-multiscale.js",
+      "structure-protocol.js",
+      "structure-worker.js",
+      "structure.js",
+      "thermos-coupling.js",
+      "thermos-protocol.js",
+      "thermos-worker.js",
+      "thermos.js",
+      "transformation-worker.js",
+      "validation.js"
+    ],
+    "ports": 9
+  },
+  "modifiedHistoricalModules": [
+    "index.js",
+    "transformation.js",
+    "transformation-protocol.js",
+    "structure-compiler.js",
+    "compiler-protocol.js"
+  ]
+}

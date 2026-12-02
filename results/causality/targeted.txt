@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: local connected perturbation reuses interactions exactly and expands its discrete cone
+ok 1 - local connected perturbation reuses interactions exactly and expands its discrete cone
+  ---
+  duration_ms: 641.366753
+  type: 'test'
+  ...
+# Subtest: independent stationary islands are not reevaluated during local motion
+ok 2 - independent stationary islands are not reevaluated during local motion
+  ---
+  duration_ms: 449.266758
+  type: 'test'
+  ...
+# Subtest: load invalidation rebuilds only changed external node and no geometry
+ok 3 - load invalidation rebuilds only changed external node and no geometry
+  ---
+  duration_ms: 16.98209
+  type: 'test'
+  ...
+# Subtest: dense changes take complete arithmetic fallback and can rebuild sparse cache afterwards
+ok 4 - dense changes take complete arithmetic fallback and can rebuild sparse cache afterwards
+  ---
+  duration_ms: 22.393701
+  type: 'test'
+  ...
+# Subtest: restoration has no serialized cache, preserves signed zeros and old schema
+ok 5 - restoration has no serialized cache, preserves signed zeros and old schema
+  ---
+  duration_ms: 24.520985
+  type: 'test'
+  ...
+# Subtest: failed advance or load never commits cache or metrics
+ok 6 - failed advance or load never commits cache or metrics
+  ---
+  duration_ms: 14.887154
+  type: 'test'
+  ...
+# Subtest: fracture invalidates dependent hinge even when coordinates unchanged at event
+ok 7 - fracture invalidates dependent hinge even when coordinates unchanged at event
+  ---
+  duration_ms: 119.003386
+  type: 'test'
+  ...
+# Subtest: pair and plane contact reports retain exact order on activation and deactivation
+ok 8 - pair and plane contact reports retain exact order on activation and deactivation
+  ---
+  duration_ms: 278.578599
+  type: 'test'
+  ...
+# Subtest: many mixed load changes and restores match original 0.6.0 reference
+ok 9 - many mixed load changes and restores match original 0.6.0 reference
+  ---
+  duration_ms: 391.581161
+  type: 'test'
+  ...
+# Subtest: stationary compression still evaluates no interactions during call
+ok 10 - stationary compression still evaluates no interactions during call
+  ---
+  duration_ms: 5.602741
+  type: 'test'
+  ...
+# Subtest: causal metrics detached and available through version 1 protocol
+ok 11 - causal metrics detached and available through version 1 protocol
+  ---
+  duration_ms: 2.920751
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2091.294769

@@ -1,0 +1,174 @@
+{
+  "runtime": "v22.16.0",
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "spatial": [
+    {
+      "nx": 8,
+      "steps": 56,
+      "elapsedMs": 31.361121000000004,
+      "velocityRMSE": 0.0022840724858989975,
+      "pressureRMSE": 0.028206581768162518,
+      "divergenceMax": 2.220446049250313e-16,
+      "energyResidual": 1.4069383436066119e-9,
+      "mass": 39.47841760435743
+    },
+    {
+      "nx": 16,
+      "steps": 56,
+      "elapsedMs": 14.94223199999999,
+      "velocityRMSE": 0.0005787948828054864,
+      "pressureRMSE": 0.007286166163916035,
+      "divergenceMax": 3.3306690738754696e-16,
+      "energyResidual": 1.6373054023688383e-9,
+      "mass": 39.47841760435743,
+      "observedVelocityOrder": 1.9804843638968164,
+      "observedPressureOrder": 1.9528000408342499
+    },
+    {
+      "nx": 32,
+      "steps": 56,
+      "elapsedMs": 61.519733999999985,
+      "velocityRMSE": 0.00014518797084248756,
+      "pressureRMSE": 0.001836329978361961,
+      "divergenceMax": 6.661338147750939e-16,
+      "energyResidual": 1.7002388386089251e-9,
+      "mass": 39.47841760435743,
+      "observedVelocityOrder": 1.9951302392064887,
+      "observedPressureOrder": 1.988334570306661
+    },
+    {
+      "nx": 64,
+      "steps": 128,
+      "elapsedMs": 699.400802,
+      "velocityRMSE": 0.00003632762411436834,
+      "pressureRMSE": 0.0004600087750643829,
+      "divergenceMax": 1.1657341758564144e-15,
+      "energyResidual": 1.2171241792202636e-10,
+      "mass": 39.47841760435743,
+      "observedVelocityOrder": 1.9987830083287743,
+      "observedPressureOrder": 1.9970920391853968
+    },
+    {
+      "nx": 128,
+      "steps": 414,
+      "elapsedMs": 6592.372255,
+      "velocityRMSE": 0.000009083821336402791,
+      "pressureRMSE": 0.00011506011742379203,
+      "divergenceMax": 2.886579864025407e-15,
+      "energyResidual": 2.887023953235257e-12,
+      "mass": 39.47841760435743,
+      "observedVelocityOrder": 1.9996957782052982,
+      "observedPressureOrder": 1.9992735344173311
+    }
+  ],
+  "translated": [
+    {
+      "nx": 8,
+      "steps": 50,
+      "velocityRMSE": 0.013670439357194093,
+      "pressureRMSE": 0.035847529876870024,
+      "divergenceMax": 2.220446049250313e-16,
+      "energyResidual": -4.2195209937201383e-8
+    },
+    {
+      "nx": 16,
+      "steps": 50,
+      "velocityRMSE": 0.003496484606126641,
+      "pressureRMSE": 0.009331247169508726,
+      "divergenceMax": 5.551115123125783e-16,
+      "energyResidual": -5.790668311522751e-8,
+      "observedVelocityOrder": 1.9670825521735387,
+      "observedPressureOrder": 1.9417318887344759
+    },
+    {
+      "nx": 32,
+      "steps": 50,
+      "velocityRMSE": 0.0008791087608041345,
+      "pressureRMSE": 0.0023563894750441424,
+      "divergenceMax": 1.1379786002407855e-15,
+      "energyResidual": -6.25760321337765e-8,
+      "observedVelocityOrder": 1.991791585890732,
+      "observedPressureOrder": 1.9854919033846816
+    },
+    {
+      "nx": 64,
+      "steps": 73,
+      "velocityRMSE": 0.0002200898294836334,
+      "pressureRMSE": 0.0005905788050637039,
+      "divergenceMax": 2.3314683517128287e-15,
+      "energyResidual": -2.1133152394714472e-8,
+      "observedVelocityOrder": 1.9979491837379877,
+      "observedPressureOrder": 1.9963765277655254
+    }
+  ],
+  "temporal": [
+    {
+      "dt": 0.0625,
+      "steps": 8,
+      "velocityRMSE": 1.476426014147356e-8
+    },
+    {
+      "dt": 0.03125,
+      "steps": 16,
+      "velocityRMSE": 1.8237387870194145e-9,
+      "observedVelocityOrder": 3.0171380496466447
+    },
+    {
+      "dt": 0.015625,
+      "steps": 32,
+      "velocityRMSE": 2.2661786849768984e-10,
+      "observedVelocityOrder": 3.008565582764496
+    },
+    {
+      "dt": 0.0078125,
+      "steps": 64,
+      "velocityRMSE": 2.8243426028128666e-11,
+      "observedVelocityOrder": 3.0042746117206427
+    }
+  ],
+  "endurance": {
+    "version": 1,
+    "time": 9.99999999999998,
+    "steps": 467,
+    "grid": {
+      "nx": 32,
+      "ny": 32,
+      "dx": 0.19634954084936207,
+      "dy": 0.19634954084936207,
+      "lengthX": 6.283185307179586,
+      "lengthY": 6.283185307179586,
+      "depth": 1
+    },
+    "density": 1,
+    "viscosity": 0.005,
+    "acceleration": [
+      0,
+      0
+    ],
+    "mass": 39.47841760435743,
+    "momentum": [
+      -1.776210648111697e-15,
+      -2.900482247291151e-15
+    ],
+    "divergence": {
+      "max": 6.661338147750939e-16,
+      "rms": 1.9307751920624858e-16
+    },
+    "maxVorticity": 1.80734902903305,
+    "enstrophy": 16.11958326640471,
+    "energy": {
+      "kinetic": 8.085735815864108,
+      "initial": 9.869604401089356,
+      "input": 9.869604401089356,
+      "initialProjectionLoss": 0,
+      "externalWork": 0,
+      "viscousDissipation": 1.783868585228116,
+      "residual": 2.8681501618166294e-12
+    },
+    "maxSuggestedDt": 0.02578934537420017,
+    "maxDiv": 7.771561172376096e-16,
+    "maxResidual": 2.8681501618166294e-12
+  }
+}

@@ -1,0 +1,72 @@
+
+> hydros-physics-framework@0.2.0 benchmark
+> node examples/mechanics-benchmark.js
+
+{
+  "runtime": "v22.16.0",
+  "platform": "linux",
+  "arch": "x64",
+  "oscillator": [
+    {
+      "dt": 0.02,
+      "steps": 500,
+      "maxResidual": 0.00009999816896327784,
+      "maxRelativeEnergyError": 0.009999816896327784,
+      "maxDisplacementError": 0.0016472813461595873,
+      "elapsedMs": 167.061271
+    },
+    {
+      "dt": 0.01,
+      "steps": 1000,
+      "maxResidual": 0.000024999905613547202,
+      "maxRelativeEnergyError": 0.00249999056135472,
+      "maxDisplacementError": 0.0004121959173632215,
+      "elapsedMs": 411.85061600000006
+    },
+    {
+      "dt": 0.005,
+      "steps": 2000,
+      "maxResidual": 0.0000062499998747349295,
+      "maxRelativeEnergyError": 0.000624999987473493,
+      "maxDisplacementError": 0.00010310016431363174,
+      "elapsedMs": 503.52173600000003
+    },
+    {
+      "dt": 0.0025,
+      "steps": 4000,
+      "maxResidual": 0.0000015624999978904042,
+      "maxRelativeEnergyError": 0.00015624999978904042,
+      "maxDisplacementError": 0.000025773195783528264,
+      "elapsedMs": 522.8499360000001
+    }
+  ],
+  "chain": [
+    {
+      "nodes": 16,
+      "bars": 15,
+      "steps": 500,
+      "elapsedMs": 153.61579300000017,
+      "maxResidual": 0.000022937434585469825,
+      "maxRelativeEnergyError": 0.004587486917093965,
+      "maxAbsStrain": 0.003554203627595406
+    },
+    {
+      "nodes": 64,
+      "bars": 63,
+      "steps": 500,
+      "elapsedMs": 737.4812469999999,
+      "maxResidual": 0.000022937434585469825,
+      "maxRelativeEnergyError": 0.004587486917093965,
+      "maxAbsStrain": 0.0019816981469541655
+    },
+    {
+      "nodes": 256,
+      "bars": 255,
+      "steps": 500,
+      "elapsedMs": 3589.6452360000003,
+      "maxResidual": 0.000022937434585469825,
+      "maxRelativeEnergyError": 0.004587486917093965,
+      "maxAbsStrain": 0.0019816981469541655
+    }
+  ]
+}

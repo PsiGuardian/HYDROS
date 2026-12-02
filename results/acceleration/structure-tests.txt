@@ -1,0 +1,136 @@
+TAP version 13
+# Subtest: finite rotation produces no axial strain or bending energy
+ok 1 - finite rotation produces no axial strain or bending energy
+  ---
+  duration_ms: 5.330049
+  type: 'test'
+  ...
+# Subtest: nonlinear axial force uses current length and direction
+ok 2 - nonlinear axial force uses current length and direction
+  ---
+  duration_ms: 4.575087
+  type: 'test'
+  ...
+# Subtest: bend energy and forces match analytical middle-node displacement
+ok 3 - bend energy and forces match analytical middle-node displacement
+  ---
+  duration_ms: 2.19937
+  type: 'test'
+  ...
+# Subtest: full 3D internal force equals negative finite difference energy gradient
+ok 4 - full 3D internal force equals negative finite difference energy gradient
+  ---
+  duration_ms: 4.946599
+  type: 'test'
+  ...
+# Subtest: free bent structure preserves linear and angular momentum
+ok 5 - free bent structure preserves linear and angular momentum
+  ---
+  duration_ms: 2.497825
+  type: 'test'
+  ...
+# Subtest: rotated axial oscillator converges at second order
+ok 6 - rotated axial oscillator converges at second order
+  ---
+  duration_ms: 5.018121
+  type: 'test'
+  ...
+# Subtest: plane contact gives normal force and stores elastic penalty energy
+ok 7 - plane contact gives normal force and stores elastic penalty energy
+  ---
+  duration_ms: 0.730979
+  type: 'test'
+  ...
+# Subtest: frictionless head-on collision conserves momentum and approximately energy
+ok 8 - frictionless head-on collision conserves momentum and approximately energy
+  ---
+  duration_ms: 13.590661
+  type: 'test'
+  ...
+# Subtest: plane bounce under gravity has no tangential friction
+ok 9 - plane bounce under gravity has no tangential friction
+  ---
+  duration_ms: 4.163639
+  type: 'test'
+  ...
+# Subtest: fracture at initial stress deactivates bar and associated hinge, retains mass and books loss
+ok 10 - fracture at initial stress deactivates bar and associated hinge, retains mass and books loss
+  ---
+  duration_ms: 1.368358
+  type: 'test'
+  ...
+# Subtest: dynamic tensile and compressive rupture are irreversible and independently configured
+ok 11 - dynamic tensile and compressive rupture are irreversible and independently configured
+  ---
+  duration_ms: 3.122171
+  type: 'test'
+  ...
+# Subtest: constant external work and exponential damping accounted separately
+ok 12 - constant external work and exponential damping accounted separately
+  ---
+  duration_ms: 1.788489
+  type: 'test'
+  ...
+# Subtest: snapshot JSON replay and detached reports retain fracture times
+ok 13 - snapshot JSON replay and detached reports retain fracture times
+  ---
+  duration_ms: 4.214218
+  type: 'test'
+  ...
+# Subtest: malformed state and invalid topology rejected
+ok 14 - malformed state and invalid topology rejected
+  ---
+  duration_ms: 1.815329
+  type: 'test'
+  ...
+# Subtest: failed load, step budget and degenerate collision roll back atomically
+ok 15 - failed load, step budget and degenerate collision roll back atomically
+  ---
+  duration_ms: 0.986864
+  type: 'test'
+  ...
+# Subtest: MATERIALS adapter refuses unknown rupture data; selected threshold and mass are explicit
+ok 16 - MATERIALS adapter refuses unknown rupture data; selected threshold and mass are explicit
+  ---
+  duration_ms: 1.944961
+  type: 'test'
+  ...
+# Subtest: versioned protocol, invalid restore leaves live world intact
+ok 17 - versioned protocol, invalid restore leaves live world intact
+  ---
+  duration_ms: 1.128321
+  type: 'test'
+  ...
+# Subtest: real worker thread message roundtrip
+ok 18 - real worker thread message roundtrip
+  ---
+  duration_ms: 58.708068
+  type: 'test'
+  ...
+# Subtest: relative travel guard prevents a fast listed pair silently crossing; weak penalty fails atomically
+ok 19 - relative travel guard prevents a fast listed pair silently crossing; weak penalty fails atomically
+  ---
+  duration_ms: 1.334874
+  type: 'test'
+  ...
+# Subtest: material descriptor beyond solver topology limits is not advertised as supported
+ok 20 - material descriptor beyond solver topology limits is not advertised as supported
+  ---
+  duration_ms: 0.75299
+  type: 'test'
+  ...
+# Subtest: all five laboratory scenario configurations run for two physical seconds
+ok 21 - all five laboratory scenario configurations run for two physical seconds
+  ---
+  duration_ms: 80.427495
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 308.172897

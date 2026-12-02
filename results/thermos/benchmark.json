@@ -1,0 +1,323 @@
+{
+  "runtime": "v22.16.0",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "spatial": [
+    {
+      "nx": 8,
+      "steps": 200,
+      "rmse": 0.026032954049514626,
+      "energyResidual": 5.684341886080802e-14,
+      "elapsedMs": 16.603530999999997
+    },
+    {
+      "nx": 16,
+      "steps": 200,
+      "rmse": 0.006599496012775034,
+      "energyResidual": 0,
+      "elapsedMs": 18.527903999999992,
+      "order": 1.9799112699067218
+    },
+    {
+      "nx": 32,
+      "steps": 200,
+      "rmse": 0.0016556295153373134,
+      "energyResidual": -2.8421709430404007e-13,
+      "elapsedMs": 68.888941,
+      "order": 1.9949759804083937
+    },
+    {
+      "nx": 64,
+      "steps": 200,
+      "rmse": 0.0004142771877269693,
+      "energyResidual": 0,
+      "elapsedMs": 244.16353600000002,
+      "order": 1.9987115879418902
+    },
+    {
+      "nx": 128,
+      "steps": 200,
+      "rmse": 0.0001036018460842172,
+      "energyResidual": 3.410605131648481e-13,
+      "elapsedMs": 806.206127,
+      "order": 1.9995466694775788
+    }
+  ],
+  "advection": [
+    {
+      "nx": 8,
+      "steps": 200,
+      "rmse": 1.528667971669669,
+      "energyResidual": 0,
+      "elapsedMs": 4.692210000000003
+    },
+    {
+      "nx": 16,
+      "steps": 200,
+      "rmse": 0.8178088926878853,
+      "energyResidual": -5.684341886080802e-14,
+      "elapsedMs": 25.880163999999994,
+      "order": 0.902439430171941
+    },
+    {
+      "nx": 32,
+      "steps": 200,
+      "rmse": 0.4225883785854611,
+      "energyResidual": -1.7053025658242404e-13,
+      "elapsedMs": 74.854468,
+      "order": 0.9525106576171211
+    },
+    {
+      "nx": 64,
+      "steps": 200,
+      "rmse": 0.2147065366761551,
+      "energyResidual": -3.410605131648481e-13,
+      "elapsedMs": 193.321412,
+      "order": 0.9768869786220569
+    },
+    {
+      "nx": 128,
+      "steps": 200,
+      "rmse": 0.10820157357093094,
+      "energyResidual": 2.8421709430404007e-13,
+      "elapsedMs": 1859.8207369999998,
+      "order": 0.9886446339128441
+    }
+  ],
+  "temporal": [
+    {
+      "dt": 0.1,
+      "steps": 5,
+      "rmse": 0.001806616941398765,
+      "energyResidual": 0
+    },
+    {
+      "dt": 0.05,
+      "steps": 11,
+      "rmse": 0.00043904964066878154,
+      "energyResidual": -5.684341886080802e-14,
+      "order": 2.0408346718748724
+    },
+    {
+      "dt": 0.025,
+      "steps": 20,
+      "rmse": 0.00010822468238149656,
+      "energyResidual": 0,
+      "order": 2.02035449919832
+    },
+    {
+      "dt": 0.0125,
+      "steps": 40,
+      "rmse": 0.000026866303440220253,
+      "energyResidual": 0,
+      "order": 2.0101598281651363
+    },
+    {
+      "dt": 0.00625,
+      "steps": 81,
+      "rmse": 0.000006692988523512656,
+      "energyResidual": 0,
+      "order": 2.0050753876234073
+    }
+  ],
+  "fluidCoupling": {
+    "physical": {
+      "version": 1,
+      "time": 4.99999999999999,
+      "steps": 161,
+      "grid": {
+        "nx": 16,
+        "ny": 16,
+        "dx": 0.39269908169872414,
+        "dy": 0.39269908169872414,
+        "lengthX": 6.283185307179586,
+        "lengthY": 6.283185307179586,
+        "depth": 1
+      },
+      "density": 1,
+      "viscosity": 0.05,
+      "acceleration": [
+        0,
+        0
+      ],
+      "mass": 39.47841760435743,
+      "momentum": [
+        1.7180541771079776e-15,
+        -1.0231877073483611e-16
+      ],
+      "divergence": {
+        "max": 2.220446049250313e-16,
+        "rms": 8.249802550464413e-17
+      },
+      "maxVorticity": 1.2130113195425847,
+      "enstrophy": 7.2610504952865975,
+      "energy": {
+        "kinetic": 3.677543260592914,
+        "initial": 9.86960440108936,
+        "input": 9.869604401089362,
+        "initialProjectionLoss": 1.7763568394002505e-15,
+        "externalWork": 0,
+        "viscousDissipation": 6.192061208677718,
+        "residual": 6.818127218366499e-8
+      },
+      "maxSuggestedDt": 0.05752388210826479
+    },
+    "thermal": {
+      "version": 1,
+      "time": 4.99999999999999,
+      "steps": 100,
+      "grid": {
+        "nx": 16,
+        "ny": 16,
+        "lengthX": 6.283185307179586,
+        "lengthY": 6.283185307179586,
+        "depth": 1,
+        "dx": 0.39269908169872414,
+        "dy": 0.39269908169872414
+      },
+      "boundary": "periodic",
+      "mass": 39.47841760435743,
+      "heatCapacity": 78.95683520871506,
+      "temperature": {
+        "min": 300.0784233713562,
+        "max": 300.0784233713562,
+        "mean": 300.0784233713545
+      },
+      "energy": {
+        "thermal": 23693.24262382307,
+        "initial": 23687.050562614553,
+        "sourceHeat": 0,
+        "boundaryHeat": 0,
+        "recoveredHeat": 6.1920612086777185,
+        "residual": -1.617666001152429e-10
+      },
+      "maxSuggestedDt": 0.31813249180615105
+    },
+    "transferredHeat": 0.03648504980206013,
+    "combinedResidual": 6.072733427231469e-10,
+    "transferredTotal": 6.192061208677718,
+    "maxIntervalResidual": 9.545235712948852e-10,
+    "globalResidual": 6.801950558354974e-8
+  },
+  "mechanicsCoupling": {
+    "physical": {
+      "version": 1,
+      "time": 4.99999999999999,
+      "steps": 100,
+      "maxSubstep": null,
+      "omegaBound": 0,
+      "nodes": [
+        {
+          "id": 0,
+          "mass": 1,
+          "fixed": false,
+          "position": [
+            3.1605896250028933,
+            0,
+            0
+          ],
+          "displacement": [
+            3.1605896250028933,
+            0,
+            0
+          ],
+          "velocity": [
+            0.367879441171443,
+            0,
+            0
+          ],
+          "load": [
+            0,
+            0,
+            0
+          ],
+          "reaction": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "bars": [],
+      "energy": {
+        "kinetic": 0.0676676416183066,
+        "elastic": 0,
+        "mechanical": 0.0676676416183066,
+        "initial": 0.5,
+        "externalWork": 0,
+        "dissipation": 0.4323323583816945,
+        "residual": 1.1102230246251565e-15
+      },
+      "momentum": [
+        0.367879441171443,
+        0,
+        0
+      ],
+      "maxAbsStrain": 0
+    },
+    "thermal": {
+      "version": 1,
+      "time": 4.99999999999999,
+      "steps": 100,
+      "grid": {
+        "nx": 4,
+        "ny": 4,
+        "lengthX": 1,
+        "lengthY": 1,
+        "depth": 1,
+        "dx": 0.25,
+        "dy": 0.25
+      },
+      "boundary": "insulated",
+      "mass": 1,
+      "heatCapacity": 1,
+      "temperature": {
+        "min": 300.43233235838215,
+        "max": 300.43233235838215,
+        "mean": 300.43233235838215
+      },
+      "energy": {
+        "thermal": 300.43233235838215,
+        "initial": 300,
+        "sourceHeat": 0,
+        "boundaryHeat": 0,
+        "recoveredHeat": 0.4323323583816945,
+        "residual": 4.602984660095899e-13
+      },
+      "maxSuggestedDt": 1.40625
+    },
+    "transferredHeat": 0.0013669770371400602,
+    "combinedResidual": -1.0302869668521453e-13,
+    "globalResidual": 4.614086890342151e-13
+  },
+  "boundary": {
+    "version": 1,
+    "time": 9.99999999999998,
+    "steps": 200,
+    "grid": {
+      "nx": 16,
+      "ny": 16,
+      "lengthX": 1,
+      "lengthY": 1,
+      "depth": 1,
+      "dx": 0.0625,
+      "dy": 0.0625
+    },
+    "boundary": "insulated",
+    "mass": 2,
+    "heatCapacity": 6,
+    "temperature": {
+      "min": 302.3429164119998,
+      "max": 329.68555814128604,
+      "mean": 312.6000000000001
+    },
+    "energy": {
+      "thermal": 1875.6000000000004,
+      "initial": 1800,
+      "sourceHeat": 25.599999999999813,
+      "boundaryHeat": 50,
+      "recoveredHeat": 0,
+      "residual": 5.542233338928781e-13
+    },
+    "maxSuggestedDt": 0.05273437499999999
+  }
+}

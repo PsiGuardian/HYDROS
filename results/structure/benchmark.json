@@ -1,0 +1,466 @@
+{
+  "runtime": "v22.16.0",
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "convergence": [
+    {
+      "h": 0.01,
+      "steps": 200,
+      "maxError": 0.0007630561738034558,
+      "maxResidual": 0.001249898432777452,
+      "relativeEnergyError": 0.002499796865554911,
+      "elapsedMs": 25.86631700000001
+    },
+    {
+      "h": 0.005,
+      "steps": 400,
+      "maxError": 0.0001903389116129084,
+      "maxResidual": 0.00031249687220541444,
+      "relativeEnergyError": 0.0006249937444108306,
+      "elapsedMs": 33.85601600000001,
+      "order": 2.00321874097593
+    },
+    {
+      "h": 0.0025,
+      "steps": 800,
+      "maxError": 0.00004755810902157265,
+      "maxResidual": 0.00007812414422253555,
+      "relativeEnergyError": 0.00015624828844507154,
+      "elapsedMs": 51.922454000000016,
+      "order": 2.0008072689610725
+    },
+    {
+      "h": 0.00125,
+      "steps": 1600,
+      "maxError": 0.00001188786282768639,
+      "maxResidual": 0.000019531249603688128,
+      "relativeEnergyError": 0.000039062499207376364,
+      "elapsedMs": 107.177503,
+      "order": 2.000201978568212
+    }
+  ],
+  "collision": [
+    {
+      "h": 0.002,
+      "peakPenetration": 0.04473085765989718,
+      "analyticPeak": 0.044721359549995794,
+      "peakError": 0.000009498109901383278,
+      "outgoingSpeed": 1.000399497139427,
+      "speedError": 0.0003994971394269964,
+      "maxResidual": 0.0020008496269885434,
+      "momentum": [
+        0,
+        0,
+        0
+      ],
+      "contactAtEnd": 0
+    },
+    {
+      "h": 0.001,
+      "peakPenetration": 0.04473188746325568,
+      "analyticPeak": 0.044721359549995794,
+      "peakError": 0.000010527913259887611,
+      "outgoingSpeed": 1.0001836536687778,
+      "speedError": 0.00018365366877781675,
+      "maxResidual": 0.0005002354390064578,
+      "momentum": [
+        0,
+        0,
+        0
+      ],
+      "contactAtEnd": 0
+    },
+    {
+      "h": 0.0005,
+      "peakPenetration": 0.044723474472053215,
+      "analyticPeak": 0.044721359549995794,
+      "peakError": 0.000002114922057420976,
+      "outgoingSpeed": 1.000062494861362,
+      "speedError": 0.00006249486136189475,
+      "maxResidual": 0.0001250118230509134,
+      "momentum": [
+        0,
+        0,
+        0
+      ],
+      "contactAtEnd": 0
+    },
+    {
+      "h": 0.00025,
+      "peakPenetration": 0.04472137189739875,
+      "analyticPeak": 0.044721359549995794,
+      "peakError": 1.2347402954249187e-8,
+      "outgoingSpeed": 1.0000005497315985,
+      "speedError": 5.49731598464831e-7,
+      "maxResidual": 0.00003125001724968435,
+      "momentum": [
+        0,
+        0,
+        0
+      ],
+      "contactAtEnd": 0
+    }
+  ],
+  "fracture": [
+    {
+      "h": 0.004,
+      "breakTime": 0.05600000000000002,
+      "analyticalBreakTime": 0.05235987755982989,
+      "timeError": 0.003640122440170132,
+      "fractureLoss": 0.14115265469639648,
+      "analyticalRelease": 0.125,
+      "mass": 2,
+      "energyResidual": 0.00005646106187934263
+    },
+    {
+      "h": 0.002,
+      "breakTime": 0.054000000000000034,
+      "analyticalBreakTime": 0.05235987755982989,
+      "timeError": 0.0016401224401701442,
+      "fractureLoss": 0.1321850964740389,
+      "analyticalRelease": 0.125,
+      "mass": 2,
+      "energyResidual": 0.000013218509646556464
+    },
+    {
+      "h": 0.001,
+      "breakTime": 0.05300000000000004,
+      "analyticalBreakTime": 0.05235987755982989,
+      "timeError": 0.0006401224401701502,
+      "fractureLoss": 0.12778613742617653,
+      "analyticalRelease": 0.125,
+      "mass": 2,
+      "energyResidual": 0.000003194653434818173
+    },
+    {
+      "h": 0.0005,
+      "breakTime": 0.05250000000000004,
+      "analyticalBreakTime": 0.05235987755982989,
+      "timeError": 0.0001401224401701498,
+      "fractureLoss": 0.12560826026547092,
+      "analyticalRelease": 0.125,
+      "mass": 2,
+      "energyResidual": 7.850516237917216e-7
+    }
+  ],
+  "bending": [
+    {
+      "y": 0,
+      "energy": 0,
+      "expectedEnergy": 0,
+      "energyError": 0,
+      "force": 0,
+      "expectedForce": 0,
+      "forceError": 0
+    },
+    {
+      "y": 0.02,
+      "energy": 0.002399040383845863,
+      "expectedEnergy": 0.0023990403838464614,
+      "energyError": 5.984795992119984e-16,
+      "force": -0.2406078752185624,
+      "expectedForce": -0.24060787521856236,
+      "forceError": 2.7755575615628914e-17
+    },
+    {
+      "y": 0.04,
+      "energy": 0.009584664536742005,
+      "expectedEnergy": 0.009584664536741212,
+      "energyError": 7.927686285214008e-16,
+      "force": -0.4848600087770638,
+      "expectedForce": -0.4848600087770639,
+      "forceError": 1.1102230246251565e-16
+    },
+    {
+      "y": 0.06,
+      "energy": 0.021522518931845203,
+      "expectedEnergy": 0.021522518931845352,
+      "energyError": 1.491862189340054e-16,
+      "force": -0.7363857142434359,
+      "expectedForce": -0.7363857142434357,
+      "forceError": 2.220446049250313e-16
+    },
+    {
+      "y": 0.08,
+      "energy": 0.03815580286168563,
+      "expectedEnergy": 0.03815580286168521,
+      "energyError": 4.163336342344337e-16,
+      "force": -0.9987845095807152,
+      "expectedForce": -0.9987845095807155,
+      "forceError": 3.3306690738754696e-16
+    },
+    {
+      "y": 0.09999999999999999,
+      "energy": 0.05940594059405879,
+      "expectedEnergy": 0.059405940594059396,
+      "energyError": 6.036837696399289e-16,
+      "force": -1.2756114550885211,
+      "expectedForce": -1.275611455088521,
+      "forceError": 2.220446049250313e-16
+    },
+    {
+      "y": 0.12,
+      "energy": 0.08517350157728687,
+      "expectedEnergy": 0.08517350157728706,
+      "energyError": 1.942890293094024e-16,
+      "force": -1.5703627765716102,
+      "expectedForce": -1.5703627765716102,
+      "forceError": 0
+    },
+    {
+      "y": 0.13999999999999999,
+      "energy": 0.11533934876422092,
+      "expectedEnergy": 0.11533934876422122,
+      "energyError": 3.0531133177191805e-16,
+      "force": -1.8864618721948823,
+      "expectedForce": -1.886461872194882,
+      "forceError": 2.220446049250313e-16
+    },
+    {
+      "y": 0.16,
+      "energy": 0.14976599063962592,
+      "expectedEnergy": 0.14976599063962556,
+      "energyError": 3.608224830031759e-16,
+      "force": -2.2272458034268574,
+      "expectedForce": -2.227245803426857,
+      "forceError": 4.440892098500626e-16
+    },
+    {
+      "y": 0.18,
+      "energy": 0.18829910887252976,
+      "expectedEnergy": 0.18829910887253004,
+      "energyError": 2.7755575615628914e-16,
+      "force": -2.595952371822878,
+      "expectedForce": -2.5959523718228783,
+      "forceError": 4.440892098500626e-16
+    },
+    {
+      "y": 0.19999999999999998,
+      "energy": 0.23076923076923095,
+      "expectedEnergy": 0.23076923076923073,
+      "energyError": 2.220446049250313e-16,
+      "force": -2.995707883605799,
+      "expectedForce": -2.995707883605799,
+      "forceError": 0
+    },
+    {
+      "y": 0.21999999999999997,
+      "energy": 0.2769935139259829,
+      "expectedEnergy": 0.27699351392598237,
+      "energyError": 5.551115123125783e-16,
+      "force": -3.429515702550031,
+      "expectedForce": -3.429515702550032,
+      "forceError": 8.881784197001252e-16
+    },
+    {
+      "y": 0.24,
+      "energy": 0.3267776096822994,
+      "expectedEnergy": 0.32677760968229946,
+      "energyError": 5.551115123125783e-17,
+      "force": -3.900245688135329,
+      "expectedForce": -3.900245688135329,
+      "forceError": 0
+    },
+    {
+      "y": 0.26,
+      "energy": 0.3799175721243907,
+      "expectedEnergy": 0.37991757212439115,
+      "energyError": 4.440892098500626e-16,
+      "force": -4.410624610006591,
+      "expectedForce": -4.410624610006591,
+      "forceError": 0
+    },
+    {
+      "y": 0.27999999999999997,
+      "energy": 0.4362017804154307,
+      "expectedEnergy": 0.4362017804154301,
+      "energyError": 5.551115123125783e-16,
+      "force": -4.963227621309384,
+      "expectedForce": -4.963227621309384,
+      "forceError": 0
+    },
+    {
+      "y": 0.3,
+      "energy": 0.4954128440366976,
+      "expectedEnergy": 0.49541284403669716,
+      "energyError": 4.440892098500626e-16,
+      "force": -5.560470862490535,
+      "expectedForce": -5.560470862490535,
+      "forceError": 0
+    },
+    {
+      "y": 0.32,
+      "energy": 0.5573294629898401,
+      "expectedEnergy": 0.5573294629898403,
+      "energyError": 2.220446049250313e-16,
+      "force": -6.204605253850022,
+      "expectedForce": -6.204605253850021,
+      "forceError": 8.881784197001252e-16
+    },
+    {
+      "y": 0.33999999999999997,
+      "energy": 0.621728217999282,
+      "expectedEnergy": 0.6217282179992829,
+      "energyError": 8.881784197001252e-16,
+      "force": -6.897711519846913,
+      "expectedForce": -6.897711519846913,
+      "forceError": 0
+    },
+    {
+      "y": 0.36,
+      "energy": 0.6883852691218129,
+      "expectedEnergy": 0.6883852691218131,
+      "energyError": 2.220446049250313e-16,
+      "force": -7.641696471365526,
+      "expectedForce": -7.6416964713655275,
+      "forceError": 1.7763568394002505e-15
+    },
+    {
+      "y": 0.37999999999999995,
+      "energy": 0.7570779447745546,
+      "expectedEnergy": 0.7570779447745541,
+      "energyError": 4.440892098500626e-16,
+      "force": -8.438290554393607,
+      "expectedForce": -8.438290554393607,
+      "forceError": 0
+    },
+    {
+      "y": 0.39999999999999997,
+      "energy": 0.8275862068965514,
+      "expectedEnergy": 0.8275862068965516,
+      "energyError": 2.220446049250313e-16,
+      "force": -9.289046655457492,
+      "expectedForce": -9.28904665545749,
+      "forceError": 1.7763568394002505e-15
+    },
+    {
+      "y": 0.42,
+      "energy": 0.8996939816388987,
+      "expectedEnergy": 0.8996939816388985,
+      "energyError": 2.220446049250313e-16,
+      "force": -10.195340136311916,
+      "expectedForce": -10.195340136311918,
+      "forceError": 1.7763568394002505e-15
+    },
+    {
+      "y": 0.43999999999999995,
+      "energy": 0.9731903485254692,
+      "expectedEnergy": 0.9731903485254689,
+      "energyError": 2.220446049250313e-16,
+      "force": -11.158370053379727,
+      "expectedForce": -11.158370053379727,
+      "forceError": 0
+    },
+    {
+      "y": 0.46,
+      "energy": 1.047870584351271,
+      "expectedEnergy": 1.047870584351271,
+      "energyError": 0,
+      "force": -12.179161501802259,
+      "expectedForce": -12.179161501802259,
+      "forceError": 0
+    },
+    {
+      "y": 0.48,
+      "energy": 1.123537061118335,
+      "expectedEnergy": 1.1235370611183355,
+      "energyError": 4.440892098500626e-16,
+      "force": -13.258569010131557,
+      "expectedForce": -13.258569010131556,
+      "forceError": 1.7763568394002505e-15
+    },
+    {
+      "y": 0.5,
+      "energy": 1.2000000000000002,
+      "expectedEnergy": 1.2,
+      "energyError": 2.220446049250313e-16,
+      "force": -14.397280900008417,
+      "expectedForce": -14.397280900008417,
+      "forceError": 0
+    },
+    {
+      "y": 0.52,
+      "energy": 1.2770780856423174,
+      "expectedEnergy": 1.2770780856423174,
+      "energyError": 0,
+      "force": -15.595824515849584,
+      "expectedForce": -15.595824515849584,
+      "forceError": 0
+    },
+    {
+      "y": 0.54,
+      "energy": 1.3545989470424276,
+      "expectedEnergy": 1.3545989470424282,
+      "energyError": 6.661338147750939e-16,
+      "force": -16.85457222273069,
+      "expectedForce": -16.85457222273069,
+      "forceError": 0
+    },
+    {
+      "y": 0.5599999999999999,
+      "energy": 1.4323995127892806,
+      "expectedEnergy": 1.432399512789281,
+      "energyError": 4.440892098500626e-16,
+      "force": -18.173748066307965,
+      "expectedForce": -18.173748066307965,
+      "forceError": 0
+    },
+    {
+      "y": 0.58,
+      "energy": 1.510326249625861,
+      "expectedEnergy": 1.5103262496258603,
+      "energyError": 6.661338147750939e-16,
+      "force": -19.55343498669187,
+      "expectedForce": -19.55343498669187,
+      "forceError": 0
+    },
+    {
+      "y": 0.6,
+      "energy": 1.5882352941176463,
+      "expectedEnergy": 1.588235294117647,
+      "energyError": 6.661338147750939e-16,
+      "force": -20.99358247850853,
+      "expectedForce": -20.99358247850853,
+      "forceError": 0
+    }
+  ],
+  "load": [
+    {
+      "nodes": 16,
+      "bars": 15,
+      "hinges": 14,
+      "time": 0.5000000000000002,
+      "steps": 150,
+      "elapsedMs": 67.90325199999995,
+      "energyResidual": -7.499987060149982e-7
+    },
+    {
+      "nodes": 64,
+      "bars": 63,
+      "hinges": 62,
+      "time": 0.5000000000000002,
+      "steps": 150,
+      "elapsedMs": 133.64573400000006,
+      "energyResidual": -7.499986838799266e-7
+    },
+    {
+      "nodes": 256,
+      "bars": 255,
+      "hinges": 254,
+      "time": 0.5000000000000002,
+      "steps": 150,
+      "elapsedMs": 518.6992339999999,
+      "energyResidual": -7.499987044398693e-7
+    },
+    {
+      "nodes": 512,
+      "bars": 511,
+      "hinges": 510,
+      "time": 0.5000000000000002,
+      "steps": 150,
+      "elapsedMs": 964.2916339999999,
+      "energyResidual": -7.499985702416612e-7
+    }
+  ]
+}

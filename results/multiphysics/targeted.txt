@@ -1,0 +1,142 @@
+TAP version 13
+# Subtest: closed drag exact relative velocity, momentum, heat
+ok 1 - closed drag exact relative velocity, momentum, heat
+  ---
+  duration_ms: 62.857766
+  type: 'test'
+  ...
+# Subtest: drag is reciprocal in both planar directions, z unaffected
+ok 2 - drag is reciprocal in both planar directions, z unaffected
+  ---
+  duration_ms: 12.995195
+  type: 'test'
+  ...
+# Subtest: drag never produces heat at zero relative speed
+ok 3 - drag never produces heat at zero relative speed
+  ---
+  duration_ms: 12.399245
+  type: 'test'
+  ...
+# Subtest: exact local two capacity exchange with no diffusion/advection
+ok 4 - exact local two capacity exchange with no diffusion/advection
+  ---
+  duration_ms: 12.145604
+  type: 'test'
+  ...
+# Subtest: heat flows in either direction
+ok 5 - heat flows in either direction
+  ---
+  duration_ms: 6.02115
+  type: 'test'
+  ...
+# Subtest: zero heat conductance isolates solid reservoir
+ok 6 - zero heat conductance isolates solid reservoir
+  ---
+  duration_ms: 5.356974
+  type: 'test'
+  ...
+# Subtest: hot and cold viscosity feedback
+ok 7 - hot and cold viscosity feedback
+  ---
+  duration_ms: 17.712411
+  type: 'test'
+  ...
+# Subtest: viscous and damping heat credited independently; fracture not heat
+ok 8 - viscous and damping heat credited independently; fracture not heat
+  ---
+  duration_ms: 14.932871
+  type: 'test'
+  ...
+# Subtest: fracture energy kept separate
+ok 9 - fracture energy kept separate
+  ---
+  duration_ms: 7.053855
+  type: 'test'
+  ...
+# Subtest: external heating not counted as internal transfer
+ok 10 - external heating not counted as internal transfer
+  ---
+  duration_ms: 13.792239
+  type: 'test'
+  ...
+# Subtest: no double counting thermal fluid mass
+ok 11 - no double counting thermal fluid mass
+  ---
+  duration_ms: 2.188337
+  type: 'test'
+  ...
+# Subtest: input immutability and deterministic JSON continuation
+ok 12 - input immutability and deterministic JSON continuation
+  ---
+  duration_ms: 36.630391
+  type: 'test'
+  ...
+# Subtest: restore validates ledger cross-checks
+ok 13 - restore validates ledger cross-checks
+  ---
+  duration_ms: 8.949323
+  type: 'test'
+  ...
+# Subtest: failure atomic when thermal field goes negative
+ok 14 - failure atomic when thermal field goes negative
+  ---
+  duration_ms: 2.625423
+  type: 'test'
+  ...
+# Subtest: window budget and invalid options refused
+ok 15 - window budget and invalid options refused
+  ---
+  duration_ms: 1.567683
+  type: 'test'
+  ...
+# Subtest: grid mismatch, invalid and duplicate links rejected
+ok 16 - grid mismatch, invalid and duplicate links rejected
+  ---
+  duration_ms: 3.147707
+  type: 'test'
+  ...
+# Subtest: thermoelastic constitutive free expansion and blocked force
+ok 17 - thermoelastic constitutive free expansion and blocked force
+  ---
+  duration_ms: 0.249132
+  type: 'test'
+  ...
+# Subtest: thermoelastic reversible adiabatic strain and energy identity
+ok 18 - thermoelastic reversible adiabatic strain and energy identity
+  ---
+  duration_ms: 0.183437
+  type: 'test'
+  ...
+# Subtest: protocol restores atomically and refuses invalid step
+ok 19 - protocol restores atomically and refuses invalid step
+  ---
+  duration_ms: 7.111845
+  type: 'test'
+  ...
+# Subtest: real worker threaded transaction
+ok 20 - real worker threaded transaction
+  ---
+  duration_ms: 112.430476
+  type: 'test'
+  ...
+# Subtest: multiple declared links and final thermal velocity consistent
+ok 21 - multiple declared links and final thermal velocity consistent
+  ---
+  duration_ms: 11.756732
+  type: 'test'
+  ...
+# Subtest: clock mismatch rejected, existing heat ledger not credited again
+ok 22 - clock mismatch rejected, existing heat ledger not credited again
+  ---
+  duration_ms: 9.732722
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 458.088168

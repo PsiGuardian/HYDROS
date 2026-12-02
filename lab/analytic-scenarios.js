@@ -1,0 +1,1 @@
+export function oscillatorBank(n=512){const nodes=[],bars=[];for(let i=0;i<n/2;i++){let y=i*2;nodes.push({position:[0,y,0],mass:1,fixed:true},{position:[1,y,0],mass:1,displacement:[.05+.01*(i%5),0,0],velocity:[.1*(i%3),0,0]});bars.push({a:2*i,b:2*i+1,young:100,area:1,tensileLimit:20,compressiveLimit:20})}return {nodes,bars,maxStep:.004}}

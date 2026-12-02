@@ -1,0 +1,91 @@
+{
+  "base": "0.5.0",
+  "target": "0.6.0",
+  "count": 14,
+  "files": [
+    {
+      "file": "fluids-protocol.js",
+      "sha256Old": "9cee135755fd9c4a4b273a48602f906820a645b74c6ed277bbc96ce5d96434b0",
+      "sha256New": "9cee135755fd9c4a4b273a48602f906820a645b74c6ed277bbc96ce5d96434b0",
+      "identical": true
+    },
+    {
+      "file": "fluids-worker.js",
+      "sha256Old": "bb76fb6d67526ce8c6bc6c7da3be16e1cc5ccde8b8cbc3d68b5c337b5f2dee5b",
+      "sha256New": "bb76fb6d67526ce8c6bc6c7da3be16e1cc5ccde8b8cbc3d68b5c337b5f2dee5b",
+      "identical": true
+    },
+    {
+      "file": "fluids.js",
+      "sha256Old": "e5070013cda32d21a979ef83b96c2c91be07a1bc55d5df9f3719046dda7c19b9",
+      "sha256New": "e5070013cda32d21a979ef83b96c2c91be07a1bc55d5df9f3719046dda7c19b9",
+      "identical": true
+    },
+    {
+      "file": "ledger.js",
+      "sha256Old": "31bde6e3b06f6ad6394c91835a4e206f75b3737708402146d0ab6a1746b58b27",
+      "sha256New": "31bde6e3b06f6ad6394c91835a4e206f75b3737708402146d0ab6a1746b58b27",
+      "identical": true
+    },
+    {
+      "file": "materials-protocol.js",
+      "sha256Old": "08f9125fddd6a5628b14b46e41690b2ce933c6a439ead4fd5703c2185fac6973",
+      "sha256New": "08f9125fddd6a5628b14b46e41690b2ce933c6a439ead4fd5703c2185fac6973",
+      "identical": true
+    },
+    {
+      "file": "materials.js",
+      "sha256Old": "19a3ad194bb66de4cd4f39d39b57caa92e172b0e52afbdd4ab4dd480accd27c1",
+      "sha256New": "19a3ad194bb66de4cd4f39d39b57caa92e172b0e52afbdd4ab4dd480accd27c1",
+      "identical": true
+    },
+    {
+      "file": "matter.js",
+      "sha256Old": "3a4f93166b8b4f35bc680a090a8f8f1a7b01b5b8b2f47b90e86d0391c09a226d",
+      "sha256New": "3a4f93166b8b4f35bc680a090a8f8f1a7b01b5b8b2f47b90e86d0391c09a226d",
+      "identical": true
+    },
+    {
+      "file": "mechanics-protocol.js",
+      "sha256Old": "aab9e58cf50da1ac869e5e2891433df1121ab8c6f8af9a19994ce22aa823d490",
+      "sha256New": "aab9e58cf50da1ac869e5e2891433df1121ab8c6f8af9a19994ce22aa823d490",
+      "identical": true
+    },
+    {
+      "file": "mechanics-worker.js",
+      "sha256Old": "ded6f27a3696715c2aad7df7ab9ea18d0278d149708750d8920e68450d2b68a2",
+      "sha256New": "ded6f27a3696715c2aad7df7ab9ea18d0278d149708750d8920e68450d2b68a2",
+      "identical": true
+    },
+    {
+      "file": "mechanics.js",
+      "sha256Old": "e5ff61c7f2dcd33d44caf9bdcc8af9e1ae5bc8908b123ea55ed63e5fb2124fde",
+      "sha256New": "e5ff61c7f2dcd33d44caf9bdcc8af9e1ae5bc8908b123ea55ed63e5fb2124fde",
+      "identical": true
+    },
+    {
+      "file": "thermos-coupling.js",
+      "sha256Old": "ea923e3e58334761070fac276b6dd5b783e79b7b169d903cc6109e9609a484c8",
+      "sha256New": "ea923e3e58334761070fac276b6dd5b783e79b7b169d903cc6109e9609a484c8",
+      "identical": true
+    },
+    {
+      "file": "thermos-protocol.js",
+      "sha256Old": "7f00cc65b6bfccd067aa28bc12967b5bb252ede9137d938820417e80acb92b1f",
+      "sha256New": "7f00cc65b6bfccd067aa28bc12967b5bb252ede9137d938820417e80acb92b1f",
+      "identical": true
+    },
+    {
+      "file": "thermos-worker.js",
+      "sha256Old": "20b3cc193ae071a4c7e5cfb353dfc2b0d8998bfc3ed0e0d6ad014d227e37d817",
+      "sha256New": "20b3cc193ae071a4c7e5cfb353dfc2b0d8998bfc3ed0e0d6ad014d227e37d817",
+      "identical": true
+    },
+    {
+      "file": "thermos.js",
+      "sha256Old": "22ecf8a6756c76fee0114d6b8d13235b50315f85878425eefbd1e368f2d4e838",
+      "sha256New": "22ecf8a6756c76fee0114d6b8d13235b50315f85878425eefbd1e368f2d4e838",
+      "identical": true
+    }
+  ]
+}

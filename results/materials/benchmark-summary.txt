@@ -1,0 +1,35 @@
+
+> hydros-physics-framework@0.5.0 benchmark:materials
+> node examples/materials-benchmark.js
+
+{
+  "node": "v22.16.0",
+  "platform": "linux",
+  "compositions": 99,
+  "analyticalComparisons": 594,
+  "maxRelativeError": 5.589640212308356e-16,
+  "massPlans": 99,
+  "restoredEntries": 101,
+  "capacity": {
+    "entries": 4096,
+    "registrationMs": 65.67358999999999,
+    "restoreMs": 142.11926100000002,
+    "jsonBytes": 1550195
+  },
+  "coupling": {
+    "mechanics": {
+      "mass": 20,
+      "displacement": 0.000050000000000000016,
+      "energyResidual": -1.9991999999997894e-9
+    },
+    "thermal": {
+      "coefficients": {
+        "density": 2000,
+        "heatCapacity": 250,
+        "conductivity": 5
+      },
+      "sourceHeat": 1.6,
+      "energyResidual": -3.576278695405222e-8
+    }
+  }
+}

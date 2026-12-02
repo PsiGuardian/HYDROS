@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {motorEnvelope,founder,center,path,distance} from '../index.js';
+const g={width:12,height:12};
+test('motor envelopes admit stationary gestures without displacement; reverse stride bounded and path checked',()=>{const p=founder(g,1),t=center(g,80);for(const kind of ['chicken','mammoth','dance']){const r=motorEnvelope(g,p,t,kind);assert.equal(r.accepted,true,kind);assert.deepEqual(r.position,p);assert.equal(r.distanceM,0);}const r=motorEnvelope(g,p,t,'reverse');assert.equal(r.accepted,true);assert.ok(distance(p,r.position)>0&&r.distanceM<=.90000001);assert.ok(path(g,p,r.position,.9,.34,1.85).accepted);});
+test('motor requests reject unknown kinds and deny a body inside the Arche',()=>{const p=founder(g,1);assert.throws(()=>motorEnvelope(g,p,p,'flight'));assert.throws(()=>motorEnvelope(g,p,p,'dance',0));const blocked={x:0,z:0};assert.equal(motorEnvelope(g,blocked,p,'dance').accepted,false);});

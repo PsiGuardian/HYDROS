@@ -1,0 +1,30 @@
+R1 original archive:
+87e86c41e97b273647cf61d6b5640b053167a1ce831ae45028785cb2dbb7178a  ../MORPHOS-Instructions-R1(1).zip
+./AGENTS.md: OK
+./README.md: OK
+./docs/00_INDEX.md: OK
+./docs/01_VISION_AUTORITES.md: OK
+./docs/02_CONTRATS_DONNEES.md: OK
+./docs/03_GRAMMAIRE_FORMES.md: OK
+./docs/04_MATIERES_ET_PHYSIQUE.md: OK
+./docs/05_CORPS_EQUIPEMENT.md: OK
+./docs/06_SPRITES_CACHE.md: OK
+./docs/07_COUPLAGE.md: OK
+./docs/08_TESTS_ACCEPTATION.md: OK
+./docs/09_ROADMAP.md: OK
+./docs/10_SECURITE_LIVRAISON.md: OK
+./docs/11_ETAT_SOURCES.md: OK
+./docs/12_SCENARIOS_LABORATOIRE.md: OK
+Historical implementation byte comparisons:
+matter.js: identical
+ledger.js: identical
+mechanics.js: identical
+mechanics-protocol.js: identical
+mechanics-worker.js: identical
+fluids.js: identical
+fluids-protocol.js: identical
+fluids-worker.js: identical
+thermos.js: identical
+thermos-protocol.js: identical
+thermos-coupling.js: identical
+thermos-worker.js: identical

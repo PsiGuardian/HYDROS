@@ -1,0 +1,50 @@
+
+> hydros-physics-framework@0.1.0 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: standalone port: version and finite SI measurements for every canonical design
+ok 1 - standalone port: version and finite SI measurements for every canonical design
+  ---
+  duration_ms: 14.708632
+  type: 'test'
+  ...
+# Subtest: physical experiment is atomic and consumes exactly mass and heat
+ok 2 - physical experiment is atomic and consumes exactly mass and heat
+  ---
+  duration_ms: 1.466538
+  type: 'test'
+  ...
+# Subtest: no overspending after exhaustion
+ok 3 - no overspending after exhaustion
+  ---
+  duration_ms: 1.588266
+  type: 'test'
+  ...
+# Subtest: snapshots and measurements cannot mutate internal physical state
+ok 4 - snapshots and measurements cannot mutate internal physical state
+  ---
+  duration_ms: 0.200634
+  type: 'test'
+  ...
+# Subtest: restore validates ledger and preserves subsequent experiment results
+ok 5 - restore validates ledger and preserves subsequent experiment results
+  ---
+  duration_ms: 0.717009
+  type: 'test'
+  ...
+# Subtest: invalid fluid update cannot alter field or stock
+ok 6 - invalid fluid update cannot alter field or stock
+  ---
+  duration_ms: 0.212548
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 84.831

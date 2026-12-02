@@ -1,0 +1,608 @@
+
+> hydros-physics-framework@0.6.0 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: constant density and periodic volume in SI
+ok 1 - constant density and periodic volume in SI
+  ---
+  duration_ms: 19.205114
+  type: 'test'
+  ...
+# Subtest: stationary zero flow
+ok 2 - stationary zero flow
+  ---
+  duration_ms: 2.042018
+  type: 'test'
+  ...
+# Subtest: initial projection removes discrete gradient on a rectangular grid
+ok 3 - initial projection removes discrete gradient on a rectangular grid
+  ---
+  duration_ms: 1.08001
+  type: 'test'
+  ...
+# Subtest: projection preserves mean velocity and decreases kinetic energy
+ok 4 - projection preserves mean velocity and decreases kinetic energy
+  ---
+  duration_ms: 1.314628
+  type: 'test'
+  ...
+# Subtest: uniform acceleration yields exact momentum and external work
+ok 5 - uniform acceleration yields exact momentum and external work
+  ---
+  duration_ms: 8.728916
+  type: 'test'
+  ...
+# Subtest: nontrivial nonlinear flow preserves momentum and local incompressibility
+ok 6 - nontrivial nonlinear flow preserves momentum and local incompressibility
+  ---
+  duration_ms: 5.871439
+  type: 'test'
+  ...
+# Subtest: inviscid nonlinear periodic energy drift is bounded for a resolved short run
+ok 7 - inviscid nonlinear periodic energy drift is bounded for a resolved short run
+  ---
+  duration_ms: 43.695999
+  type: 'test'
+  ...
+# Subtest: Taylor Green second-order spatial convergence in velocity and pressure
+ok 8 - Taylor Green second-order spatial convergence in velocity and pressure
+  ---
+  duration_ms: 76.414237
+  type: 'test'
+  ...
+# Subtest: translation of Taylor Green exercises nonzero convection
+ok 9 - translation of Taylor Green exercises nonzero convection
+  ---
+  duration_ms: 40.596903
+  type: 'test'
+  ...
+# Subtest: third order time convergence against a discrete shear eigenmode
+ok 10 - third order time convergence against a discrete shear eigenmode
+  ---
+  duration_ms: 6.061668
+  type: 'test'
+  ...
+# Subtest: vorticity matches staggered Taylor Green curl
+ok 11 - vorticity matches staggered Taylor Green curl
+  ---
+  duration_ms: 3.091437
+  type: 'test'
+  ...
+# Subtest: snapshot JSON replay with changed acceleration
+ok 12 - snapshot JSON replay with changed acceleration
+  ---
+  duration_ms: 3.16307
+  type: 'test'
+  ...
+# Subtest: reject corrupt states, malformed input, and unsupported grids
+ok 13 - reject corrupt states, malformed input, and unsupported grids
+  ---
+  duration_ms: 1.418106
+  type: 'test'
+  ...
+# Subtest: failed steps and loads are atomic; detached reports
+ok 14 - failed steps and loads are atomic; detached reports
+  ---
+  duration_ms: 0.655279
+  type: 'test'
+  ...
+# Subtest: JSON protocol and failed initialization preserve world
+ok 15 - JSON protocol and failed initialization preserve world
+  ---
+  duration_ms: 2.39717
+  type: 'test'
+  ...
+# Subtest: MATTER sample converts kinematic to dynamic viscosity without inventing heat
+ok 16 - MATTER sample converts kinematic to dynamic viscosity without inventing heat
+  ---
+  duration_ms: 0.580989
+  type: 'test'
+  ...
+# Subtest: one-way FLUIDS to MATTER coupling leaves physical ledgers independent
+ok 17 - one-way FLUIDS to MATTER coupling leaves physical ledgers independent
+  ---
+  duration_ms: 1.2273
+  type: 'test'
+  ...
+# Subtest: module worker handles a real threaded message exchange through a Node shim
+ok 18 - module worker handles a real threaded message exchange through a Node shim
+  ---
+  duration_ms: 137.455654
+  type: 'test'
+  ...
+# Subtest: empty open registry, unknown properties remain null
+ok 19 - empty open registry, unknown properties remain null
+  ---
+  duration_ms: 4.614362
+  type: 'test'
+  ...
+# Subtest: reference revisions immutable, contiguous, detached
+ok 20 - reference revisions immutable, contiguous, detached
+  ---
+  duration_ms: 4.670713
+  type: 'test'
+  ...
+# Subtest: mass versus volume weighting; exact analytical laminate
+ok 21 - mass versus volume weighting; exact analytical laminate
+  ---
+  duration_ms: 0.842293
+  type: 'test'
+  ...
+# Subtest: unknown architecture never invents directional rigidity or conductivity
+ok 22 - unknown architecture never invents directional rigidity or conductivity
+  ---
+  duration_ms: 0.91196
+  type: 'test'
+  ...
+# Subtest: missing density prevents volume-dependent models but not mass-weighted heat
+ok 23 - missing density prevents volume-dependent models but not mass-weighted heat
+  ---
+  duration_ms: 1.236897
+  type: 'test'
+  ...
+# Subtest: principal-axis properties and zero conductivity series
+ok 24 - principal-axis properties and zero conductivity series
+  ---
+  duration_ms: 0.755528
+  type: 'test'
+  ...
+# Subtest: interval envelopes contain independent sampled parameters
+ok 25 - interval envelopes contain independent sampled parameters
+  ---
+  duration_ms: 1.77801
+  type: 'test'
+  ...
+# Subtest: nested composition aggregates leaf masses exactly
+ok 26 - nested composition aggregates leaf masses exactly
+  ---
+  duration_ms: 0.961069
+  type: 'test'
+  ...
+# Subtest: plans preserve pinned revisions even if material updated
+ok 27 - plans preserve pinned revisions even if material updated
+  ---
+  duration_ms: 1.090355
+  type: 'test'
+  ...
+# Subtest: reject malformed properties, sparse arrays, bad fractions and unresolved refs atomically
+ok 28 - reject malformed properties, sparse arrays, bad fractions and unresolved refs atomically
+  ---
+  duration_ms: 2.141314
+  type: 'test'
+  ...
+# Subtest: nested depth bounded and no forward references or cycles
+ok 29 - nested depth bounded and no forward references or cycles
+  ---
+  duration_ms: 2.337277
+  type: 'test'
+  ...
+# Subtest: restore reconstructs derived properties and exact plans, rejects tampering
+ok 30 - restore reconstructs derived properties and exact plans, rejects tampering
+  ---
+  duration_ms: 3.753796
+  type: 'test'
+  ...
+# Subtest: legacy fixtures optional, estimated, import conflict atomic
+ok 31 - legacy fixtures optional, estimated, import conflict atomic
+  ---
+  duration_ms: 1.752995
+  type: 'test'
+  ...
+# Subtest: MECHANICS descriptor drives actual solver, no stock mutation
+ok 32 - MECHANICS descriptor drives actual solver, no stock mutation
+  ---
+  duration_ms: 7.304745
+  type: 'test'
+  ...
+# Subtest: THERMOS descriptor drives actual solver and requires explicit axis
+ok 33 - THERMOS descriptor drives actual solver and requires explicit axis
+  ---
+  duration_ms: 5.514317
+  type: 'test'
+  ...
+# Subtest: physical adapters reject unknowns without defaults
+ok 34 - physical adapters reject unknowns without defaults
+  ---
+  duration_ms: 0.570714
+  type: 'test'
+  ...
+# Subtest: versioned protocol, detached responses and failed restore atomic
+ok 35 - versioned protocol, detached responses and failed restore atomic
+  ---
+  duration_ms: 0.982758
+  type: 'test'
+  ...
+# Subtest: standalone port: version and finite SI measurements for every canonical design
+ok 36 - standalone port: version and finite SI measurements for every canonical design
+  ---
+  duration_ms: 30.412356
+  type: 'test'
+  ...
+# Subtest: physical experiment is atomic and consumes exactly mass and heat
+ok 37 - physical experiment is atomic and consumes exactly mass and heat
+  ---
+  duration_ms: 2.795649
+  type: 'test'
+  ...
+# Subtest: no overspending after exhaustion
+ok 38 - no overspending after exhaustion
+  ---
+  duration_ms: 3.807042
+  type: 'test'
+  ...
+# Subtest: snapshots and measurements cannot mutate internal physical state
+ok 39 - snapshots and measurements cannot mutate internal physical state
+  ---
+  duration_ms: 0.394344
+  type: 'test'
+  ...
+# Subtest: restore validates ledger and preserves subsequent experiment results
+ok 40 - restore validates ledger and preserves subsequent experiment results
+  ---
+  duration_ms: 1.073383
+  type: 'test'
+  ...
+# Subtest: invalid fluid update cannot alter field or stock
+ok 41 - invalid fluid update cannot alter field or stock
+  ---
+  duration_ms: 0.760357
+  type: 'test'
+  ...
+# Subtest: free particle: constant velocity in three dimensions
+ok 42 - free particle: constant velocity in three dimensions
+  ---
+  duration_ms: 5.539656
+  type: 'test'
+  ...
+# Subtest: uniform acceleration and exact constant-force work
+ok 43 - uniform acceleration and exact constant-force work
+  ---
+  duration_ms: 1.138739
+  type: 'test'
+  ...
+# Subtest: axial stiffness, strain, stress and reaction
+ok 44 - axial stiffness, strain, stress and reaction
+  ---
+  duration_ms: 1.680281
+  type: 'test'
+  ...
+# Subtest: static equilibrium remains stationary
+ok 45 - static equilibrium remains stationary
+  ---
+  duration_ms: 1.009963
+  type: 'test'
+  ...
+# Subtest: second-order convergence against analytical oscillator
+ok 46 - second-order convergence against analytical oscillator
+  ---
+  duration_ms: 33.319364
+  type: 'test'
+  ...
+# Subtest: undamped oscillator energy error bounded for small step
+ok 47 - undamped oscillator energy error bounded for small step
+  ---
+  duration_ms: 99.1621
+  type: 'test'
+  ...
+# Subtest: exponential damping alone matches analytic velocity and dissipation
+ok 48 - exponential damping alone matches analytic velocity and dissipation
+  ---
+  duration_ms: 8.097683
+  type: 'test'
+  ...
+# Subtest: internal forces conserve total linear momentum
+ok 49 - internal forces conserve total linear momentum
+  ---
+  duration_ms: 14.071064
+  type: 'test'
+  ...
+# Subtest: rigid translation causes no linear axial strain
+ok 50 - rigid translation causes no linear axial strain
+  ---
+  duration_ms: 0.643167
+  type: 'test'
+  ...
+# Subtest: load changes perform no instantaneous mechanical work
+ok 51 - load changes perform no instantaneous mechanical work
+  ---
+  duration_ms: 0.91548
+  type: 'test'
+  ...
+# Subtest: checkpoint is detached and deterministic
+ok 52 - checkpoint is detached and deterministic
+  ---
+  duration_ms: 1.051676
+  type: 'test'
+  ...
+# Subtest: invalid topology, zero mass and forged fixed displacement rejected
+ok 53 - invalid topology, zero mass and forged fixed displacement rejected
+  ---
+  duration_ms: 0.802878
+  type: 'test'
+  ...
+# Subtest: oversized step, invalid load and numeric overflow are atomic
+ok 54 - oversized step, invalid load and numeric overflow are atomic
+  ---
+  duration_ms: 2.081854
+  type: 'test'
+  ...
+# Subtest: MATTER descriptor matches measured reference stiffness and mass
+ok 55 - MATTER descriptor matches measured reference stiffness and mass
+  ---
+  duration_ms: 1.684146
+  type: 'test'
+  ...
+# Subtest: JSON protocol restores and rejects invalid commands without losing world
+ok 56 - JSON protocol restores and rejects invalid commands without losing world
+  ---
+  duration_ms: 1.645355
+  type: 'test'
+  ...
+# Subtest: finite rotation produces no axial strain or bending energy
+ok 57 - finite rotation produces no axial strain or bending energy
+  ---
+  duration_ms: 13.231327
+  type: 'test'
+  ...
+# Subtest: nonlinear axial force uses current length and direction
+ok 58 - nonlinear axial force uses current length and direction
+  ---
+  duration_ms: 1.639486
+  type: 'test'
+  ...
+# Subtest: bend energy and forces match analytical middle-node displacement
+ok 59 - bend energy and forces match analytical middle-node displacement
+  ---
+  duration_ms: 1.276054
+  type: 'test'
+  ...
+# Subtest: full 3D internal force equals negative finite difference energy gradient
+ok 60 - full 3D internal force equals negative finite difference energy gradient
+  ---
+  duration_ms: 15.142898
+  type: 'test'
+  ...
+# Subtest: free bent structure preserves linear and angular momentum
+ok 61 - free bent structure preserves linear and angular momentum
+  ---
+  duration_ms: 9.032867
+  type: 'test'
+  ...
+# Subtest: rotated axial oscillator converges at second order
+ok 62 - rotated axial oscillator converges at second order
+  ---
+  duration_ms: 17.686356
+  type: 'test'
+  ...
+# Subtest: plane contact gives normal force and stores elastic penalty energy
+ok 63 - plane contact gives normal force and stores elastic penalty energy
+  ---
+  duration_ms: 1.319956
+  type: 'test'
+  ...
+# Subtest: frictionless head-on collision conserves momentum and approximately energy
+ok 64 - frictionless head-on collision conserves momentum and approximately energy
+  ---
+  duration_ms: 27.021641
+  type: 'test'
+  ...
+# Subtest: plane bounce under gravity has no tangential friction
+ok 65 - plane bounce under gravity has no tangential friction
+  ---
+  duration_ms: 7.339196
+  type: 'test'
+  ...
+# Subtest: fracture at initial stress deactivates bar and associated hinge, retains mass and books loss
+ok 66 - fracture at initial stress deactivates bar and associated hinge, retains mass and books loss
+  ---
+  duration_ms: 1.572656
+  type: 'test'
+  ...
+# Subtest: dynamic tensile and compressive rupture are irreversible and independently configured
+ok 67 - dynamic tensile and compressive rupture are irreversible and independently configured
+  ---
+  duration_ms: 6.614832
+  type: 'test'
+  ...
+# Subtest: constant external work and exponential damping accounted separately
+ok 68 - constant external work and exponential damping accounted separately
+  ---
+  duration_ms: 3.338929
+  type: 'test'
+  ...
+# Subtest: snapshot JSON replay and detached reports retain fracture times
+ok 69 - snapshot JSON replay and detached reports retain fracture times
+  ---
+  duration_ms: 5.68776
+  type: 'test'
+  ...
+# Subtest: malformed state and invalid topology rejected
+ok 70 - malformed state and invalid topology rejected
+  ---
+  duration_ms: 3.301547
+  type: 'test'
+  ...
+# Subtest: failed load, step budget and degenerate collision roll back atomically
+ok 71 - failed load, step budget and degenerate collision roll back atomically
+  ---
+  duration_ms: 1.561786
+  type: 'test'
+  ...
+# Subtest: MATERIALS adapter refuses unknown rupture data; selected threshold and mass are explicit
+ok 72 - MATERIALS adapter refuses unknown rupture data; selected threshold and mass are explicit
+  ---
+  duration_ms: 2.865802
+  type: 'test'
+  ...
+# Subtest: versioned protocol, invalid restore leaves live world intact
+ok 73 - versioned protocol, invalid restore leaves live world intact
+  ---
+  duration_ms: 2.099418
+  type: 'test'
+  ...
+# Subtest: real worker thread message roundtrip
+ok 74 - real worker thread message roundtrip
+  ---
+  duration_ms: 129.006243
+  type: 'test'
+  ...
+# Subtest: relative travel guard prevents a fast listed pair silently crossing; weak penalty fails atomically
+ok 75 - relative travel guard prevents a fast listed pair silently crossing; weak penalty fails atomically
+  ---
+  duration_ms: 5.000736
+  type: 'test'
+  ...
+# Subtest: material descriptor beyond solver topology limits is not advertised as supported
+ok 76 - material descriptor beyond solver topology limits is not advertised as supported
+  ---
+  duration_ms: 0.850194
+  type: 'test'
+  ...
+# Subtest: all five laboratory scenario configurations run for two physical seconds
+ok 77 - all five laboratory scenario configurations run for two physical seconds
+  ---
+  duration_ms: 195.451766
+  type: 'test'
+  ...
+# Subtest: uniform equilibrium insulated and periodic
+ok 78 - uniform equilibrium insulated and periodic
+  ---
+  duration_ms: 5.899931
+  type: 'test'
+  ...
+# Subtest: source and signed sink exact energy
+ok 79 - source and signed sink exact energy
+  ---
+  duration_ms: 0.841984
+  type: 'test'
+  ...
+# Subtest: boundary flux area and sign
+ok 80 - boundary flux area and sign
+  ---
+  duration_ms: 0.428719
+  type: 'test'
+  ...
+# Subtest: heterogeneous interface harmonic conduction
+ok 81 - heterogeneous interface harmonic conduction
+  ---
+  duration_ms: 0.478403
+  type: 'test'
+  ...
+# Subtest: zero conductivity interface blocks flux
+ok 82 - zero conductivity interface blocks flux
+  ---
+  duration_ms: 0.97045
+  type: 'test'
+  ...
+# Subtest: heterogeneous heat capacities conserve weighted energy and extrema
+ok 83 - heterogeneous heat capacities conserve weighted energy and extrema
+  ---
+  duration_ms: 1.302752
+  type: 'test'
+  ...
+# Subtest: spatial conduction order near two
+ok 84 - spatial conduction order near two
+  ---
+  duration_ms: 65.152097
+  type: 'test'
+  ...
+# Subtest: temporal conduction order near two against discrete mode
+ok 85 - temporal conduction order near two against discrete mode
+  ---
+  duration_ms: 4.750245
+  type: 'test'
+  ...
+# Subtest: upwind transport converges and conserves energy
+ok 86 - upwind transport converges and conserves energy
+  ---
+  duration_ms: 35.379007
+  type: 'test'
+  ...
+# Subtest: MAC vortex preserves constant temperature with no heating
+ok 87 - MAC vortex preserves constant temperature with no heating
+  ---
+  duration_ms: 3.305099
+  type: 'test'
+  ...
+# Subtest: invalid velocity and boundary conditions rejected
+ok 88 - invalid velocity and boundary conditions rejected
+  ---
+  duration_ms: 0.89958
+  type: 'test'
+  ...
+# Subtest: invalid temperatures and inputs
+ok 89 - invalid temperatures and inputs
+  ---
+  duration_ms: 1.949099
+  type: 'test'
+  ...
+# Subtest: negative temperature and excessive computation rollback atomically
+ok 90 - negative temperature and excessive computation rollback atomically
+  ---
+  duration_ms: 1.027141
+  type: 'test'
+  ...
+# Subtest: explicit dissipation heat import tracked independently
+ok 91 - explicit dissipation heat import tracked independently
+  ---
+  duration_ms: 0.314747
+  type: 'test'
+  ...
+# Subtest: snapshot deterministic and detached; malformed restores rejected
+ok 92 - snapshot deterministic and detached; malformed restores rejected
+  ---
+  duration_ms: 3.301718
+  type: 'test'
+  ...
+# Subtest: FLUIDS thermalization transaction tracks increment and combined residual
+ok 93 - FLUIDS thermalization transaction tracks increment and combined residual
+  ---
+  duration_ms: 29.455913
+  type: 'test'
+  ...
+# Subtest: coupling failure leaves both input snapshots unchanged
+ok 94 - coupling failure leaves both input snapshots unchanged
+  ---
+  duration_ms: 4.142084
+  type: 'test'
+  ...
+# Subtest: MECHANICS damping heat increment and energy balance
+ok 95 - MECHANICS damping heat increment and energy balance
+  ---
+  duration_ms: 3.564983
+  type: 'test'
+  ...
+# Subtest: MATTER sample receives thermal kelvin and dynamic viscosity
+ok 96 - MATTER sample receives thermal kelvin and dynamic viscosity
+  ---
+  duration_ms: 1.375026
+  type: 'test'
+  ...
+# Subtest: protocol JSON roundtrip and failed restore leaves state intact
+ok 97 - protocol JSON roundtrip and failed restore leaves state intact
+  ---
+  duration_ms: 1.325455
+  type: 'test'
+  ...
+# Subtest: module worker real threaded message exchange through Node shim
+ok 98 - module worker real threaded message exchange through Node shim
+  ---
+  duration_ms: 71.803323
+  type: 'test'
+  ...
+# Subtest: restore requires complete arrays rather than broadcast scalar shorthand
+ok 99 - restore requires complete arrays rather than broadcast scalar shorthand
+  ---
+  duration_ms: 0.386844
+  type: 'test'
+  ...
+1..99
+# tests 99
+# suites 0
+# pass 99
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 823.370405

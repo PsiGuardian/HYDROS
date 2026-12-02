@@ -1,0 +1,1023 @@
+{
+  "node": "v22.16.0",
+  "platform": "linux",
+  "compositions": 99,
+  "analyticalComparisons": 594,
+  "maxRelativeError": 5.589640212308356e-16,
+  "massPlans": 99,
+  "restoredEntries": 101,
+  "capacity": {
+    "entries": 4096,
+    "registrationMs": 65.67358999999999,
+    "restoreMs": 142.11926100000002,
+    "jsonBytes": 1550195
+  },
+  "coupling": {
+    "mechanics": {
+      "mass": 20,
+      "displacement": 0.000050000000000000016,
+      "energyResidual": -1.9991999999997894e-9
+    },
+    "thermal": {
+      "coefficients": {
+        "density": 2000,
+        "heatCapacity": 250,
+        "conductivity": 5
+      },
+      "sourceHeat": 1.6,
+      "energyResidual": -3.576278695405222e-8
+    }
+  },
+  "rows": [
+    {
+      "massFractionA": 0.01,
+      "volumeFractionA": 0.029411764705882353,
+      "density": 2941.176470588235,
+      "heatCapacity": 298,
+      "kNormal": 7.351351351351352,
+      "kParallel": 7.823529411764705,
+      "youngNormal": 367.5675675675676,
+      "youngParallel": 391.17647058823525
+    },
+    {
+      "massFractionA": 0.02,
+      "volumeFractionA": 0.057692307692307696,
+      "density": 2884.6153846153848,
+      "heatCapacity": 296,
+      "kNormal": 6.819672131147541,
+      "kParallel": 7.653846153846153,
+      "youngNormal": 340.9836065573771,
+      "youngParallel": 382.6923076923077
+    },
+    {
+      "massFractionA": 0.03,
+      "volumeFractionA": 0.08490566037735849,
+      "density": 2830.1886792452833,
+      "heatCapacity": 294,
+      "kNormal": 6.37593984962406,
+      "kParallel": 7.49056603773585,
+      "youngNormal": 318.796992481203,
+      "youngParallel": 374.5283018867925
+    },
+    {
+      "massFractionA": 0.04,
+      "volumeFractionA": 0.11111111111111113,
+      "density": 2777.777777777778,
+      "heatCapacity": 292,
+      "kNormal": 5.999999999999999,
+      "kParallel": 7.333333333333333,
+      "youngNormal": 300,
+      "youngParallel": 366.66666666666663
+    },
+    {
+      "massFractionA": 0.05,
+      "volumeFractionA": 0.13636363636363638,
+      "density": 2727.272727272727,
+      "heatCapacity": 290,
+      "kNormal": 5.677419354838709,
+      "kParallel": 7.181818181818181,
+      "youngNormal": 283.8709677419355,
+      "youngParallel": 359.09090909090907
+    },
+    {
+      "massFractionA": 0.06,
+      "volumeFractionA": 0.1607142857142857,
+      "density": 2678.571428571429,
+      "heatCapacity": 288,
+      "kNormal": 5.397590361445783,
+      "kParallel": 7.035714285714286,
+      "youngNormal": 269.87951807228916,
+      "youngParallel": 351.7857142857143
+    },
+    {
+      "massFractionA": 0.07,
+      "volumeFractionA": 0.1842105263157895,
+      "density": 2631.578947368421,
+      "heatCapacity": 286,
+      "kNormal": 5.1525423728813555,
+      "kParallel": 6.894736842105263,
+      "youngNormal": 257.62711864406776,
+      "youngParallel": 344.7368421052632
+    },
+    {
+      "massFractionA": 0.08,
+      "volumeFractionA": 0.20689655172413796,
+      "density": 2586.206896551724,
+      "heatCapacity": 284,
+      "kNormal": 4.9361702127659575,
+      "kParallel": 6.758620689655173,
+      "youngNormal": 246.8085106382979,
+      "youngParallel": 337.9310344827586
+    },
+    {
+      "massFractionA": 0.09,
+      "volumeFractionA": 0.2288135593220339,
+      "density": 2542.3728813559323,
+      "heatCapacity": 282,
+      "kNormal": 4.743718592964824,
+      "kParallel": 6.627118644067797,
+      "youngNormal": 237.1859296482412,
+      "youngParallel": 331.35593220338984
+    },
+    {
+      "massFractionA": 0.1,
+      "volumeFractionA": 0.25,
+      "density": 2500,
+      "heatCapacity": 280,
+      "kNormal": 4.571428571428571,
+      "kParallel": 6.5,
+      "youngNormal": 228.57142857142856,
+      "youngParallel": 325
+    },
+    {
+      "massFractionA": 0.11,
+      "volumeFractionA": 0.27049180327868855,
+      "density": 2459.0163934426228,
+      "heatCapacity": 278,
+      "kNormal": 4.41628959276018,
+      "kParallel": 6.377049180327869,
+      "youngNormal": 220.81447963800903,
+      "youngParallel": 318.8524590163934
+    },
+    {
+      "massFractionA": 0.12,
+      "volumeFractionA": 0.29032258064516125,
+      "density": 2419.3548387096776,
+      "heatCapacity": 276,
+      "kNormal": 4.275862068965518,
+      "kParallel": 6.258064516129032,
+      "youngNormal": 213.7931034482759,
+      "youngParallel": 312.9032258064516
+    },
+    {
+      "massFractionA": 0.13,
+      "volumeFractionA": 0.30952380952380953,
+      "density": 2380.9523809523807,
+      "heatCapacity": 274,
+      "kNormal": 4.148148148148148,
+      "kParallel": 6.142857142857142,
+      "youngNormal": 207.4074074074074,
+      "youngParallel": 307.14285714285717
+    },
+    {
+      "massFractionA": 0.14,
+      "volumeFractionA": 0.32812500000000006,
+      "density": 2343.75,
+      "heatCapacity": 272,
+      "kNormal": 4.031496062992126,
+      "kParallel": 6.03125,
+      "youngNormal": 201.57480314960625,
+      "youngParallel": 301.5625
+    },
+    {
+      "massFractionA": 0.15,
+      "volumeFractionA": 0.34615384615384615,
+      "density": 2307.6923076923076,
+      "heatCapacity": 270,
+      "kNormal": 3.924528301886793,
+      "kParallel": 5.9230769230769225,
+      "youngNormal": 196.22641509433964,
+      "youngParallel": 296.1538461538461
+    },
+    {
+      "massFractionA": 0.16,
+      "volumeFractionA": 0.3636363636363637,
+      "density": 2272.727272727273,
+      "heatCapacity": 268,
+      "kNormal": 3.8260869565217384,
+      "kParallel": 5.818181818181818,
+      "youngNormal": 191.30434782608694,
+      "youngParallel": 290.9090909090909
+    },
+    {
+      "massFractionA": 0.17,
+      "volumeFractionA": 0.3805970149253732,
+      "density": 2238.805970149254,
+      "heatCapacity": 266,
+      "kNormal": 3.7351916376306615,
+      "kParallel": 5.7164179104477615,
+      "youngNormal": 186.7595818815331,
+      "youngParallel": 285.82089552238807
+    },
+    {
+      "massFractionA": 0.18,
+      "volumeFractionA": 0.39705882352941174,
+      "density": 2205.8823529411766,
+      "heatCapacity": 264,
+      "kNormal": 3.6510067114093965,
+      "kParallel": 5.617647058823529,
+      "youngNormal": 182.5503355704698,
+      "youngParallel": 280.88235294117646
+    },
+    {
+      "massFractionA": 0.19,
+      "volumeFractionA": 0.41304347826086957,
+      "density": 2173.913043478261,
+      "heatCapacity": 262,
+      "kNormal": 3.572815533980583,
+      "kParallel": 5.521739130434782,
+      "youngNormal": 178.64077669902915,
+      "youngParallel": 276.0869565217391
+    },
+    {
+      "massFractionA": 0.2,
+      "volumeFractionA": 0.4285714285714286,
+      "density": 2142.8571428571427,
+      "heatCapacity": 260,
+      "kNormal": 3.4999999999999996,
+      "kParallel": 5.428571428571429,
+      "youngNormal": 174.99999999999997,
+      "youngParallel": 271.42857142857144
+    },
+    {
+      "massFractionA": 0.21,
+      "volumeFractionA": 0.4436619718309859,
+      "density": 2112.676056338028,
+      "heatCapacity": 258,
+      "kNormal": 3.4320241691842903,
+      "kParallel": 5.338028169014085,
+      "youngNormal": 171.6012084592145,
+      "youngParallel": 266.90140845070425
+    },
+    {
+      "massFractionA": 0.22,
+      "volumeFractionA": 0.45833333333333326,
+      "density": 2083.333333333333,
+      "heatCapacity": 256,
+      "kNormal": 3.3684210526315796,
+      "kParallel": 5.25,
+      "youngNormal": 168.42105263157896,
+      "youngParallel": 262.5
+    },
+    {
+      "massFractionA": 0.23,
+      "volumeFractionA": 0.4726027397260274,
+      "density": 2054.794520547945,
+      "heatCapacity": 254,
+      "kNormal": 3.308781869688385,
+      "kParallel": 5.164383561643835,
+      "youngNormal": 165.43909348441926,
+      "youngParallel": 258.2191780821918
+    },
+    {
+      "massFractionA": 0.24,
+      "volumeFractionA": 0.4864864864864865,
+      "density": 2027.0270270270273,
+      "heatCapacity": 252,
+      "kNormal": 3.2527472527472523,
+      "kParallel": 5.081081081081082,
+      "youngNormal": 162.63736263736263,
+      "youngParallel": 254.0540540540541
+    },
+    {
+      "massFractionA": 0.25,
+      "volumeFractionA": 0.5,
+      "density": 2000,
+      "heatCapacity": 250,
+      "kNormal": 3.2,
+      "kParallel": 5,
+      "youngNormal": 160,
+      "youngParallel": 250
+    },
+    {
+      "massFractionA": 0.26,
+      "volumeFractionA": 0.513157894736842,
+      "density": 1973.6842105263154,
+      "heatCapacity": 248,
+      "kNormal": 3.150259067357513,
+      "kParallel": 4.921052631578947,
+      "youngNormal": 157.51295336787567,
+      "youngParallel": 246.05263157894734
+    },
+    {
+      "massFractionA": 0.27,
+      "volumeFractionA": 0.525974025974026,
+      "density": 1948.051948051948,
+      "heatCapacity": 246,
+      "kNormal": 3.103274559193955,
+      "kParallel": 4.8441558441558445,
+      "youngNormal": 155.16372795969775,
+      "youngParallel": 242.2077922077922
+    },
+    {
+      "massFractionA": 0.28,
+      "volumeFractionA": 0.5384615384615384,
+      "density": 1923.0769230769229,
+      "heatCapacity": 244,
+      "kNormal": 3.0588235294117654,
+      "kParallel": 4.769230769230768,
+      "youngNormal": 152.94117647058823,
+      "youngParallel": 238.46153846153842
+    },
+    {
+      "massFractionA": 0.29,
+      "volumeFractionA": 0.5506329113924051,
+      "density": 1898.7341772151901,
+      "heatCapacity": 242,
+      "kNormal": 3.0167064439140807,
+      "kParallel": 4.69620253164557,
+      "youngNormal": 150.83532219570404,
+      "youngParallel": 234.81012658227849
+    },
+    {
+      "massFractionA": 0.3,
+      "volumeFractionA": 0.5624999999999999,
+      "density": 1875,
+      "heatCapacity": 240,
+      "kNormal": 2.976744186046512,
+      "kParallel": 4.625,
+      "youngNormal": 148.8372093023256,
+      "youngParallel": 231.25
+    },
+    {
+      "massFractionA": 0.31,
+      "volumeFractionA": 0.5740740740740741,
+      "density": 1851.8518518518517,
+      "heatCapacity": 238,
+      "kNormal": 2.9387755102040813,
+      "kParallel": 4.555555555555555,
+      "youngNormal": 146.9387755102041,
+      "youngParallel": 227.77777777777777
+    },
+    {
+      "massFractionA": 0.32,
+      "volumeFractionA": 0.5853658536585367,
+      "density": 1829.2682926829268,
+      "heatCapacity": 236,
+      "kNormal": 2.902654867256637,
+      "kParallel": 4.487804878048781,
+      "youngNormal": 145.13274336283183,
+      "youngParallel": 224.39024390243907
+    },
+    {
+      "massFractionA": 0.33,
+      "volumeFractionA": 0.5963855421686746,
+      "density": 1807.2289156626507,
+      "heatCapacity": 234,
+      "kNormal": 2.868250539956804,
+      "kParallel": 4.421686746987952,
+      "youngNormal": 143.4125269978402,
+      "youngParallel": 221.08433734939754
+    },
+    {
+      "massFractionA": 0.34,
+      "volumeFractionA": 0.6071428571428571,
+      "density": 1785.7142857142858,
+      "heatCapacity": 232,
+      "kNormal": 2.835443037974684,
+      "kParallel": 4.357142857142857,
+      "youngNormal": 141.7721518987342,
+      "youngParallel": 217.85714285714283
+    },
+    {
+      "massFractionA": 0.35,
+      "volumeFractionA": 0.6176470588235293,
+      "density": 1764.705882352941,
+      "heatCapacity": 230,
+      "kNormal": 2.8041237113402064,
+      "kParallel": 4.294117647058823,
+      "youngNormal": 140.20618556701032,
+      "youngParallel": 214.7058823529412
+    },
+    {
+      "massFractionA": 0.36,
+      "volumeFractionA": 0.627906976744186,
+      "density": 1744.186046511628,
+      "heatCapacity": 228,
+      "kNormal": 2.7741935483870965,
+      "kParallel": 4.232558139534884,
+      "youngNormal": 138.70967741935482,
+      "youngParallel": 211.62790697674419
+    },
+    {
+      "massFractionA": 0.37,
+      "volumeFractionA": 0.6379310344827586,
+      "density": 1724.1379310344828,
+      "heatCapacity": 226,
+      "kNormal": 2.745562130177515,
+      "kParallel": 4.172413793103448,
+      "youngNormal": 137.27810650887577,
+      "youngParallel": 208.62068965517238
+    },
+    {
+      "massFractionA": 0.38,
+      "volumeFractionA": 0.6477272727272728,
+      "density": 1704.5454545454545,
+      "heatCapacity": 224,
+      "kNormal": 2.718146718146718,
+      "kParallel": 4.113636363636364,
+      "youngNormal": 135.9073359073359,
+      "youngParallel": 205.6818181818182
+    },
+    {
+      "massFractionA": 0.39,
+      "volumeFractionA": 0.6573033707865169,
+      "density": 1685.3932584269664,
+      "heatCapacity": 222,
+      "kNormal": 2.6918714555765595,
+      "kParallel": 4.056179775280899,
+      "youngNormal": 134.59357277882796,
+      "youngParallel": 202.80898876404495
+    },
+    {
+      "massFractionA": 0.4,
+      "volumeFractionA": 0.6666666666666666,
+      "density": 1666.6666666666665,
+      "heatCapacity": 220,
+      "kNormal": 2.6666666666666665,
+      "kParallel": 3.999999999999999,
+      "youngNormal": 133.33333333333334,
+      "youngParallel": 199.99999999999997
+    },
+    {
+      "massFractionA": 0.41,
+      "volumeFractionA": 0.6758241758241759,
+      "density": 1648.3516483516482,
+      "heatCapacity": 218,
+      "kNormal": 2.642468239564428,
+      "kParallel": 3.9450549450549453,
+      "youngNormal": 132.1234119782214,
+      "youngParallel": 197.25274725274727
+    },
+    {
+      "massFractionA": 0.42,
+      "volumeFractionA": 0.6847826086956522,
+      "density": 1630.4347826086955,
+      "heatCapacity": 216,
+      "kNormal": 2.619217081850534,
+      "kParallel": 3.891304347826087,
+      "youngNormal": 130.9608540925267,
+      "youngParallel": 194.56521739130437
+    },
+    {
+      "massFractionA": 0.43,
+      "volumeFractionA": 0.6935483870967741,
+      "density": 1612.9032258064517,
+      "heatCapacity": 214,
+      "kNormal": 2.596858638743456,
+      "kParallel": 3.838709677419354,
+      "youngNormal": 129.84293193717278,
+      "youngParallel": 191.93548387096772
+    },
+    {
+      "massFractionA": 0.44,
+      "volumeFractionA": 0.7021276595744681,
+      "density": 1595.7446808510638,
+      "heatCapacity": 212,
+      "kNormal": 2.5753424657534243,
+      "kParallel": 3.787234042553192,
+      "youngNormal": 128.76712328767124,
+      "youngParallel": 189.36170212765958
+    },
+    {
+      "massFractionA": 0.45,
+      "volumeFractionA": 0.7105263157894737,
+      "density": 1578.9473684210527,
+      "heatCapacity": 210,
+      "kNormal": 2.5546218487394956,
+      "kParallel": 3.736842105263158,
+      "youngNormal": 127.73109243697478,
+      "youngParallel": 186.84210526315792
+    },
+    {
+      "massFractionA": 0.46,
+      "volumeFractionA": 0.71875,
+      "density": 1562.4999999999998,
+      "heatCapacity": 208,
+      "kNormal": 2.5346534653465347,
+      "kParallel": 3.6875,
+      "youngNormal": 126.73267326732673,
+      "youngParallel": 184.375
+    },
+    {
+      "massFractionA": 0.47,
+      "volumeFractionA": 0.7268041237113402,
+      "density": 1546.3917525773195,
+      "heatCapacity": 206,
+      "kNormal": 2.5153970826580228,
+      "kParallel": 3.639175257731959,
+      "youngNormal": 125.76985413290113,
+      "youngParallel": 181.95876288659792
+    },
+    {
+      "massFractionA": 0.48,
+      "volumeFractionA": 0.7346938775510204,
+      "density": 1530.6122448979595,
+      "heatCapacity": 204,
+      "kNormal": 2.4968152866242037,
+      "kParallel": 3.591836734693878,
+      "youngNormal": 124.84076433121018,
+      "youngParallel": 179.59183673469389
+    },
+    {
+      "massFractionA": 0.49,
+      "volumeFractionA": 0.7424242424242424,
+      "density": 1515.1515151515152,
+      "heatCapacity": 202,
+      "kNormal": 2.4788732394366195,
+      "kParallel": 3.5454545454545454,
+      "youngNormal": 123.94366197183099,
+      "youngParallel": 177.27272727272728
+    },
+    {
+      "massFractionA": 0.5,
+      "volumeFractionA": 0.75,
+      "density": 1500,
+      "heatCapacity": 200,
+      "kNormal": 2.4615384615384617,
+      "kParallel": 3.5,
+      "youngNormal": 123.07692307692307,
+      "youngParallel": 175
+    },
+    {
+      "massFractionA": 0.51,
+      "volumeFractionA": 0.7574257425742574,
+      "density": 1485.148514851485,
+      "heatCapacity": 198,
+      "kNormal": 2.444780635400908,
+      "kParallel": 3.4554455445544554,
+      "youngNormal": 122.23903177004539,
+      "youngParallel": 172.77227722772278
+    },
+    {
+      "massFractionA": 0.52,
+      "volumeFractionA": 0.7647058823529412,
+      "density": 1470.5882352941176,
+      "heatCapacity": 196,
+      "kNormal": 2.4285714285714284,
+      "kParallel": 3.411764705882353,
+      "youngNormal": 121.42857142857142,
+      "youngParallel": 170.58823529411765
+    },
+    {
+      "massFractionA": 0.53,
+      "volumeFractionA": 0.7718446601941749,
+      "density": 1456.3106796116506,
+      "heatCapacity": 194,
+      "kNormal": 2.412884333821376,
+      "kParallel": 3.3689320388349517,
+      "youngNormal": 120.6442166910688,
+      "youngParallel": 168.4466019417476
+    },
+    {
+      "massFractionA": 0.54,
+      "volumeFractionA": 0.7788461538461539,
+      "density": 1442.3076923076924,
+      "heatCapacity": 192,
+      "kNormal": 2.397694524495677,
+      "kParallel": 3.3269230769230766,
+      "youngNormal": 119.88472622478386,
+      "youngParallel": 166.34615384615384
+    },
+    {
+      "massFractionA": 0.55,
+      "volumeFractionA": 0.7857142857142857,
+      "density": 1428.5714285714287,
+      "heatCapacity": 190,
+      "kNormal": 2.382978723404255,
+      "kParallel": 3.2857142857142856,
+      "youngNormal": 119.14893617021276,
+      "youngParallel": 164.28571428571428
+    },
+    {
+      "massFractionA": 0.56,
+      "volumeFractionA": 0.7924528301886793,
+      "density": 1415.0943396226417,
+      "heatCapacity": 188,
+      "kNormal": 2.3687150837988824,
+      "kParallel": 3.2452830188679247,
+      "youngNormal": 118.43575418994412,
+      "youngParallel": 162.2641509433962
+    },
+    {
+      "massFractionA": 0.57,
+      "volumeFractionA": 0.7990654205607477,
+      "density": 1401.8691588785048,
+      "heatCapacity": 186,
+      "kNormal": 2.354883081155433,
+      "kParallel": 3.2056074766355143,
+      "youngNormal": 117.74415405777165,
+      "youngParallel": 160.2803738317757
+    },
+    {
+      "massFractionA": 0.58,
+      "volumeFractionA": 0.8055555555555556,
+      "density": 1388.888888888889,
+      "heatCapacity": 184,
+      "kNormal": 2.341463414634146,
+      "kParallel": 3.166666666666667,
+      "youngNormal": 117.07317073170732,
+      "youngParallel": 158.33333333333334
+    },
+    {
+      "massFractionA": 0.59,
+      "volumeFractionA": 0.8119266055045872,
+      "density": 1376.1467889908258,
+      "heatCapacity": 182,
+      "kNormal": 2.328437917222964,
+      "kParallel": 3.128440366972477,
+      "youngNormal": 116.42189586114817,
+      "youngParallel": 156.42201834862385
+    },
+    {
+      "massFractionA": 0.6,
+      "volumeFractionA": 0.8181818181818182,
+      "density": 1363.6363636363637,
+      "heatCapacity": 180,
+      "kNormal": 2.3157894736842106,
+      "kParallel": 3.0909090909090913,
+      "youngNormal": 115.78947368421052,
+      "youngParallel": 154.54545454545456
+    },
+    {
+      "massFractionA": 0.61,
+      "volumeFractionA": 0.8243243243243243,
+      "density": 1351.3513513513515,
+      "heatCapacity": 178,
+      "kNormal": 2.3035019455252916,
+      "kParallel": 3.0540540540540544,
+      "youngNormal": 115.17509727626457,
+      "youngParallel": 152.7027027027027
+    },
+    {
+      "massFractionA": 0.62,
+      "volumeFractionA": 0.8303571428571429,
+      "density": 1339.2857142857144,
+      "heatCapacity": 176,
+      "kNormal": 2.29156010230179,
+      "kParallel": 3.0178571428571432,
+      "youngNormal": 114.57800511508951,
+      "youngParallel": 150.89285714285717
+    },
+    {
+      "massFractionA": 0.63,
+      "volumeFractionA": 0.8362831858407079,
+      "density": 1327.433628318584,
+      "heatCapacity": 174,
+      "kNormal": 2.2799495586380836,
+      "kParallel": 2.982300884955752,
+      "youngNormal": 113.99747793190417,
+      "youngParallel": 149.1150442477876
+    },
+    {
+      "massFractionA": 0.64,
+      "volumeFractionA": 0.8421052631578948,
+      "density": 1315.7894736842104,
+      "heatCapacity": 172,
+      "kNormal": 2.2686567164179103,
+      "kParallel": 2.947368421052632,
+      "youngNormal": 113.43283582089552,
+      "youngParallel": 147.3684210526316
+    },
+    {
+      "massFractionA": 0.65,
+      "volumeFractionA": 0.8478260869565218,
+      "density": 1304.3478260869567,
+      "heatCapacity": 170,
+      "kNormal": 2.2576687116564416,
+      "kParallel": 2.91304347826087,
+      "youngNormal": 112.88343558282207,
+      "youngParallel": 145.6521739130435
+    },
+    {
+      "massFractionA": 0.66,
+      "volumeFractionA": 0.853448275862069,
+      "density": 1293.103448275862,
+      "heatCapacity": 168,
+      "kNormal": 2.2469733656174333,
+      "kParallel": 2.8793103448275863,
+      "youngNormal": 112.34866828087166,
+      "youngParallel": 143.9655172413793
+    },
+    {
+      "massFractionA": 0.67,
+      "volumeFractionA": 0.858974358974359,
+      "density": 1282.051282051282,
+      "heatCapacity": 166,
+      "kNormal": 2.236559139784946,
+      "kParallel": 2.8461538461538463,
+      "youngNormal": 111.8279569892473,
+      "youngParallel": 142.30769230769232
+    },
+    {
+      "massFractionA": 0.68,
+      "volumeFractionA": 0.864406779661017,
+      "density": 1271.186440677966,
+      "heatCapacity": 164,
+      "kNormal": 2.2264150943396226,
+      "kParallel": 2.8135593220338984,
+      "youngNormal": 111.32075471698113,
+      "youngParallel": 140.67796610169492
+    },
+    {
+      "massFractionA": 0.69,
+      "volumeFractionA": 0.8697478991596639,
+      "density": 1260.5042016806724,
+      "heatCapacity": 162,
+      "kNormal": 2.216530849825378,
+      "kParallel": 2.7815126050420167,
+      "youngNormal": 110.8265424912689,
+      "youngParallel": 139.07563025210084
+    },
+    {
+      "massFractionA": 0.7,
+      "volumeFractionA": 0.8750000000000001,
+      "density": 1250,
+      "heatCapacity": 160,
+      "kNormal": 2.2068965517241375,
+      "kParallel": 2.75,
+      "youngNormal": 110.34482758620689,
+      "youngParallel": 137.5
+    },
+    {
+      "massFractionA": 0.71,
+      "volumeFractionA": 0.8801652892561983,
+      "density": 1239.6694214876034,
+      "heatCapacity": 158,
+      "kNormal": 2.1975028376844494,
+      "kParallel": 2.71900826446281,
+      "youngNormal": 109.87514188422247,
+      "youngParallel": 135.9504132231405
+    },
+    {
+      "massFractionA": 0.72,
+      "volumeFractionA": 0.8852459016393444,
+      "density": 1229.5081967213116,
+      "heatCapacity": 156,
+      "kNormal": 2.1883408071748875,
+      "kParallel": 2.6885245901639347,
+      "youngNormal": 109.41704035874437,
+      "youngParallel": 134.42622950819674
+    },
+    {
+      "massFractionA": 0.73,
+      "volumeFractionA": 0.8902439024390244,
+      "density": 1219.5121951219512,
+      "heatCapacity": 154,
+      "kNormal": 2.179401993355482,
+      "kParallel": 2.658536585365854,
+      "youngNormal": 108.97009966777408,
+      "youngParallel": 132.9268292682927
+    },
+    {
+      "massFractionA": 0.74,
+      "volumeFractionA": 0.8951612903225806,
+      "density": 1209.6774193548388,
+      "heatCapacity": 152,
+      "kNormal": 2.1706783369803064,
+      "kParallel": 2.629032258064516,
+      "youngNormal": 108.53391684901533,
+      "youngParallel": 131.4516129032258
+    },
+    {
+      "massFractionA": 0.75,
+      "volumeFractionA": 0.8999999999999999,
+      "density": 1200,
+      "heatCapacity": 150,
+      "kNormal": 2.1621621621621623,
+      "kParallel": 2.5999999999999996,
+      "youngNormal": 108.10810810810811,
+      "youngParallel": 130
+    },
+    {
+      "massFractionA": 0.76,
+      "volumeFractionA": 0.9047619047619048,
+      "density": 1190.4761904761904,
+      "heatCapacity": 148,
+      "kNormal": 2.1538461538461537,
+      "kParallel": 2.571428571428571,
+      "youngNormal": 107.6923076923077,
+      "youngParallel": 128.57142857142856
+    },
+    {
+      "massFractionA": 0.77,
+      "volumeFractionA": 0.9094488188976377,
+      "density": 1181.1023622047244,
+      "heatCapacity": 146,
+      "kNormal": 2.145723336853221,
+      "kParallel": 2.543307086614173,
+      "youngNormal": 107.28616684266105,
+      "youngParallel": 127.16535433070865
+    },
+    {
+      "massFractionA": 0.78,
+      "volumeFractionA": 0.9140625,
+      "density": 1171.875,
+      "heatCapacity": 144,
+      "kNormal": 2.137787056367432,
+      "kParallel": 2.515625,
+      "youngNormal": 106.8893528183716,
+      "youngParallel": 125.78125
+    },
+    {
+      "massFractionA": 0.79,
+      "volumeFractionA": 0.9186046511627908,
+      "density": 1162.7906976744187,
+      "heatCapacity": 142,
+      "kNormal": 2.1300309597523217,
+      "kParallel": 2.488372093023256,
+      "youngNormal": 106.50154798761609,
+      "youngParallel": 124.41860465116278
+    },
+    {
+      "massFractionA": 0.8,
+      "volumeFractionA": 0.923076923076923,
+      "density": 1153.8461538461538,
+      "heatCapacity": 140,
+      "kNormal": 2.122448979591837,
+      "kParallel": 2.4615384615384617,
+      "youngNormal": 106.12244897959184,
+      "youngParallel": 123.07692307692308
+    },
+    {
+      "massFractionA": 0.81,
+      "volumeFractionA": 0.9274809160305344,
+      "density": 1145.0381679389313,
+      "heatCapacity": 138,
+      "kNormal": 2.1150353178607464,
+      "kParallel": 2.435114503816794,
+      "youngNormal": 105.75176589303734,
+      "youngParallel": 121.7557251908397
+    },
+    {
+      "massFractionA": 0.82,
+      "volumeFractionA": 0.9318181818181819,
+      "density": 1136.3636363636363,
+      "heatCapacity": 136,
+      "kNormal": 2.1077844311377243,
+      "kParallel": 2.409090909090909,
+      "youngNormal": 105.38922155688623,
+      "youngParallel": 120.45454545454545
+    },
+    {
+      "massFractionA": 0.83,
+      "volumeFractionA": 0.9360902255639098,
+      "density": 1127.8195488721803,
+      "heatCapacity": 134,
+      "kNormal": 2.1006910167818362,
+      "kParallel": 2.3834586466165413,
+      "youngNormal": 105.0345508390918,
+      "youngParallel": 119.17293233082707
+    },
+    {
+      "massFractionA": 0.84,
+      "volumeFractionA": 0.9402985074626866,
+      "density": 1119.402985074627,
+      "heatCapacity": 132,
+      "kNormal": 2.09375,
+      "kParallel": 2.3582089552238807,
+      "youngNormal": 104.6875,
+      "youngParallel": 117.91044776119404
+    },
+    {
+      "massFractionA": 0.85,
+      "volumeFractionA": 0.9444444444444444,
+      "density": 1111.111111111111,
+      "heatCapacity": 130,
+      "kNormal": 2.0869565217391304,
+      "kParallel": 2.333333333333333,
+      "youngNormal": 104.34782608695653,
+      "youngParallel": 116.66666666666666
+    },
+    {
+      "massFractionA": 0.86,
+      "volumeFractionA": 0.948529411764706,
+      "density": 1102.9411764705883,
+      "heatCapacity": 128,
+      "kNormal": 2.080305927342256,
+      "kParallel": 2.308823529411765,
+      "youngNormal": 104.01529636711282,
+      "youngParallel": 115.44117647058825
+    },
+    {
+      "massFractionA": 0.87,
+      "volumeFractionA": 0.9525547445255474,
+      "density": 1094.890510948905,
+      "heatCapacity": 126,
+      "kNormal": 2.0737937559129613,
+      "kParallel": 2.2846715328467155,
+      "youngNormal": 103.68968779564806,
+      "youngParallel": 114.23357664233578
+    },
+    {
+      "massFractionA": 0.88,
+      "volumeFractionA": 0.9565217391304348,
+      "density": 1086.9565217391305,
+      "heatCapacity": 124,
+      "kNormal": 2.0674157303370784,
+      "kParallel": 2.260869565217391,
+      "youngNormal": 103.37078651685394,
+      "youngParallel": 113.04347826086956
+    },
+    {
+      "massFractionA": 0.89,
+      "volumeFractionA": 0.960431654676259,
+      "density": 1079.136690647482,
+      "heatCapacity": 122,
+      "kNormal": 2.0611677479147357,
+      "kParallel": 2.237410071942446,
+      "youngNormal": 103.0583873957368,
+      "youngParallel": 111.8705035971223
+    },
+    {
+      "massFractionA": 0.9,
+      "volumeFractionA": 0.9642857142857143,
+      "density": 1071.4285714285713,
+      "heatCapacity": 120,
+      "kNormal": 2.055045871559633,
+      "kParallel": 2.2142857142857144,
+      "youngNormal": 102.75229357798166,
+      "youngParallel": 110.71428571428572
+    },
+    {
+      "massFractionA": 0.91,
+      "volumeFractionA": 0.9680851063829787,
+      "density": 1063.8297872340427,
+      "heatCapacity": 118,
+      "kNormal": 2.0490463215258856,
+      "kParallel": 2.1914893617021276,
+      "youngNormal": 102.45231607629427,
+      "youngParallel": 109.57446808510639
+    },
+    {
+      "massFractionA": 0.92,
+      "volumeFractionA": 0.9718309859154929,
+      "density": 1056.338028169014,
+      "heatCapacity": 116,
+      "kNormal": 2.0431654676258995,
+      "kParallel": 2.169014084507042,
+      "youngNormal": 102.15827338129496,
+      "youngParallel": 108.4507042253521
+    },
+    {
+      "massFractionA": 0.93,
+      "volumeFractionA": 0.9755244755244755,
+      "density": 1048.951048951049,
+      "heatCapacity": 114,
+      "kNormal": 2.03739982190561,
+      "kParallel": 2.1468531468531467,
+      "youngNormal": 101.8699910952805,
+      "youngParallel": 107.34265734265733
+    },
+    {
+      "massFractionA": 0.94,
+      "volumeFractionA": 0.9791666666666667,
+      "density": 1041.6666666666667,
+      "heatCapacity": 112,
+      "kNormal": 2.0317460317460316,
+      "kParallel": 2.125,
+      "youngNormal": 101.58730158730158,
+      "youngParallel": 106.25
+    },
+    {
+      "massFractionA": 0.95,
+      "volumeFractionA": 0.9827586206896551,
+      "density": 1034.4827586206895,
+      "heatCapacity": 110,
+      "kNormal": 2.0262008733624457,
+      "kParallel": 2.103448275862069,
+      "youngNormal": 101.31004366812228,
+      "youngParallel": 105.17241379310344
+    },
+    {
+      "massFractionA": 0.96,
+      "volumeFractionA": 0.9863013698630138,
+      "density": 1027.3972602739727,
+      "heatCapacity": 108,
+      "kNormal": 2.0207612456747404,
+      "kParallel": 2.082191780821918,
+      "youngNormal": 101.03806228373702,
+      "youngParallel": 104.1095890410959
+    },
+    {
+      "massFractionA": 0.97,
+      "volumeFractionA": 0.9897959183673469,
+      "density": 1020.4081632653061,
+      "heatCapacity": 106,
+      "kNormal": 2.0154241645244215,
+      "kParallel": 2.061224489795918,
+      "youngNormal": 100.77120822622106,
+      "youngParallel": 103.06122448979592
+    },
+    {
+      "massFractionA": 0.98,
+      "volumeFractionA": 0.9932432432432432,
+      "density": 1013.5135135135134,
+      "heatCapacity": 104,
+      "kNormal": 2.01018675721562,
+      "kParallel": 2.0405405405405403,
+      "youngNormal": 100.50933786078099,
+      "youngParallel": 102.02702702702703
+    },
+    {
+      "massFractionA": 0.99,
+      "volumeFractionA": 0.9966442953020135,
+      "density": 1006.7114093959732,
+      "heatCapacity": 102,
+      "kNormal": 2.0050462573591252,
+      "kParallel": 2.0201342281879198,
+      "youngNormal": 100.25231286795626,
+      "youngParallel": 101.00671140939598
+    }
+  ]
+}

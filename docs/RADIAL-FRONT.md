@@ -1,0 +1,3 @@
+# HYDROS 1.0.7 — géométrie de fronts radiaux
+
+`radialBand({origin:{x,z},inner,outer,range,direction,aperture},{x,z})` est exporté par `index.js`. Fonction pure, sans dépendance de simulation, mesurant distance métrique horizontale, appartenance à un anneau orienté (nord = −z) et facteur géométrique linéaire de référence `max(0,1−d/(2*range))`. Bornes finies, anneau inclus au bord externe, exclus au bord interne (sauf origine au premier passage). L'atténuation est une convention de modèle, pas une loi de propagation physique universelle. Aucune décision ou énergie fictive dans HYDROS. Les tests autonomes valident secteur, passage, origine et entrées invalides. Pas de collision spatio-temporelle continue, milieu dispersif ni occultation.

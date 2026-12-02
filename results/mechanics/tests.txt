@@ -1,0 +1,140 @@
+
+> hydros-physics-framework@0.2.0 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: standalone port: version and finite SI measurements for every canonical design
+ok 1 - standalone port: version and finite SI measurements for every canonical design
+  ---
+  duration_ms: 33.787589
+  type: 'test'
+  ...
+# Subtest: physical experiment is atomic and consumes exactly mass and heat
+ok 2 - physical experiment is atomic and consumes exactly mass and heat
+  ---
+  duration_ms: 2.205479
+  type: 'test'
+  ...
+# Subtest: no overspending after exhaustion
+ok 3 - no overspending after exhaustion
+  ---
+  duration_ms: 1.811156
+  type: 'test'
+  ...
+# Subtest: snapshots and measurements cannot mutate internal physical state
+ok 4 - snapshots and measurements cannot mutate internal physical state
+  ---
+  duration_ms: 0.303624
+  type: 'test'
+  ...
+# Subtest: restore validates ledger and preserves subsequent experiment results
+ok 5 - restore validates ledger and preserves subsequent experiment results
+  ---
+  duration_ms: 0.725695
+  type: 'test'
+  ...
+# Subtest: invalid fluid update cannot alter field or stock
+ok 6 - invalid fluid update cannot alter field or stock
+  ---
+  duration_ms: 0.182569
+  type: 'test'
+  ...
+# Subtest: free particle: constant velocity in three dimensions
+ok 7 - free particle: constant velocity in three dimensions
+  ---
+  duration_ms: 9.87623
+  type: 'test'
+  ...
+# Subtest: uniform acceleration and exact constant-force work
+ok 8 - uniform acceleration and exact constant-force work
+  ---
+  duration_ms: 1.937123
+  type: 'test'
+  ...
+# Subtest: axial stiffness, strain, stress and reaction
+ok 9 - axial stiffness, strain, stress and reaction
+  ---
+  duration_ms: 1.215334
+  type: 'test'
+  ...
+# Subtest: static equilibrium remains stationary
+ok 10 - static equilibrium remains stationary
+  ---
+  duration_ms: 2.060643
+  type: 'test'
+  ...
+# Subtest: second-order convergence against analytical oscillator
+ok 11 - second-order convergence against analytical oscillator
+  ---
+  duration_ms: 25.974452
+  type: 'test'
+  ...
+# Subtest: undamped oscillator energy error bounded for small step
+ok 12 - undamped oscillator energy error bounded for small step
+  ---
+  duration_ms: 46.381335
+  type: 'test'
+  ...
+# Subtest: exponential damping alone matches analytic velocity and dissipation
+ok 13 - exponential damping alone matches analytic velocity and dissipation
+  ---
+  duration_ms: 0.683124
+  type: 'test'
+  ...
+# Subtest: internal forces conserve total linear momentum
+ok 14 - internal forces conserve total linear momentum
+  ---
+  duration_ms: 11.879226
+  type: 'test'
+  ...
+# Subtest: rigid translation causes no linear axial strain
+ok 15 - rigid translation causes no linear axial strain
+  ---
+  duration_ms: 1.06467
+  type: 'test'
+  ...
+# Subtest: load changes perform no instantaneous mechanical work
+ok 16 - load changes perform no instantaneous mechanical work
+  ---
+  duration_ms: 0.836639
+  type: 'test'
+  ...
+# Subtest: checkpoint is detached and deterministic
+ok 17 - checkpoint is detached and deterministic
+  ---
+  duration_ms: 1.812508
+  type: 'test'
+  ...
+# Subtest: invalid topology, zero mass and forged fixed displacement rejected
+ok 18 - invalid topology, zero mass and forged fixed displacement rejected
+  ---
+  duration_ms: 1.017798
+  type: 'test'
+  ...
+# Subtest: oversized step, invalid load and numeric overflow are atomic
+ok 19 - oversized step, invalid load and numeric overflow are atomic
+  ---
+  duration_ms: 1.158263
+  type: 'test'
+  ...
+# Subtest: MATTER descriptor matches measured reference stiffness and mass
+ok 20 - MATTER descriptor matches measured reference stiffness and mass
+  ---
+  duration_ms: 1.353996
+  type: 'test'
+  ...
+# Subtest: JSON protocol restores and rejects invalid commands without losing world
+ok 21 - JSON protocol restores and rejects invalid commands without losing world
+  ---
+  duration_ms: 1.95571
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 232.504328

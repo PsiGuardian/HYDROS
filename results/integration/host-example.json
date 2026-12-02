@@ -1,0 +1,158 @@
+{
+  "proposal": {
+    "status": "admissible-ledger-model",
+    "inventoryCommitted": false,
+    "energyCostUJ": 50000,
+    "outputs": [
+      {
+        "id": "fragment-a",
+        "owner": "alice",
+        "kind": "piece",
+        "parts": [
+          {
+            "ref": {
+              "id": "a",
+              "revision": 1
+            },
+            "massG": 600,
+            "shape": {
+              "kind": "cuboid",
+              "sizeMm": [
+                60,
+                100,
+                100
+              ]
+            },
+            "waste": false
+          }
+        ]
+      },
+      {
+        "id": "fragment-b",
+        "owner": "alice",
+        "kind": "piece",
+        "parts": [
+          {
+            "ref": {
+              "id": "a",
+              "revision": 1
+            },
+            "massG": 400,
+            "shape": {
+              "kind": "cuboid",
+              "sizeMm": [
+                40,
+                100,
+                100
+              ]
+            },
+            "waste": false
+          }
+        ]
+      }
+    ],
+    "physicalModel": "ideal zero-kerf cuboid partition"
+  },
+  "visualDelta": {
+    "transactionId": "fabrication-27",
+    "operationId": "cut-27",
+    "retiredIds": [
+      "block"
+    ],
+    "confirmedInventory": [
+      {
+        "instanceId": "fragment-a",
+        "owner": "alice",
+        "parts": [
+          {
+            "physicalRef": {
+              "id": "a",
+              "revision": 1
+            },
+            "massG": 600,
+            "sizeM": [
+              0.06,
+              0.1,
+              0.1
+            ],
+            "waste": false
+          }
+        ],
+        "mechanicalBondValidated": false
+      },
+      {
+        "instanceId": "fragment-b",
+        "owner": "alice",
+        "parts": [
+          {
+            "physicalRef": {
+              "id": "a",
+              "revision": 1
+            },
+            "massG": 400,
+            "sizeM": [
+              0.04,
+              0.1,
+              0.1
+            ],
+            "waste": false
+          }
+        ],
+        "mechanicalBondValidated": false
+      }
+    ],
+    "physicalModel": "ideal zero-kerf cuboid partition"
+  },
+  "audit": {
+    "version": 1,
+    "pass": true,
+    "checks": {
+      "mass": true,
+      "budget": true
+    },
+    "initial": [
+      {
+        "key": "a@1",
+        "value": "1000"
+      },
+      {
+        "key": "ab@1",
+        "value": "20"
+      },
+      {
+        "key": "b@1",
+        "value": "400"
+      },
+      {
+        "key": "unknown@1",
+        "value": "50"
+      }
+    ],
+    "current": [
+      {
+        "key": "a@1",
+        "value": "1000"
+      },
+      {
+        "key": "ab@1",
+        "value": "20"
+      },
+      {
+        "key": "b@1",
+        "value": "400"
+      },
+      {
+        "key": "unknown@1",
+        "value": "50"
+      }
+    ],
+    "budget": {
+      "initialUJ": "10001000",
+      "remainingUJ": "9951000",
+      "spentUJ": "50000",
+      "residualUJ": "0"
+    },
+    "operations": 1
+  },
+  "checkpointFormat": "hydros-session-v1"
+}
