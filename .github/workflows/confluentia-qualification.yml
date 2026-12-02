@@ -6,6 +6,7 @@ on:
       - 'physical-world.js'
       - 'exsecutio.js'
       - 'compositio.js'
+      - 'praxis-experiment.js'
       - 'tests/physical-world.test.js'
       - 'metabolismos.js'
       - 'vascularis.js'

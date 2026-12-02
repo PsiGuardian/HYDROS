@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5,physicalCompositionPort as composition,dynamicCompositionPort as dynamic} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5,physicalCompositionPort as composition,dynamicCompositionPort as dynamic,physicalExperimentPort as praxis} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -235,4 +235,26 @@ test('CMP-07/10: conditionally install two material-backed bonds and maintain th
  assert.throws(()=>dynamic.execute(s,coarse),/stable advance exceeds declared substeps/);
  const bad=structuredClone(plan);bad.nodes.find(n=>n.id==='stock2').condition.grams=1000;
  assert.throws(()=>dynamic.execute(s,bad),/finish condition unmet/);assert.equal(JSON.stringify(s),snap);
+});
+
+test('PRX-02/03/04/05/06/09: isolated common objective comparison, finite validity and revision-bound reuse',()=>{
+ const fixture=(massG=2000)=>{const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.slots.find(x=>x.id==='b').grams[2][0]=massG;c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];return cinematicaPhysicalWorldPort.create(c);};
+ const s=fixture(),v=cinematicaPhysicalWorldPort,snap=JSON.stringify(s);
+ const program=force=>({version:1,maxDurationS:.01,maxCommands:3,maxTransitions:4,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'grip',nodes:[
+ {id:'grip',kind:'primitive',primitive:{kind:'contact-grip',actor:'agent',manipulatorBody:'a',body:'b',group:'prx-hold',points:4,preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},next:'move'},
+ {id:'move',kind:'native',command:{kind:'advance',durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,force,0],torqueNm:z}]},witnesses:[{kind:'grip-active',group:'prx-hold'}],next:'release'},
+ {id:'release',kind:'native',command:{kind:'release-constraint',actor:'agent',group:'prx-hold'},next:'done'},
+ {id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'load',maxWorkUJ:100000,maxDurationS:.01,objectives:[{kind:'directional-progress',bodyId:'b',directionXYZ:[0,1,0],minM:1e-8},{kind:'grip-released',group:'prx-hold'}],candidates:[{id:'idle',program:program(0)},{id:'low',program:program(5)},{id:'high',program:program(10)}]};
+ const otherCfg=structuredClone(s.genesis);otherCfg.matter.slots.find(x=>x.id==='b').positionM=[0,-.2,0];const separated=v.create(otherCfg);
+ const report=praxis.compare([{id:'contact',world:s},{id:'separated',world:separated}],campaign);
+ assert.equal(report.committed,false);assert.deepEqual(report.results.filter(r=>r.contextId==='contact').map(r=>r.status),['objective-unmet','effective','effective']);
+ assert.ok(report.results.filter(r=>r.contextId==='separated').every(r=>r.status==='refused'&&r.workUJ===null));
+ assert.deepEqual(report.pareto,[]);assert.deepEqual(report.candidates[1].qualifiedContextIds,['contact']);
+ const single=praxis.compare([{id:'contact',world:s}],campaign);
+ assert.deepEqual(single.pareto,['low']);assert.deepEqual(praxis.compare([{id:'contact',world:s}],campaign),single);
+ const reuse=praxis.prepareReuse(s,campaign,'low');assert.equal(reuse.committed,false);assert.equal(reuse.expectedRevision,s.revision);
+ const applied=dynamic.execute(s,reuse.program);assert.deepEqual(v.restore(reuse.prepared.checkpoint),applied.state);
+ assert.throws(()=>praxis.prepareReuse(separated,campaign,'low'),/current context not qualified/);
+ assert.equal(JSON.stringify(s),snap);assert.equal(v.audit(s).workRemainingUJ,1e10);
 });
