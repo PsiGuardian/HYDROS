@@ -25,7 +25,7 @@ function audit(s){
  req(s.materials.length<=L.materials&&s.slots.length<=L.slots&&s.actors.length<=L.actors,'limits');
  for(const x of s.slots){req(x.grams.length===s.materials.length&&x.grams.every(g=>Array.isArray(g)&&g.length===3&&g.every(v=>nat(v,L.maxG)))&&nat(total(x),L.maxG),'slot mass');req(props(s,x).volumeM3<=x.capacityM3+1e-12,'capacity');req(x.grams.every((g,i)=>g[2]===0||x.kind==='gas'&&s.materials[i].latentUJPerG!==null),'vapour destination');}
  const t=totals(s);req(t.every((n,i)=>nat(n,L.maxG)&&n===s.initialG[i]),'constituent balance');
- req(s.actors.every(a=>nat(a.workUJ,L.energyUJ)&&nat(a.spentUJ,L.energyUJ)&&a.workUJ+a.spentUJ===a.initialWorkUJ),'work budget');
+ req(s.actors.every(a=>nat(a.workUJ,L.energyUJ)&&nat(a.spentUJ,L.energyUJ)&&a.workUJ+a.spentUJ===a.initialWorkUJ)&&Number.isSafeInteger(sum(s.actors.map(a=>a.initialWorkUJ))),'work budget');
  req(nat(s.heatUJ,L.energyUJ)&&nat(s.latentUJ,L.energyUJ)&&s.heatUJ+s.latentUJ===s.initialHeatUJ,'latent balance');
  const latent=sum(s.slots.flatMap(x=>x.grams.map((g,i)=>g[2]*(s.materials[i].latentUJPerG??0))));req(latent===s.latentUJ,'latent witness');
  return {revision:s.revision,constituentG:t,workRemainingUJ:sum(s.actors.map(x=>x.workUJ)),workSpentUJ:sum(s.actors.map(x=>x.spentUJ)),heatUJ:s.heatUJ,latentUJ:s.latentUJ};
@@ -94,6 +94,18 @@ export function stepSpatialMatter(state,command){
   const maxVol=Math.min(a.excessLiquidM3,Math.max(0,to.capacityM3-b.volumeM3),Math.max(0,head)/(1/from.areaM2+1/to.areaM2),Math.max(0,head)*command.conductanceM2ps*command.durationS);
   const g=Math.min(from.grams[command.constituent][1],Math.floor(maxVol*m.density*1000));if(g>0)moveMass(s,from,to,command.constituent,'liquid',g);
   receipt={...receipt,from:from.id,to:to.id,headM:head,grams:g,gravityPotentialLossEstimateJ:g/1000*s.gravityMps2*Math.max(0,head)};
+  }else if(op==='infiltrate'){
+  const from=slot(s,command.from),to=slot(s,command.to),m=component(s,command.constituent);
+  req(from!==to&&from.kind==='vessel'&&to.kind==='bed'&&from.grams.every((g,i)=>!g[0]&&!g[2]&&(i===command.constituent||!g[1])),'infiltration domains');
+  req(num(command.permeabilityM2,0,1)&&num(command.viscosityPaS,1e-9,1e6)&&num(command.areaM2,1e-8,Math.min(from.areaM2,to.areaM2))&&num(command.pathLengthM,1e-5,1e4)&&num(command.durationS,1e-6,100),'infiltration parameters');
+  const a=props(s,from),b=props(s,to);
+  const head=Math.max(0,from.positionM[1]+a.heightM-to.positionM[1]);
+  const pore=Math.max(0,b.solidM3*to.porosity/(1-to.porosity)-b.liquidM3);
+  const rate=command.permeabilityM2*command.areaM2*m.density*s.gravityMps2*head/(command.viscosityPaS*command.pathLengthM);
+  const volume=Math.min(a.liquidM3,pore,rate*command.durationS);
+  const g=Math.min(from.grams[command.constituent][1],Math.floor(volume*m.density*1000));
+  if(g>0)moveMass(s,from,to,command.constituent,'liquid',g);
+  receipt={...receipt,grams:g,headM:head,nominalRateM3ps:rate,remainingPoreM3:Math.max(0,pore-g/1000/m.density)};
  }else if(op==='phase'){
   const from=slot(s,command.from),to=slot(s,command.to),i=command.constituent,m=component(s,i),g=command.grams;
   req(from!==to&&m.latentUJPerG!==null&&nat(g,L.maxG)&&g>0&&typeof command.evaporate==='boolean','phase');

@@ -21,7 +21,9 @@
     "benchmark:validation": "node examples/validation-benchmark.js",
     "benchmark:compatibility": "node examples/validation-compatibility.js",
     "benchmark:integration": "node examples/integration-benchmark.js",
-    "integration:stdio": "node integration-stdio.js"
+    "integration:stdio": "node integration-stdio.js",
+    "benchmark:contact": "node examples/contact-benchmark.js",
+    "benchmark:physical-world": "node examples/physical-world-benchmark.js"
   },
   "engines": {
     "node": ">=20"

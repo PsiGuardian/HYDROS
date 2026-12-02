@@ -47,7 +47,7 @@ export function createPhysicalWorld(config){
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
 function access(a,...bs){req(bs.every(b=>norm(sub(a.positionM,b.positionM))<=a.reachM),'reach');}
-function bondedSlot(s,i){return s.links.some(l=>!l.broken&&l.materialSlot===i);}
+function bondedSlot(s,i){return typeof i==='string'&&s.links.some(l=>!l.broken&&l.materialSlot===i);}
 function active(s,i){return s.links.some(l=>!l.broken&&(l.a===i||l.b===i));}
 function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:.5*l.stiffnessNpm*(norm(sub(body(s,l.a).positionM,body(s,l.b).positionM))-l.restLengthM)**2),0);}
 function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,rigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}

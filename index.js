@@ -65,3 +65,5 @@ export * from './spatial-matter.js';
 export * from './manipulation.js';
 
 export * from './physical-world.js';
+
+export * from './thermophase.js';

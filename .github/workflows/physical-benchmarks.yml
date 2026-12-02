@@ -1,0 +1,23 @@
+name: Physical benchmarks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/contact-benchmark.js'
+      - 'examples/physical-world-benchmark.js'
+      - 'physical-world.js'
+      - 'rigid-contact.js'
+      - '.github/workflows/physical-benchmarks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run benchmark:contact
+      - run: npm run benchmark:physical-world
