@@ -1,7 +1,7 @@
 // TRANSFIGURATIO v1: exact equal-volume partition of stationary axis-aligned boxes.
 // Only secondary, unreserved anatomy. No duplicated budgets, no hidden topology.
 import {preparePassivePartition,preparePassiveFusion,settlePassivePartition} from './vascularis.js';
-import {partitionBox,partitionFraction,boxAngularVelocity,splitRigidBoxMotion,mergeRigidBoxMotion} from './differentiatio.js';
+import {partitionBox,partitionFraction,boxAngularVelocity,splitRigidBoxMotion,mergeRigidBoxMotion,activeAnatomicalPartitions} from './differentiatio.js';
 import {prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {spatialMatterPort as matter} from './spatial-matter.js';
@@ -92,6 +92,8 @@ export function mergeAnatomicalBodies(s,c){
  req(keys(c,['id','kind','expectedRevision','actor','bodyId','otherBodyId','seamJointId'])&&id(c.otherBodyId)&&id(c.seamJointId),'merge declaration');
  const original=s.journal.find(x=>x.receipt.kind==='split-anatomical-body'&&x.receipt.result.bodyId===c.bodyId&&x.receipt.result.newBodyId===c.otherBodyId&&x.receipt.result.seamJointId===c.seamJointId)?.receipt.result;
  req(original&&original.actorId===c.actor,'registered sibling partition');
+ const open=activeAnatomicalPartitions(s.journal),target=open.find(p=>p.bodyId===c.bodyId&&p.newBodyId===c.otherBodyId&&p.seamJointId===c.seamJointId);
+ req(target&&!open.some(p=>p.parentPartitionId===target.partitionId),'fusion requires descendant partitions closed');
  const ratio=original.partitionRatio,rotating=original.rotationMode==='rigid-field-v1';
  const vascular=preparePassiveFusion(s,c,original),{a,joints,controller}=check(s,c,[c.bodyId,c.otherBodyId],vascular?[c.bodyId,c.otherBodyId]:null,rotating),x=body(s,c.bodyId),y=body(s,c.otherBodyId),axis=original.axis,seam=joints.find(j=>j.id===c.seamJointId);
  req(seam&&seam.kind==='ball'&&seam.a===x.id&&seam.b===y.id&&frame(s,seam).anchorGapM<=1e-10,'intact relaxed seam');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,regeneratioPort as reg,perfusioPort as prf,physicalObservationPortV5 as obs,vascularisPort as vas} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,regeneratioPort as reg,perfusioPort as prf,physicalObservationPortV5 as obs,vascularisPort as vas,organogenesisPort as org} from '../index.js';
 const z=[0,0,0],shape=g=>({kind:'box',halfM:[.05,.05+g*.00005,.05]});
 function createPulsatioFixture({workUJ=1000000,headPa=1000}={}){
  const reg=new HydrosMaterials();for(const [id,density] of [['matrix',2000],['water',1000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -164,4 +164,21 @@ test('DIF-10: 32 differentiated divisions and fusions, 64 active vascular sample
  assert.equal(prf.observe(s,'ring').regions.find(x=>x.bodyId==='b').remainingUJ,3600);
  assert.equal(reg.observe(s,'ring').regions.find(x=>x.bodyId==='b').damage,1000);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('ORG-03/09: functional groups are a read-only projection of actual differentiated native compartments',()=>{
+ const s=differentiationFixture(),snap=JSON.stringify(s),c=difSplit(s),specialized={...c,vascularPartition:{...c.vascularPartition,differentiation:functionProfile}};
+ const old=org.observe(s,'agent'),preview=org.previewPartition(s,specialized);
+ assert.equal(preview.committed,false);assert.equal(preview.baseRevision,s.revision);assert.equal(JSON.stringify(s),snap);
+ assert.equal(old.functionalGroups[0].classification,'homogeneous-functional-candidate');
+ const a=pw.step(s,preview.command),view=org.observe(a.state,'agent'),g=view.functionalGroups[0];
+ assert.deepEqual(a.receipt,preview.receipt);assert.deepEqual(view,preview.observation);
+ assert.equal(g.classification,'differentiated-functional-candidate');assert.deepEqual(g.roles,['reservoir','tissue']);
+ assert.equal(g.liquidG,200);assert.equal(g.regionalRemainingUJ,old.functionalGroups[0].regionalRemainingUJ);
+ assert.equal(g.bodyIds.length,5);assert.equal(g.activityEvidence,'no-sample-since-topology-change');
+ assert.equal(g.mechanicallyConnected,false);assert.ok(g.mechanicalEdges.some(e=>e.id==='seam'));
+ assert.equal(view.partitions[0].partitionId,c.id);assert.equal(view.partitions[0].parentPartitionId,null);
+ assert.throws(()=>org.previewPartition(a.state,preview.command),/fresh native partition/);
+ const restored=pw.restore(pw.checkpoint(a.state));assert.deepEqual(org.observe(restored,'agent'),view);
+ view.functionalGroups[0].regions[0].liquidG=999;assert.notEqual(org.observe(a.state,'agent').functionalGroups[0].regions[0].liquidG,999);
 });

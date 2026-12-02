@@ -135,3 +135,21 @@ test('DIF-07: rotating operation refuses external joints and unrecognized motion
  assert.throws(()=>pw.step(s,{...split(s),rotationMode:'rigid-field-v1'}),/rotating partition requires isolated box/);
  assert.throws(()=>pw.step(s,{...split(s),rotationMode:'unknown'}),/rotation mode/);assert.equal(JSON.stringify(s),snap);
 });
+
+test('ORG-02: recursive nonvascular partitions close in descendant-first order',()=>{
+ let s=joints(fixture());const before=pw.audit(s),initial=structuredClone(s);
+ const first={...split(s),partitionRatio:{numerator:2,denominator:5}};
+ s=pw.step(s,first).state;
+ const second={...split(s,2,0),bodyId:'child-1',partitionRatio:{numerator:2,denominator:5}};
+ s=pw.step(s,second).state;
+ assert.equal(s.mechanics.bodies.length,5);
+ assert.deepEqual(['b','child-1','child-2'].map(id=>s.matter.slots.find(x=>x.id===id).grams[0][0]),[12500,7500,11250]);
+ const snap=JSON.stringify(s);
+ assert.throws(()=>pw.step(s,merge(s)),/descendant partitions closed/);assert.equal(JSON.stringify(s),snap);
+ s=pw.step(s,{...merge(s,2),bodyId:'child-1'}).state;
+ s=pw.step(s,merge(s)).state;
+ assert.deepEqual(pw.audit(s).constituentG,before.constituentG);
+ assert.equal(pw.audit(s).workRemainingUJ,before.workRemainingUJ);
+ assert.equal(s.mechanics.bodies.length,initial.mechanics.bodies.length);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});

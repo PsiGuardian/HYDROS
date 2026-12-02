@@ -90,3 +90,24 @@ export function differentiatedCumulative(total,atSplit,ratio,rates){
  const left=rate?Number(BigInt(increment)*BigInt(rates[0])/BigInt(rate)):0;
  return [h[0]+left,h[1]+increment-left];
 }
+
+// ORG-02: reconstruct outstanding anatomical divisions from native receipts.
+// Each retained body identity represents the left branch of its newest division.
+export function activeAnatomicalPartitions(journal){
+ req(Array.isArray(journal),'anatomical journal');
+ const open=[];
+ for(const entry of journal){
+  const r=entry.receipt?.result,k=entry.receipt?.kind;
+  if(k==='split-anatomical-body'){
+   const parent=open.findLast(p=>p.bodyId===r.bodyId||p.newBodyId===r.bodyId);
+   open.push({partitionId:entry.receipt.id,actorId:r.actorId,bodyId:r.bodyId,newBodyId:r.newBodyId,seamJointId:r.seamJointId,parentPartitionId:parent?.partitionId??null,revision:entry.receipt.revision});
+  }else if(k==='merge-anatomical-bodies'){
+   const i=open.findIndex(p=>p.bodyId===r.bodyId&&p.newBodyId===r.removedBodyId&&p.seamJointId===r.removedSeamJointId);
+   req(i>=0,'fusion without outstanding partition');
+   // A parent cannot close while a descendant retains a material subdivision.
+   req(!open.some(p=>p.parentPartitionId===open[i].partitionId),'fusion requires descendant partitions closed');
+   open.splice(i,1);
+  }
+ }
+ return open;
+}

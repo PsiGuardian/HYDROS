@@ -1,0 +1,6 @@
+# ORGANOGENESIS A — native organization and proposal boundary
+ORG-01: DIFFERENTIATIO G CONFLUENTIA 95 passed, 2 skipped, zero failures.
+ORG-02: nonvascular secondary boxes may divide recursively using the existing native transaction. The active partition forest derives solely from the immutable transaction journal. Fusion must close outstanding descendants before the parent. Vascular recursion remains outside this increment.
+ORG-03: organogenesisPort.observe(state,actorId) exposes actual vascular network groups, declared role diversity, mechanical connectivity separately from hydraulic topology, exact native regional balances, current pressure and integrity, and last material transport receipt after the last topology event. It does not declare an organ, viability, or autonomous behavior on the basis of names alone.
+ORG-09: previewPartition executes a native PHYSICAL WORLD v5 split on its isolated candidate state and returns a versioned command, receipt and projected observation. No commit occurs during preview. External ZETA/COUPLING clients must submit the revision-bound command; MORPHOS can render the actual body IDs after admission. No external framework is modified.
+Native integration tests are pending CI. Existing world observations and checkpoint schemas are unchanged.

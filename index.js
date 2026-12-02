@@ -129,3 +129,5 @@ export {regeneratioPort,observeRegeneratio} from './regeneratio.js';
 export {aeternitasPort,observeAeternitas} from './aeternitas.js';
 
 export {perturbatioPort,observePerturbatio} from './perturbatio.js';
+
+export * from './organogenesis.js';
