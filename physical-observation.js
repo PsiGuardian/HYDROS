@@ -1,8 +1,9 @@
+import {cinematicaPort} from './cinematica.js';
 import {actuatedManipulationPort} from './actuated-manipulation.js';
 import {dynamicManipulationPort} from './dynamic-manipulation.js';
 import {convexMassProperties} from './convex-contact.js';
 // Versioned, read-only physical observations for any external representation.
-import {physicalWorldPort,convexPhysicalWorldPort,dynamicPhysicalWorldPort,actuatedPhysicalWorldPort} from './physical-world.js';
+import {physicalWorldPort,convexPhysicalWorldPort,dynamicPhysicalWorldPort,actuatedPhysicalWorldPort,cinematicaPhysicalWorldPort} from './physical-world.js';
 import {observeSpatialSlots} from './spatial-matter.js';
 import {orientedCandidates,rigidManifold,rigidInertia,mixedRigidInertia,mixedOrientedCandidates,convexWorldManifold} from './rigid-contact.js';
 import {assertAnatomicalCirculation,stepAnatomicalCirculationObserved} from './circulation.js';
@@ -24,7 +25,7 @@ function connected(bodies,links){
 }
 function observeWorld(state,{includeContacts=true,maxContactPoints=4096}={},version=1){
  req(typeof includeContacts==='boolean'&&Number.isInteger(maxContactPoints)&&maxContactPoints>=1&&maxContactPoints<=4096,'options');
- const audit=(version===4?actuatedPhysicalWorldPort:version===3?dynamicPhysicalWorldPort:version===2?convexPhysicalWorldPort:physicalWorldPort).audit(state),slots=sorted(observeSpatialSlots(state.matter)),bySlot=new Map(slots.map(x=>[x.id,x]));
+ const audit=(version===5?cinematicaPhysicalWorldPort:version===4?actuatedPhysicalWorldPort:version===3?dynamicPhysicalWorldPort:version===2?convexPhysicalWorldPort:physicalWorldPort).audit(state),slots=sorted(observeSpatialSlots(state.matter)),bySlot=new Map(slots.map(x=>[x.id,x]));
  const bodies=sorted(state.mechanics.bodies.map(b=>({id:b.id,materialSlotId:state.mappedIds.includes(b.id)?b.id:null,massKg:b.massKg,massAuthority:b.fixed?'external-fixed-boundary':'material-slot',fixed:b.fixed,positionM:b.positionM.slice(),orientationWXYZ:b.orientation.slice(),velocityMps:b.velocityMps.slice(),angularMomentumKgM2ps:b.angularMomentum.slice(),angularVelocityRadps:(version>=2?mixedRigidInertia:rigidInertia)(b).angularRadps,shape:copy(b.shape),...(version>=2&&b.shape.kind==='convex'?{shapeCentreOfMassLocalM:convexMassProperties(b.shape.vertices,b.shape.triangles).centreOfMassM}:{}),materialStocks:copy(bySlot.get(b.id)?.materialStocks??[])})));
  const byBody=new Map(bodies.map(b=>[b.id,b]));
  const links=sorted(state.links.map(l=>({id:l.id,a:l.a,b:l.b,broken:l.broken,model:'centre-axial-spring',anchorAWorldM:byBody.get(l.a).positionM.slice(),anchorBWorldM:byBody.get(l.b).positionM.slice(),restLengthM:l.restLengthM,currentLengthM:norm(sub(byBody.get(l.a).positionM,byBody.get(l.b).positionM)),stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,materialSlotId:l.materialSlot??null,materialDepositPositionM:l.materialSlot?bySlot.get(l.materialSlot).positionM.slice():null})));
@@ -34,8 +35,9 @@ function observeWorld(state,{includeContacts=true,maxContactPoints=4096}={},vers
   for(const [i,j] of candidates.pairs){const a=bs[i],b=bs[j];for(const c of (version>=2?convexWorldManifold:rigidManifold)(a,b)){req(points.length<maxContactPoints,'contact observation cap');points.push({a:a.id,b:b.id,pointM:c.pointM.slice(),normalAtoB:c.normal.slice(),penetrationM:c.depthM,feature:c.feature??null});}}
   contacts={status:'available',model:'instantaneous-geometric-manifold-not-force-or-event',points};
  }
- const grips=version===4?sorted(actuatedManipulationPort.observe(state.mechanics)):version===3?sorted(dynamicManipulationPort.observe(state.mechanics)):null;
- return {schemaVersion:version,...(grips?{grips}:{}),domain:'physical-world',sourceVersion:state.version,revision:state.revision,physicalTimeS:state.mechanics.timeS,gravityMps2:state.mechanics.gravityMps2.slice(),bodies,slots,links,assemblies:connected(bodies,links),contacts,actors:sorted(state.matter.actors.map(a=>({id:a.id,positionM:a.positionM.slice(),reachM:a.reachM,maxForceN:a.forceN,maxGripN:a.gripN,gripFriction:a.gripFriction,maxTorqueNm:a.torqueNm??null,workRemainingUJ:a.workUJ,carriedBodyId:null,carriedBodyStatus:version>=3?'not-inferred-from-point-grip':'not-modeled',...(version>=3?{mechanicalBodyId:state.actorBindings.find(x=>x.actorId===a.id)?.bodyId??null,activeGripIds:grips.filter(g=>g.status==='active'&&g.a===state.actorBindings.find(x=>x.actorId===a.id)?.bodyId).map(g=>g.id)}:{})}))),balances:{constituents:state.matter.materials.map((m,i)=>({ref:copy(m.ref),massG:audit.constituentG[i]})),workRemainingUJ:audit.workRemainingUJ,workSpentUJ:audit.workSpentUJ,heatUJ:audit.heatUJ,latentUJ:audit.latentUJ},unavailable:{contactImpulseHistory:unavailable(version>=2?'solver warm cache is not an authoritative impact history':'physical-world-v1 does not persist per-contact impulses'),terrainMesh:unavailable('reduced column volume only'),textileTension:unavailable('no native textile solver'),articularLimits:unavailable('no native joint-angle contract'),bodyDeformation:unavailable('rigid bodies only'),globalEnergyResidual:unavailable('separate work and heat budgets; no unified energy model')}};
+ const cin=version===5?cinematicaPort.observe(state.mechanics):null;
+ const grips=cin?sorted(cin.grips):version===4?sorted(actuatedManipulationPort.observe(state.mechanics)):version===3?sorted(dynamicManipulationPort.observe(state.mechanics)):null;
+ return {schemaVersion:version,...(cin?{joints:sorted(cin.joints)}:{}),...(grips?{grips}:{}),domain:'physical-world',sourceVersion:state.version,revision:state.revision,physicalTimeS:state.mechanics.timeS,gravityMps2:state.mechanics.gravityMps2.slice(),bodies,slots,links,assemblies:connected(bodies,links),contacts,actors:sorted(state.matter.actors.map(a=>({id:a.id,positionM:a.positionM.slice(),reachM:a.reachM,maxForceN:a.forceN,maxGripN:a.gripN,gripFriction:a.gripFriction,maxTorqueNm:a.torqueNm??null,workRemainingUJ:a.workUJ,carriedBodyId:null,carriedBodyStatus:version>=3?'not-inferred-from-point-grip':'not-modeled',...(version>=3?{mechanicalBodyId:state.actorBindings.find(x=>x.actorId===a.id)?.bodyId??null,activeGripIds:grips.filter(g=>g.status==='active'&&g.a===state.actorBindings.find(x=>x.actorId===a.id)?.bodyId).map(g=>g.id)}:{})}))),balances:{constituents:state.matter.materials.map((m,i)=>({ref:copy(m.ref),massG:audit.constituentG[i]})),workRemainingUJ:audit.workRemainingUJ,workSpentUJ:audit.workSpentUJ,heatUJ:audit.heatUJ,latentUJ:audit.latentUJ},unavailable:{contactImpulseHistory:unavailable(version>=2?'solver warm cache is not an authoritative impact history':'physical-world-v1 does not persist per-contact impulses'),terrainMesh:unavailable('reduced column volume only'),textileTension:unavailable('no native textile solver'),articularLimits:version===5?{status:'available-for-native-joints-only'}:unavailable('no native joint-angle contract'),bodyDeformation:unavailable('rigid bodies only'),globalEnergyResidual:unavailable('separate work and heat budgets; no unified energy model')}};
 }
 function changes(before,after){
  const a=new Map(before.map(x=>[x.id,x])),b=new Map(after.map(x=>[x.id,x]));
@@ -44,9 +46,9 @@ function changes(before,after){
 function stepObservedWorld(state,command,options={},version=1){
  // The only authority for physical mutation is the existing native transaction.
  const before=observeWorld(state,{...options,includeContacts:false},version);
- const out=(version===4?actuatedPhysicalWorldPort:version===3?dynamicPhysicalWorldPort:version===2?convexPhysicalWorldPort:physicalWorldPort).step(state,command);
+ const out=(version===5?cinematicaPhysicalWorldPort:version===4?actuatedPhysicalWorldPort:version===3?dynamicPhysicalWorldPort:version===2?convexPhysicalWorldPort:physicalWorldPort).step(state,command);
  const after=observeWorld(out.state,options,version);
- const delta=out.retry?null:{fromRevision:before.revision,toRevision:after.revision,bodies:changes(before.bodies,after.bodies),slots:changes(before.slots,after.slots),links:changes(before.links,after.links),...(version>=3?{grips:changes(before.grips,after.grips),actors:changes(before.actors,after.actors)}:{}),balancesBefore:before.balances,balancesAfter:after.balances};
+ const delta=out.retry?null:{fromRevision:before.revision,toRevision:after.revision,bodies:changes(before.bodies,after.bodies),slots:changes(before.slots,after.slots),links:changes(before.links,after.links),...(version>=3?{grips:changes(before.grips,after.grips),actors:changes(before.actors,after.actors)}:{}),...(version===5?{joints:changes(before.joints,after.joints)}:{}),balancesBefore:before.balances,balancesAfter:after.balances};
  return {...out,observation:after,delta,observationStatus:out.retry?'retry-no-new-delta':'committed'};
 }
 export function observePhysicalWorld(state,options){return observeWorld(state,options,1);}
@@ -69,3 +71,5 @@ export const physicalObservationPortV2=Object.freeze({version:2,world:(s,o)=>obs
 export const physicalObservationPortV3=Object.freeze({version:3,world:(s,o)=>observeWorld(s,o,3),stepWorld:(s,c,o)=>stepObservedWorld(s,c,o,3),physiology:observeRegionalPhysiology,stepPhysiology:stepObservedPhysiology});
 
 export const physicalObservationPortV4=Object.freeze({version:4,world:(s,o)=>observeWorld(s,o,4),stepWorld:(s,c,o)=>stepObservedWorld(s,c,o,4),physiology:observeRegionalPhysiology,stepPhysiology:stepObservedPhysiology});
+
+export const physicalObservationPortV5=Object.freeze({version:5,world:(s,o)=>observeWorld(s,o,5),stepWorld:(s,c,o)=>stepObservedWorld(s,c,o,5),physiology:observeRegionalPhysiology,stepPhysiology:stepObservedPhysiology});

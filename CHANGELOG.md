@@ -61,3 +61,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Articulated world v1 experimental: contact-admitted ball/hinge/slider constraints, passive bounded limits, reciprocal funded motors and chain observations.
 
 - CINEMATICA candidate: shared grip/joint solve, actuator-funded antagonist commands, fixed contact impulse telemetry and geometric support observation.
+
+- CINEMATICA material transaction and observation v5 candidate, actor-funded antagonistic motors, joint topology deltas and existing multipoint grips.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -91,4 +91,14 @@ test('actuated material world: shared native budget, multipoint constraints and 
  const b=o.stepWorld(a.state,cmd),paid=b.receipt.result.actuationReceipts.reduce((n,x)=>n+x.workUJ,0);assert.ok(paid>0);assert.equal(b.state.matter.actors[0].workUJ,c.matter.actors[0].workUJ-paid);assert.equal(b.state.mechanics.actuators[0].remainingUJ,b.state.matter.actors[0].workUJ);assert.ok(b.state.mechanics.bodies.find(x=>x.id==='b').velocityMps[1]>0);assert.deepEqual(v.audit(b.state).constituentG,[10000,10000,4000]);assert.deepEqual(v.restore(v.checkpoint(b.state)),b.state);assert.equal(o.stepWorld(b.state,cmd).delta,null);
  const d=o.stepWorld(b.state,{id:'end4',kind:'release-constraint',expectedRevision:2,actor:'agent',group:'g'});assert.ok(d.observation.grips.every(g=>g.status==='released'));
  const invalid=structuredClone(d.state);invalid.mechanics.actuators[0].remainingUJ+=1;assert.throws(()=>v.audit(invalid),/ledger/);
+});
+
+test('CIN-02/07: native actor motor and activation debit, observation and replay',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,o=physicalObservationPortV5,s=v.create(c);
+ const a=o.stepWorld(s,{id:'j5',kind:'attach-joint',expectedRevision:0,actor:'agent',a:'a',b:'b',jointId:'j',jointKind:'hinge',contactIndex:0,axisWorld:[0,1,0],min:-.2,max:.2,limitTolerance:.005,maxAxisErrorRad:.1,maxGapM:.01,maxForceN:100,maxTorqueNm:10,maxMotorEffort:1});
+ assert.equal(a.observation.schemaVersion,5);assert.equal(a.delta.joints[0].after.id,'j');
+ const cmd={id:'cin5',kind:'advance',expectedRevision:1,durationS:.01,substeps:4,iterations:48,skinM:.001,contractions:[{actor:'agent',jointId:'j',positive:.5,negative:.5,activationCostW:2}]};
+ const b=o.stepWorld(a.state,cmd);assert.equal(b.state.matter.actors[0].workUJ,c.matter.actors[0].workUJ-20000);assert.equal(b.state.mechanics.joints[0].remainingUJ,0);assert.deepEqual(v.audit(b.state).constituentG,[10000,10000,4000]);assert.deepEqual(v.restore(v.checkpoint(b.state)),b.state);assert.equal(o.stepWorld(b.state,cmd).delta,null);assert.throws(()=>v.step(a.state,{...cmd,id:'bad',contractions:[{...cmd.contractions[0],actor:'unknown'}]}),/binding/);
+ const d=o.stepWorld(b.state,{id:'detach5',kind:'detach-joint',expectedRevision:2,actor:'agent',jointId:'j'});assert.equal(d.delta.joints[0].after,null);
 });
