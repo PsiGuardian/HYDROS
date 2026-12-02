@@ -166,3 +166,5 @@ Voir [FORM-II-INTEROPERABILITY.md](FORM-II-INTEROPERABILITY.md) pour les critèr
 LOCOMOTIO: first LOC-01/02/03/07 increment, native five-body bilateral fixture, alternating load and periodic funded feedback. LOC-04 frictionless negative control; net directed stride not validated. LOC-05/06 and prolonged LOC-08 remain open. See [LOCOMOTIO-v1.md](LOCOMOTIO-v1.md).
 
 LOC-02/04: eventLocomotioPort v2, native feedback phases with two-sample witnesses and timeout; directional progression fixture and frictionless negative control. No periodic stability, general terrain or full recovery claim. See LOCOMOTIO-II-v2.md.
+
+LOC-04/08 validation: 4 and 8 alternating steps in the baseline fixture; 2 ms refinement stalls after 3 steps. No convergence or stable gait claim. [Measured results and reproducibility](LOCOMOTIO-II-VALIDATION.md).
