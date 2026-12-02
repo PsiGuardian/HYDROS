@@ -740,18 +740,36 @@ function stepWorld(state,command){
   }),'damaged material connection requires genuine replacement');
   const fatigue=command.fatigue===undefined?null:validateInstrumentFatigue(command.fatigue);
   req(!fatigue||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1','fatigue requires material connector');
+  let replacement=null;
+  if(command.replacesJointId!==undefined){
+   req(funded&&fatigue&&id(command.replacesJointId)&&command.constitutiveMode==='uniform-traction-ceiling-v1','tracked material replacement required');
+   const h=instrumentHistory(s).find(x=>x.jointId===command.replacesJointId);
+   const record=s.journal.find(x=>x.receipt.kind==='funded-attach-joint'&&x.receipt.result.jointId===command.replacesJointId);
+   req(h&&record&&h.damage>0&&['maintenance-dismantled','fatigue-released'].includes(h.status)&&!s.mechanics.joints.some(j=>j.id===h.jointId),'retired damaged joint required');
+   req(!s.journal.some(j=>j.receipt.kind==='funded-attach-joint'&&j.receipt.result.replacement?.replacesJointId===h.jointId),'replacement already installed');
+   const old=JSON.parse(record.command),survivor=old.a===h.connectorBodyId?old.b:old.a,spare=command.connectorBodyId;
+   req(old.actor===command.actor&&old.jointKind===command.jointKind&&spare!==h.connectorBodyId&&spare!==survivor&&[command.a,command.b].includes(survivor)&&[command.a,command.b].includes(spare),'distinct connector and original surviving endpoint required');
+   req(s.mappedIds.includes(h.connectorBodyId)&&s.mappedIds.includes(spare)&&!s.mechanics.joints.some(j=>[j.a,j.b].includes(spare))&&!s.links.some(j=>[j.a,j.b].includes(spare)),'physical spare and recovered old connector required');
+   const provenance=materialMaintenanceHistory(s).find(x=>x.bodyId===spare);
+   req(!provenance||!provenance.retired&&!provenance.damageSources.length&&!provenance.parents.length&&!provenance.events.some(e=>e.kind==='funded-attach-joint'),'spare has prior damage or connection lineage');
+   req(s.genesis.matter.slots.some(x=>x.id===spare)&&!s.matter.journal.some(j=>{const q=JSON.parse(j.command);return [q.from,q.to,q.slot,q.otherId].includes(spare);}), 'spare must be an untransferred original stock');
+   const oldBody=body(s,h.connectorBodyId),newBody=body(s,spare),survivingBody=body(s,survivor);
+   req(!convexWorldManifold(oldBody,newBody).some(p=>p.depthM>.0001),'replacement intersects retired connector');
+   req([newBody,survivingBody].every(x=>norm(x.velocityMps)<=.05&&norm(mixedRigidInertia(x).angularRadps)<=1),'replacement requires low-speed native contact');
+   replacement={replacesJointId:h.jointId,oldConnectorBodyId:h.connectorBodyId,newConnectorBodyId:spare,survivingBodyId:survivor,oldDamage:h.damage,oldStatus:h.status,model:'new connection at actual contact; old damage retained; survivor healing not asserted'};
+  }
   req(s.version===5,'cinematica world required');const a=actor(s,command.actor),owner=actorBody(s,a.id),b=body(s,command.a),c=body(s,command.b);req(mapped(s,b.id)&&mapped(s,c.id)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'joint capacity');const points=convexWorldManifold(b,c),p=command.contactIndex==='centroid'&&points.length>=3?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});
   let installation=null;
   if(funded){
    req(['ball','hinge','slider'].includes(command.jointKind)&&(command.maxMotorEffort??0)===0,'passive fabrication joint required');
    const connector=body(s,command.connectorBodyId);
-   req([b.id,c.id].includes(connector.id)&&!actorForBody(s,connector.id)&&solidFreeStock(s,slot(s,connector.id))&&[b,c].every(x=>!actorForBody(s,x.id)&&zero(x.velocityMps)&&zero(x.angularMomentum)),'resting material connector and workpieces required');
+   req([b.id,c.id].includes(connector.id)&&!actorForBody(s,connector.id)&&solidFreeStock(s,slot(s,connector.id))&&[b,c].every(x=>!actorForBody(s,x.id)&&(replacement||zero(x.velocityMps)&&zero(x.angularMomentum))),'resting material connector and workpieces required');
    const gs=s.mechanics.grips.filter(g=>g.group===command.gripGroup);
    req(gs.length&&gs.every(g=>g.status==='active'&&g.b===connector.id&&actorOwnsBody(s,a.id,g.a)),'held connector required');
    const constitutive=command.constitutiveMode?connectorContactEnvelope(s,b.id,c.id):null;
    req(!constitutive||command.maxForceN<=constitutive.forceCeilingN&&command.maxTorqueNm<=constitutive.torqueCeilingNm,'connector constitutive ceiling exceeded');
    const grams=slot(s,connector.id).grams.flat().reduce((n,g)=>n+g,0),workUJ=fabricationDebit(s,a,grams);
-   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,...(constitutive?{constitutive}:{}),...(fatigue?{fatigue}:{}),model:constitutive?'passive native articulation with reduced material admission ceilings; not a fracture model':'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
+   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,...(constitutive?{constitutive}:{}),...(fatigue?{fatigue}:{}),...(replacement?{replacement}:{}),model:constitutive?'passive native articulation with reduced material admission ceilings; not a fracture model':'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
   }
   s.mechanics=cin.attachJoint(s.mechanics,{id:command.jointId,ownerBody:owner.id,a:b.id,b:c.id,kind:command.jointKind,contactIndex:command.contactIndex,axisWorld:command.axisWorld,min:command.min,max:command.max,limitTolerance:command.limitTolerance,maxAxisErrorRad:command.maxAxisErrorRad,maxGapM:command.maxGapM,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,maxMotorEffort:command.maxMotorEffort});r={jointId:command.jointId,status:'attached',...(installation??{})};
  }else if(command.kind==='detach-joint'){

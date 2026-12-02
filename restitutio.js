@@ -13,6 +13,7 @@ export function materialMaintenanceHistory(s){
   if(k==='funded-attach-joint'){
    const q=JSON.parse(j.command);
    for(const id of [q.a,q.b])add(id,{revision:rev,kind:k,jointId:r.jointId,connectorBodyId:r.connectorBodyId});
+   if(r.replacement){add(r.replacement.oldConnectorBodyId,{revision:rev,kind:'connector-replaced',...copy(r.replacement)});add(r.replacement.newConnectorBodyId,{revision:rev,kind:'connector-replacement-installed',...copy(r.replacement)});}
   }else if(k==='advance'){
    for(const l of r.instrumentLoads??[])if(l.damageAfter>0){
     const h=damage.get(l.jointId);if(h)tag(h.connectorBodyId,'joint:'+l.jointId);
