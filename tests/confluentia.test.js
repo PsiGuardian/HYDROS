@@ -197,3 +197,39 @@ test('ONT-C04: repeated native migration preserves exact totals and replay',()=>
  assert.deepEqual(pw.audit(second.state).constituentG,pw.audit(s).constituentG);
  assert.deepEqual(pw.restore(pw.checkpoint(second.state)),second.state);
 });
+
+function articulatedGrowthFixture({grip=false,hinge=false}={}){
+ const cfg=structuredClone(growthFixture().genesis);
+ cfg.matter.slots.find(x=>x.id==='c').positionM=[0,.5,.1];
+ cfg.matter.slots.find(x=>x.id==='stock').positionM=[0,.5,-.1];
+ cfg.bodies.push({id:'c',shape,orientation:[1,0,0,0],velocityMps:z,angularMomentum:z,friction:.5,restitution:0});
+ cfg.actorSegments=[{actorId:'one',bodyId:'c'}];
+ if(grip)cfg.bodies.push({id:'stock',shape,orientation:[1,0,0,0],velocityMps:z,angularMomentum:z,friction:.5,restitution:0});
+ let s=pw.create(cfg);
+ s=pw.step(s,cmd(s,'growth-joint','attach-joint',{actor:'one',a:'a',b:'c',jointId:'growth-j',jointKind:hinge?'hinge':'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:100,maxTorqueNm:10,...(hinge?{axisWorld:[0,1,0],min:-.3,max:.3,limitTolerance:.001,maxAxisErrorRad:.1,maxMotorEffort:5}:{})})).state;
+ if(grip)s=pw.step(s,cmd(s,'growth-grip','constrain',{actor:'one',body:'stock',group:'growth-g',constraintKind:'grip',contactIndices:[0],preloadN:10,maxForceN:10,maxTorqueNm:1,releaseDistanceM:.01})).state;
+ return s;
+}
+test('CRE: quiescent articulated growth retains native anchors, limits and grip',()=>{
+ const s=articulatedGrowthFixture({grip:true,hinge:true}),snap=JSON.stringify(s),c={...grow(s),kind:'grow-articulated-anatomy',jointLimits:[{jointId:'growth-j',min:-.2,max:.2,maxMotorEffort:4}]};
+ const a=pw.step(s,c),r=a.receipt.result;
+ assert.equal(JSON.stringify(s),snap);assert.equal(a.state.mechanics.joints.length,1);assert.equal(a.state.mechanics.grips.length,1);
+ assert.equal(a.state.mechanics.grips[0].status,'active');assert.equal(r.gripWitnesses.length,1);
+ assert.deepEqual(a.state.mechanics.joints[0].anchorALocalM,s.mechanics.joints[0].anchorALocalM);
+ assert.deepEqual(a.state.mechanics.joints[0].anchorBLocalM,s.mechanics.joints[0].anchorBLocalM);
+ assert.equal(a.state.mechanics.joints[0].min,-.2);assert.equal(a.state.mechanics.joints[0].maxMotorEffort,4);
+ assert.equal(r.changes.find(x=>x.bodyId==='a').massAfterKg,2.5);
+ assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ assert.throws(()=>pw.step(s,{...c,jointLimits:[{jointId:'growth-j',min:-.4,max:.2,maxMotorEffort:4}]}),/tighten motor limits/);
+ assert.equal(JSON.stringify(s),snap);
+});
+test('CRE: conservative retirement archives inactive grips and preserves mechanical bodies and accounts',()=>{
+ let s=articulatedGrowthFixture({grip:true}),before=JSON.stringify(s),c=cmd(s,'retire','retire-anatomy',{actor:'one',detachJointIds:['growth-j']});
+ assert.throws(()=>pw.step(s,c),/release active grips/);assert.equal(JSON.stringify(s),before);
+ s=pw.step(s,cmd(s,'release-growth-grip','release-constraint',{actor:'one',group:'growth-g'})).state;
+ const a=pw.step(s,cmd(s,'retire','retire-anatomy',{actor:'one',detachJointIds:['growth-j']})),r=a.receipt.result;
+ assert.deepEqual(a.state.mechanics.bodies,s.mechanics.bodies);assert.deepEqual(a.state.matter,s.matter);
+ assert.equal(a.state.mechanics.joints.length,0);assert.equal(a.state.mechanics.grips.length,0);assert.equal(r.archivedGrips.length,1);assert.equal(r.archivedGrips[0].status,'released');
+ assert.equal(a.state.actorBindings.length,0);assert.equal(a.state.mechanics.actuators.length,0);assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ assert.equal(pw.step(a.state,cmd(s,'retire','retire-anatomy',{actor:'one',detachJointIds:['growth-j']})).retry,true);
+});

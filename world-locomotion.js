@@ -154,3 +154,26 @@ export function finishWorldLocomotion(s,prepared,samples){
  s.locomotion=results.map(({actorId,controller,intention,progress,frame})=>({actorId,controller,...(intention?{intention,progress,...(frame?{frame}:{})}:{})}));
  return results.map(({actorId,controller,receipt,intention,progress})=>({actorId,...(intention?{intentId:intention.intentId,progress}:{}),mode:controller.mode,phase:controller.event.phase,completedSteps:controller.event.completedSteps,workUJ:receipt.workUJ,momentumResidualKgMps:receipt.momentumResidualKgMps,externalMobileImpulseNs:receipt.externalMobileImpulseNs??[0,0,0],transition:receipt.transition??null}));
 }
+
+// Growth is a topology/geometry transaction, never a locomotor sample.
+// Retain phase, clock, step count, intention and frame. Discard force and
+// identification observations which are no longer evidence for new geometry.
+export function prepareGrowthController(s,actorId){
+ const b=s.locomotion?.find(x=>x.actorId===actorId);if(!b)return null;
+ const c=attach(s,b),e=c.event;
+ req(c.mode==='gait'&&boundary(c)&&e.witnessSamples===0&&e.mechanics.bodies.filter(b=>!b.fixed).every(b=>b.velocityMps.every(x=>x===0)&&b.angularMomentum.every(x=>x===0)),'growth requires resting support boundary');
+ req(e.tick===0||c.lastFeet?.every(f=>f.meanVerticalReactionN>e.profile.supportN&&f.clearanceM<e.profile.landClearanceM),'growth requires double support witness');
+ return {tick:e.tick,phase:e.phase,completedSteps:e.completedSteps,intentId:b.intention?.intentId??null};
+}
+export function finishGrowthController(s,actorId,prior){
+ const b=s.locomotion.find(x=>x.actorId===actorId),c=b.controller;
+ req(c.event.tick===prior.tick&&c.event.phase===prior.phase&&c.event.completedSteps===prior.completedSteps,'growth controller identity');
+ c.lastFeet=null;c.contactLatch=['unknown','unknown'];c.clearLatch=[false,false];c.lossCount=0;
+ delete c.pressureXZ;delete c.adaptatio;delete c.optimum;
+ if(b.intention)b.progress=null;
+ // Validate the preserved controller against the new native geometry and
+ // capacity. The original origin and frame remain; no stability debt erased.
+ const q=attach(s,b),d=st.observe(b.frame?{...q,navigationFrame:b.frame}:q).direction;
+ req(d.headingRad!==null&&Math.abs(d.headingRad)<=c.config.maxHeadingRad&&Math.abs(d.lateralOffsetM)<=c.config.maxLateralM,'growth controller stability envelope');
+ return {...prior,controllerReset:false,observationsInvalidated:true};
+}

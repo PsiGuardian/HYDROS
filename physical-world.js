@@ -1,5 +1,5 @@
 import {cinematicaPort as cin} from './cinematica.js';
-import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent} from './world-locomotion.js';
+import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {actuatedManipulationPort as act} from './actuated-manipulation.js';
 import {dynamicManipulationPort as grip} from './dynamic-manipulation.js';
 import {convexHybridWorldPort as hybrid} from './hybrid-world.js';
@@ -146,6 +146,32 @@ function releaseAnatomy(s,c){
  s.mechanics.actuators=s.mechanics.actuators.filter(x=>x.body!==primary.bodyId);
  return {actorId:a.id,bodyIds:[...ids],materialRetained:true,mechanicalBodiesRetained:true,workUJ:a.workUJ,spentUJ:a.spentUJ};
 }
+// Conservative withdrawal of a resting anatomy. Explicitly surrender the
+// controller and all its internal joint constraints; matter and accounts stay.
+function retireAnatomy(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','detachJointIds'].includes(k)),'retirement declaration');
+ const a=actor(s,c.actor),primary=actorBody(s,a.id),ids=new Set([primary.id,...s.actorSegments.filter(x=>x.actorId===a.id).map(x=>x.bodyId)]);
+ req([...ids].every(id=>zero(body(s,id).velocityMps)&&zero(body(s,id).angularMomentum)&&!active(s,id)),'retirement requires resting unlinked anatomy');
+ const joints=s.mechanics.joints.filter(j=>ids.has(j.a)||ids.has(j.b)||j.ownerBody===primary.id);
+ req(joints.every(j=>j.ownerBody===primary.id&&ids.has(j.a)&&ids.has(j.b)),'retirement external joint');
+ req(Array.isArray(c.detachJointIds)&&new Set(c.detachJointIds).size===c.detachJointIds.length&&c.detachJointIds.length===joints.length&&joints.every(j=>c.detachJointIds.includes(j.id)),'explicit retirement joint list');
+ const frames=cin.observe(s.mechanics).joints.filter(j=>c.detachJointIds.includes(j.id));
+ req(frames.every(j=>(j.kind==='slider'?j.transverseGapM:j.anchorGapM)<=1e-8&&(j.kind==='ball'||j.axisErrorRad<=1e-8&&j.angleRad!==null&&(j.kind==='slider'?Math.abs(j.angleRad)<=1e-8&&j.displacementM>=j.min&&j.displacementM<=j.max:j.angleRad>=j.min&&j.angleRad<=j.max))),'retirement requires undeformed joint frames');
+ const related=s.mechanics.grips.filter(g=>ids.has(g.a)||ids.has(g.b));
+ req(related.every(g=>g.status!=='active'),'release active grips first');
+ // Other actors' historical incoming references stay valid because the
+ // bodies remain. Archive only our outgoing inactive constraint rows.
+ const archived=related.filter(g=>ids.has(g.a));
+ const before=matter.audit(s.matter),energyBefore=energy(s),controller=s.locomotion?.find(b=>b.actorId===a.id)??null;
+ if(controller)unbindLocomotion(s,{actor:a.id});
+ s.mechanics.joints=s.mechanics.joints.filter(j=>!c.detachJointIds.includes(j.id));
+ s.mechanics.grips=s.mechanics.grips.filter(g=>!archived.some(x=>x.id===g.id));
+ s.actorBindings=s.actorBindings.filter(x=>x.actorId!==a.id);s.actorSegments=s.actorSegments.filter(x=>x.actorId!==a.id);
+ s.mechanics.actuators=s.mechanics.actuators.filter(x=>x.body!==primary.id);
+ const after=matter.audit(s.matter);req(JSON.stringify(before)===JSON.stringify(after)&&energy(s)===energyBefore,'retirement conservation');
+ // This is disassembly and withdrawal of motor authority, not biological death.
+ return {contractVersion:1,actorId:a.id,bodyIds:[...ids],detachedJoints:joints,archivedGrips:archived,controller,materialRetained:true,mechanicalBodiesRetained:true,actorAccountRetained:true,workUJ:0,mechanicalEnergyChangeJ:0};
+}
 // Restricted remesh of a separated, resting unowned stock. No constitutive
 // transformation or manufacturing energy is claimed by this representation operation.
 function remeshRestingBody(s,c){
@@ -161,18 +187,26 @@ function remeshRestingBody(s,c){
 // ONT-C03/C04: reduced conservative material migration between two
 // represented resting bodies. Both shapes are admitted by the native kernel.
 // No unrepresented momentum, chemical reaction, or live joint migration.
-function growRestingAnatomy(s,c){
+function growRestingAnatomy(s,c,articulated=false){
  req(s.version===5,'cinematica world required');
- req(Object.keys(c).every(k=>['id','kind','expectedRevision','actor','from','to','constituent','grams','sourceShape','targetShape'].includes(k)),'growth command fields');
+ req(Object.keys(c).every(k=>['id','kind','expectedRevision','actor','from','to','constituent','grams','sourceShape','targetShape',...(articulated?['jointLimits']:[])].includes(k)),'growth command fields');
  const a=actor(s,c.actor),source=body(s,c.from),target=body(s,c.to);
- req(source!==target&&mapped(s,source.id)&&mapped(s,target.id)&&!actorForBody(s,source.id)&&actorOwnsBody(s,a.id,target.id),'growth source and recipient ownership');
- req(!s.locomotion?.some(b=>b.actorId===a.id),'growth requires unbound locomotion');
+ req(source!==target&&mapped(s,source.id)&&mapped(s,target.id)&&(!actorForBody(s,source.id)||articulated&&actorOwnsBody(s,a.id,source.id))&&actorOwnsBody(s,a.id,target.id),'growth source and recipient ownership');
+ if(!articulated)req(!s.locomotion?.some(b=>b.actorId===a.id),'growth requires unbound locomotion');
  const bodies=[source,target],ids=new Set(bodies.map(b=>b.id));
  for(const b of bodies){
   req(!b.fixed&&zero(b.velocityMps)&&zero(b.angularMomentum),'growth requires exact rest');
   req(['sphere','box'].includes(b.shape.kind)&&!active(s,b.id)&&!bondedSlot(s,b.id),'growth requires unlinked primitive stock');
  }
- req(!s.mechanics.joints.some(j=>ids.has(j.a)||ids.has(j.b))&&!s.mechanics.grips.some(g=>ids.has(g.a)||ids.has(g.b)),'growth requires detached joints and grips');
+ const touchedJoints=s.mechanics.joints.filter(j=>ids.has(j.a)||ids.has(j.b)),touchedGrips=s.mechanics.grips.filter(g=>ids.has(g.a)||ids.has(g.b));
+ if(!articulated)req(!touchedJoints.length&&!touchedGrips.length,'growth requires detached joints and grips');
+ const controller=articulated?prepareGrowthController(s,a.id):null;
+ if(articulated){
+  const primary=actorBody(s,a.id);
+  req(touchedJoints.every(j=>j.ownerBody===primary.id&&actorOwnsBody(s,a.id,j.a)&&actorOwnsBody(s,a.id,j.b)),'growth joint ownership');
+  const related=new Set([...touchedJoints,...touchedGrips].flatMap(j=>[j.a,j.b]));
+  req([...related].every(id=>zero(body(s,id).velocityMps)&&zero(body(s,id).angularMomentum)),'connected bodies require exact rest');
+ }
  access(a,source,target);
  // Use native contact evidence, not just abstract reach or a shared cell.
  const contact=convexWorldManifold(source,target);
@@ -201,12 +235,43 @@ function growRestingAnatomy(s,c){
   const oldDepth=Math.max(0,...old.map(p=>p.depthM));
   req(fresh.every(p=>Number.isFinite(p.depthM)&&p.depthM<=Math.min(.0001,oldDepth+1e-10)),'growth introduces penetration');
  }
+ const jointChanges=[],gripWitnesses=[];
+ if(articulated){
+  const changed=new Map(next.map(b=>[b.id,b])),oldObs=cin.observe(s.mechanics);
+  const localMargin=(b,p)=>b.shape.kind==='sphere'?b.shape.radiusM-norm(p):Math.min(...p.map((x,k)=>b.shape.halfM[k]-Math.abs(x)));
+  const anchor=(id,p,surface=false)=>{
+   const b=changed.get(id);if(!b)return;
+   const margin=localMargin(b,p);req(margin>=-1e-8&&(!surface||Math.abs(margin)<=1e-8),surface?'growth grip anchor leaves surface':'growth joint anchor leaves material');
+  };
+  const limits=c.jointLimits??[];
+  req(Array.isArray(limits)&&limits.length<=touchedJoints.length&&new Set(limits.map(x=>x.jointId)).size===limits.length&&limits.every(x=>x&&Object.keys(x).every(k=>['jointId','min','max','maxMotorEffort'].includes(k))&&touchedJoints.some(j=>j.id===x.jointId)),'growth joint limits');
+  for(const j of touchedJoints){
+   anchor(j.a,j.anchorALocalM);anchor(j.b,j.anchorBLocalM);
+   const patch=limits.find(x=>x.jointId===j.id),prior={min:j.min??null,max:j.max??null,maxMotorEffort:j.maxMotorEffort};
+   if(patch){
+    req(j.kind!=='ball'&&num(patch.min,j.min,0)&&num(patch.max,0,j.max)&&patch.min<patch.max&&num(patch.maxMotorEffort,0,j.maxMotorEffort),'growth may only tighten motor limits');
+    j.min=patch.min;j.max=patch.max;j.maxMotorEffort=patch.maxMotorEffort;
+   }
+   const f=oldObs.joints.find(x=>x.id===j.id),q=j.kind==='slider'?f.displacementM:j.kind==='hinge'?f.angleRad:null;
+   req((j.kind==='slider'?f.transverseGapM:f.anchorGapM)<=j.maxGapM&&(j.kind==='ball'||f.axisErrorRad<=j.maxAxisErrorRad&&f.angleRad!==null&&q>=j.min-j.limitTolerance&&q<=j.max+j.limitTolerance),'growth joint frame inadmissible');
+   jointChanges.push({jointId:j.id,anchorAWorldM:f.anchorAWorldM,anchorBWorldM:f.anchorBWorldM,anchorALocalM:j.anchorALocalM,anchorBLocalM:j.anchorBLocalM,before:prior,after:{min:j.min??null,max:j.max??null,maxMotorEffort:j.maxMotorEffort}});
+  }
+  for(const g of touchedGrips.filter(g=>g.status==='active')){
+   anchor(g.a,g.anchorALocalM,true);anchor(g.b,g.anchorBLocalM,true);
+   const f=oldObs.grips.find(x=>x.id===g.id);
+   req(f.anchorGapM<=g.releaseDistanceM&&(!g.axisALocal||f.axisErrorRad<=g.maxAxisErrorRad),'growth grip frame inadmissible');
+   gripWitnesses.push({gripId:g.id,group:g.group,anchorAWorldM:f.anchorAWorldM,anchorBWorldM:f.anchorBWorldM,anchorGapM:f.anchorGapM});
+  }
+ }
  for(const n of next)replaceBody(s,n);
+ syncActuatorLedgers(s);
+ if(articulated)cin.observe(s.mechanics);
+ const controllerMigration=controller?finishGrowthController(s,a.id,controller):null;
  const after=matter.audit(s.matter),energyChangeJ=energy(s)-energyBefore,workUJ=op.receipt.workUJ;
  req(before.constituentG.every((g,j)=>g===after.constituentG[j])&&before.heatUJ===after.heatUJ&&before.latentUJ===after.latentUJ&&before.workRemainingUJ-after.workRemainingUJ===workUJ&&after.workSpentUJ-before.workSpentUJ===workUJ,'growth material and work ledger');
  req(s.mechanics.timeS===timeS&&Math.abs(energyChangeJ)<=1e-8,'growth mechanical energy closure');
  const changes=next.map((n,k)=>({bodyId:n.id,massBeforeKg:massBefore[k],massAfterKg:n.massKg,volumeBeforeM3:volumeBefore[k],volumeAfterM3:shapeVolume(n.shape),inertiaBefore:inertiaBefore[k],inertiaAfter:mixedRigidInertia(n)}));
- return {contractVersion:1,actorId:a.id,from:source.id,to:target.id,constituent:{...s.matter.materials[i].ref},grams:c.grams,workUJ,changes,constituentDeltaG:before.constituentG.map(()=>0),momentumDeltaKgMps:[0,0,0],angularMomentumDeltaKgM2ps:[0,0,0],mechanicalEnergyChangeJ:energyChangeJ,physicalTimeDeltaS:0,model:'quiescent homogeneous solid transfer and native rigid-body growth; constitutive chemistry not modeled'};
+ return {contractVersion:1,actorId:a.id,from:source.id,to:target.id,constituent:{...s.matter.materials[i].ref},grams:c.grams,workUJ,changes,constituentDeltaG:before.constituentG.map(()=>0),momentumDeltaKgMps:[0,0,0],angularMomentumDeltaKgM2ps:[0,0,0],mechanicalEnergyChangeJ:energyChangeJ,physicalTimeDeltaS:0,...(articulated?{jointChanges,gripWitnesses,controllerMigration}:{}),model:articulated?'quiescent articulated growth with retained anchors; constitutive chemistry not modeled':'quiescent homogeneous solid transfer and native rigid-body growth; constitutive chemistry not modeled'};
 }
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
@@ -264,6 +329,8 @@ function stepWorld(state,command){
  else if(command.kind==='release-anatomy')r=releaseAnatomy(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
+ else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);
+ else if(command.kind==='retire-anatomy')r=retireAnatomy(s,command);
  else if(command.kind==='bind-locomotion'){
   req(s.version===5,'cinematica world required');r=bindLocomotion(s,command);
  }else if(command.kind==='unbind-locomotion'){
@@ -277,7 +344,7 @@ function stepWorld(state,command){
  }else if(command.kind==='detach-joint'){
   req(s.version===5,'cinematica world required');const owner=actorBody(s,command.actor),j=s.mechanics.joints.find(j=>j.id===command.jointId);req(j&&j.ownerBody===owner.id,'joint ownership');s.mechanics=cin.detachJoint(s.mechanics,j.id);r={jointId:j.id,status:'detached'};
  }else if(command.kind==='constrain'){
-  req(s.version>=4,'actuated world required');const a=actor(s,command.actor),hand=s.version===5&&command.manipulatorBody!==undefined?body(s,command.manipulatorBody):actorBody(s,a.id),target=body(s,command.body);req(actorOwnsBody(s,a.id,hand.id),'manipulator ownership');req(mapped(s,target.id)&&id(command.group)&&num(command.preloadN,0,a.gripN)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'constraint capacity');
+  req(s.version>=4,'actuated world required');const a=actor(s,command.actor),hand=s.version===5&&command.manipulatorBody!==undefined?body(s,command.manipulatorBody):actorBody(s,a.id),target=body(s,command.body);req(actorOwnsBody(s,a.id,hand.id),'manipulator ownership');req(mapped(s,target.id)&&id(command.group)&&!s.journal.some(x=>x.receipt.kind==='retire-anatomy'&&x.receipt.result.archivedGrips.some(g=>g.group===command.group))&&num(command.preloadN,0,a.gripN)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'constraint capacity');
   const points=convexWorldManifold(hand,target);req(Array.isArray(command.contactIndices)&&command.contactIndices.every(i=>Number.isInteger(i)&&points[i]),'confirmed contact required');access(a,...command.contactIndices.map(i=>({positionM:points[i].pointM})));
   s.mechanics=(s.version===5?cin.attachGrip:act.attach)(s.mechanics,{id:command.group,kind:command.constraintKind,a:hand.id,b:target.id,contactIndices:command.contactIndices,preloadN:command.preloadN,friction:a.gripFriction,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,releaseDistanceM:command.releaseDistanceM,axisWorld:command.axisWorld,maxAxisErrorRad:command.maxAxisErrorRad});r={group:command.group,status:'active',actor:a.id,body:target.id};
  }else if(command.kind==='release-constraint'){
