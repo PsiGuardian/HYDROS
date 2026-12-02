@@ -107,3 +107,5 @@ export * from './praevisio.js';
 export * from './autonomia.js';
 
 export * from './societas.js';
+
+export * from './coexistentia.js';

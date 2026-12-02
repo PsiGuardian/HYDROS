@@ -31,12 +31,19 @@ export function createSocietas(world,members){
  return clone(s);
 }
 export function observeSocietas(s){validate(s);return clone({tick:s.tick,timeS:s.world.timeS,members:s.members.map(m=>({id:m.id,observation:st.observe(attach(s.world,m))}))});}
-export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseNs=.1,maxIterations=64}={}){
+export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseNs=.1,maxIterations=64,passiveStalled=false,advanceScales={},islands=false}={}){
  const owners=validate(s);req(typeof compiled==='boolean'&&Number.isFinite(collisionImpulseNs)&&collisionImpulseNs>=0&&Number.isInteger(maxIterations)&&maxIterations>=1&&maxIterations<=64,'options');
- const states=s.members.map(m=>attach(s.world,m));req(states.every(c=>c.mode!=='stalled'),'member stalled');
- const plans=states.map(c=>prepareStabilitasSample(c)),iterations=Math.max(...plans.map(p=>p.iterations));req(iterations<=maxIterations,'global iteration budget');
- const groups=s.members.map((m,i)=>({id:m.id,bodyIds:m.bodyIds,contractions:plans[i].commands.map(x=>x.command)}));
- const o=aut.stepShared(s.world,groups,{durationS:s.sampleS,actuationSteps:s.actuationSteps,skinM:s.skinM,iterations,compiled,equilibrium,observeMobileReactions:true});
+ req(typeof passiveStalled==='boolean'&&typeof islands==='boolean'&&(!islands||equilibrium===null)&&advanceScales&&typeof advanceScales==='object'&&!Array.isArray(advanceScales)&&Object.entries(advanceScales).every(([id,x])=>s.members.some(m=>m.id===id)&&Number.isFinite(x)&&x>=0&&x<=1),'coexistence options');
+ const states=s.members.map(m=>attach(s.world,m));req(passiveStalled||states.every(c=>c.mode!=='stalled'),'member stalled');
+ const plans=states.map((c,i)=>{
+  if(c.mode==='stalled')return null;
+  const p=prepareStabilitasSample(c),scale=Object.hasOwn(advanceScales,s.members[i].id)?advanceScales[s.members[i].id]:1;
+  if(scale===1)return p;
+  const ids=new Set(p.p.legs.map(l=>l.advance.jointId));
+  return {...p,commands:p.commands.map(f=>ids.has(f.command.jointId)?{...f,command:{...f.command,positive:f.command.positive*scale,negative:f.command.negative*scale},measurement:{...f.measurement,boundedEffort:f.measurement.boundedEffort*scale,proximityScale:scale}}:f)};
+ }),iterations=Math.max(1,...plans.map(p=>p?.iterations??0),...states.filter(c=>c.mode==='stalled').map(c=>c.event.profile.iterations));req(iterations<=maxIterations,'global iteration budget');
+ const groups=s.members.map((m,i)=>({id:m.id,bodyIds:m.bodyIds,contractions:plans[i]?.commands.map(x=>x.command)??[]}));
+ const o=aut.stepShared(s.world,groups,{durationS:s.sampleS,actuationSteps:s.actuationSteps,skinM:s.skinM,iterations,compiled,equilibrium,islands,observeMobileReactions:true});
  const solver=o.report.solver,impulses=new Map(s.members.map(m=>[m.id,[0,0,0]])),loads=new Map(s.members.map(m=>[m.id,0])),contacts=[];
  for(const c of solver.constraints)for(const r of c.mobileContactReactions){
   const a=owners.get(r.a),b=owners.get(r.b);if(a===b)continue;
@@ -47,8 +54,11 @@ export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseN
  const results=s.members.map((m,i)=>{
   const ids=new Set(m.bodyIds),plan=plans[i],workUJ=o.report.groups[i].workUJ;
   const report={workUJ,receipts:solver.receipts.filter(r=>ids.has(r.body)),constraints:solver.constraints.map(c=>({substep:c.substep,grips:[],joints:c.joints.filter(j=>states[i].event.mechanics.joints.some(k=>k.id===j.id)),fixedContactReactions:c.fixedContactReactions.filter(r=>ids.has(r.mobileId))})),energyScope:'group-debit-only; closure is global'};
-  const scoped=measureLocomotioSample(states[i].event.mechanics,plan.p,plan.commands,{state:scope(o.state,m.bodyIds),report},impulses.get(m.id));
-  const result=finishStabilitasSample(states[i],plan,scoped,{collisionRecovery:loads.get(m.id)>collisionImpulseNs});
+  const c=states[i],scoped=measureLocomotioSample(c.event.mechanics,plan?.p??c.event.profile,plan?.commands??[],{state:scope(o.state,m.bodyIds),report},impulses.get(m.id));
+  const passive=reason=>({state:{...c,mode:'stalled',reason,lastFeet:null,event:{...c.event,mechanics:scoped.mechanics,tick:c.event.tick+1,status:'stalled'}},receipt:{...scoped.receipt,tick:c.event.tick,phase:c.event.phase,mode:'stalled',transition:c.mode==='stalled'?null:{from:c.event.phase,to:null,reason,completedStep:false},passive:true}});
+  let result;
+  if(!plan)result=passive(c.reason);
+  else try{result=finishStabilitasSample(c,plan,scoped,{collisionRecovery:loads.get(m.id)>collisionImpulseNs});}catch(e){if(!passiveStalled||!String(e).includes('HYDROS LOCOMOTIO EVENT: foot outside finite support'))throw e;result=passive('foot-outside-support');}
   return {id:m.id,...result,interGroupImpulseNs:impulses.get(m.id),interGroupLoadNs:loads.get(m.id)};
  });
  const next={...s,world:o.state,tick:s.tick+1,members:s.members.map((m,i)=>({...m,controller:strip(results[i].state)}))};

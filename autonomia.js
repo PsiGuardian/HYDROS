@@ -44,7 +44,7 @@ export function stepAutonomia(s,{creditCap=26,initialCredits=14,refillEveryTicks
 // One actual common CINEMATICA world; disjoint organism scopes, shared collisions.
 // Caller supplies already computed contractions. This does not advance STABILITAS phases.
 export function stepAutonomiaShared(world,groups,execution={}){
- req(Array.isArray(groups)&&groups.length>=1&&groups.length<=8&&new Set(groups.map(g=>g.id)).size===groups.length,'groups');
+ req(Array.isArray(groups)&&groups.length>=1&&groups.length<=16&&new Set(groups.map(g=>g.id)).size===groups.length,'groups');
  req(execution&&typeof execution==='object'&&!Array.isArray(execution)&&!('contractions' in execution)&&!('wrenches' in execution),'shared execution');
  const obs=cin.observe(world),owners=new Map(),mobile=world.bodies.filter(b=>!b.fixed);
  req(world.grips.length===0,'shared grip scope not implemented');
