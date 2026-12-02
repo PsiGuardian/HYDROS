@@ -323,3 +323,24 @@ test('FAB-01/02/03: materialize existing stock and recursively cut with a held p
  assert.throws(()=>cut(g.state,'fraction','blank','refused',0,{numerator:1,denominator:3}),/nonintegral homogeneous partition/);
  const retry=v.step(out,JSON.parse(out.journal.at(-1).command));assert.ok(retry.retry);assert.deepEqual(retry.state,out);
 });
+
+test('FAB-04/05: funded grasp and two passive joints assemble an existing material connector and move the connected pieces',()=>{
+ const c=cfg(0);c.supports=[];const a=c.matter.slots.find(x=>x.id==='a'),b0=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,.1,0];b0.positionM=[0,0,0];
+ for(const [id,pos] of [['c',[.1,0,0]],['d',[-.1,0,0]]]){c.matter.slots.push({...structuredClone(b0),id,positionM:pos});c.bodies.push(b(id));}
+ c.matter.actors[0].positionM=a.positionM;c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const joint=(id,target)=>({command:{id,kind:'funded-attach-joint',actor:'agent',connectorBodyId:'b',gripGroup:'connector-grip',a:'b',b:target,jointId:id,jointKind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:100,maxTorqueNm:10,maxMotorEffort:0},witnesses:[{kind:'joint-present',jointId:id}]});
+ const plan={version:1,id:'fab-joints',expectedRevision:0,maxDurationS:.005,budgets:[{actorId:'agent',maxWorkUJ:200000}],stages:[
+ {command:{id:'fab-hold-connector',kind:'funded-constrain',actor:'agent',body:'b',group:'connector-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},witnesses:[{kind:'grip-active',group:'connector-grip'}]},
+ joint('fab-bc','c'),joint('fab-bd','d'),
+ {command:{id:'fab-move-connector',kind:'advance',durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,10,0],torqueNm:z}]},witnesses:[{kind:'grip-active',group:'connector-grip'},{kind:'joint-present',jointId:'fab-bc'},{kind:'joint-present',jointId:'fab-bd'}]},
+ {command:{id:'fab-release-connector',kind:'release-constraint',actor:'agent',group:'connector-grip'},witnesses:[{kind:'grip-released',group:'connector-grip'}]}]};
+ const out=composition.execute(s,plan),r=out.receipt;
+ assert.deepEqual(r.stages.slice(0,3).map(x=>x.receipt.result.workUJ),[20000,20000,20000]);
+ assert.ok(r.workUJ>60000);assert.equal(v.audit(s).workRemainingUJ-v.audit(out.state).workRemainingUJ,r.workUJ);
+ assert.ok(out.state.mechanics.bodies.find(x=>x.id==='c').velocityMps[1]>0);assert.ok(out.state.mechanics.bodies.find(x=>x.id==='d').velocityMps[1]>0);
+ assert.deepEqual(v.audit(out.state).constituentG,[10000,10000,8000]);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const bad=structuredClone(plan);bad.stages[1].command.gripGroup='absent';assert.throws(()=>composition.execute(s,bad),/held connector required/);
+ assert.throws(()=>composition.execute(s,{...plan,budgets:[{actorId:'agent',maxWorkUJ:59999}]}),/actor work budget exceeded/);
+ assert.equal(JSON.stringify(s),snap);
+});

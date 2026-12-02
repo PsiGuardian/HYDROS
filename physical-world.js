@@ -583,15 +583,28 @@ function stepWorld(state,command){
  }else if(command.kind==='matter'){
   const c=command.operation;req(c&&!['split-bulk','merge-bulk'].includes(c.kind),'bulk topology requires anatomical transaction');req(c&&[c.from,c.to,c.slot].every(i=>!mapped(s,i)),'mapped solid mass requires mechanical remesh');req([c.from,c.to,c.slot].every(i=>!bondedSlot(s,i)),'active bond material reserved');
   const out=matter.step(s.matter,{...c,id:command.id,expectedRevision:s.matter.revision});s.matter=out.state;r=out.receipt;
- }else if(command.kind==='attach-joint'){
+ }else if(command.kind==='attach-joint'||command.kind==='funded-attach-joint'){
+  const funded=command.kind==='funded-attach-joint';
   req(s.version===5,'cinematica world required');const a=actor(s,command.actor),owner=actorBody(s,a.id),b=body(s,command.a),c=body(s,command.b);req(mapped(s,b.id)&&mapped(s,c.id)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'joint capacity');const points=convexWorldManifold(b,c),p=command.contactIndex==='centroid'&&points.length>=3?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});
-  s.mechanics=cin.attachJoint(s.mechanics,{id:command.jointId,ownerBody:owner.id,a:b.id,b:c.id,kind:command.jointKind,contactIndex:command.contactIndex,axisWorld:command.axisWorld,min:command.min,max:command.max,limitTolerance:command.limitTolerance,maxAxisErrorRad:command.maxAxisErrorRad,maxGapM:command.maxGapM,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,maxMotorEffort:command.maxMotorEffort});r={jointId:command.jointId,status:'attached'};
+  let installation=null;
+  if(funded){
+   req(['ball','hinge','slider'].includes(command.jointKind)&&(command.maxMotorEffort??0)===0,'passive fabrication joint required');
+   const connector=body(s,command.connectorBodyId);
+   req([b.id,c.id].includes(connector.id)&&!actorForBody(s,connector.id)&&solidFreeStock(s,slot(s,connector.id))&&[b,c].every(x=>!actorForBody(s,x.id)&&zero(x.velocityMps)&&zero(x.angularMomentum)),'resting material connector and workpieces required');
+   const gs=s.mechanics.grips.filter(g=>g.group===command.gripGroup);
+   req(gs.length&&gs.every(g=>g.status==='active'&&g.b===connector.id&&actorOwnsBody(s,a.id,g.a)),'held connector required');
+   const grams=slot(s,connector.id).grams.flat().reduce((n,g)=>n+g,0),workUJ=fabricationDebit(s,a,grams);
+   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,model:'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
+  }
+  s.mechanics=cin.attachJoint(s.mechanics,{id:command.jointId,ownerBody:owner.id,a:b.id,b:c.id,kind:command.jointKind,contactIndex:command.contactIndex,axisWorld:command.axisWorld,min:command.min,max:command.max,limitTolerance:command.limitTolerance,maxAxisErrorRad:command.maxAxisErrorRad,maxGapM:command.maxGapM,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,maxMotorEffort:command.maxMotorEffort});r={jointId:command.jointId,status:'attached',...(installation??{})};
  }else if(command.kind==='detach-joint'){
   req(s.version===5,'cinematica world required');const owner=actorBody(s,command.actor),j=s.mechanics.joints.find(j=>j.id===command.jointId);req(j&&j.ownerBody===owner.id,'joint ownership');s.mechanics=cin.detachJoint(s.mechanics,j.id);r={jointId:j.id,status:'detached'};
- }else if(command.kind==='constrain'){
+ }else if(command.kind==='constrain'||command.kind==='funded-constrain'){
+  const funded=command.kind==='funded-constrain';req(!funded||s.version===5,'funded grip requires v5');
   req(s.version>=4,'actuated world required');const a=actor(s,command.actor),hand=s.version===5&&command.manipulatorBody!==undefined?body(s,command.manipulatorBody):actorBody(s,a.id),target=body(s,command.body);req(actorOwnsBody(s,a.id,hand.id),'manipulator ownership');req(mapped(s,target.id)&&id(command.group)&&!s.journal.some(x=>x.receipt.kind==='retire-anatomy'&&x.receipt.result.archivedGrips.some(g=>g.group===command.group))&&num(command.preloadN,0,a.gripN)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'constraint capacity');
   const points=convexWorldManifold(hand,target);req(Array.isArray(command.contactIndices)&&command.contactIndices.every(i=>Number.isInteger(i)&&points[i]),'confirmed contact required');access(a,...command.contactIndices.map(i=>({positionM:points[i].pointM})));
-  s.mechanics=(s.version===5?cin.attachGrip:act.attach)(s.mechanics,{id:command.group,kind:command.constraintKind,a:hand.id,b:target.id,contactIndices:command.contactIndices,preloadN:command.preloadN,friction:a.gripFriction,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,releaseDistanceM:command.releaseDistanceM,axisWorld:command.axisWorld,maxAxisErrorRad:command.maxAxisErrorRad});r={group:command.group,status:'active',actor:a.id,body:target.id};
+  const installationWorkUJ=funded?fabricationDebit(s,a,slot(s,target.id).grams.flat().reduce((n,g)=>n+g,0)):0;
+  s.mechanics=(s.version===5?cin.attachGrip:act.attach)(s.mechanics,{id:command.group,kind:command.constraintKind,a:hand.id,b:target.id,contactIndices:command.contactIndices,preloadN:command.preloadN,friction:a.gripFriction,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,releaseDistanceM:command.releaseDistanceM,axisWorld:command.axisWorld,maxAxisErrorRad:command.maxAxisErrorRad});r={group:command.group,status:'active',actor:a.id,body:target.id,...(funded?{workUJ:installationWorkUJ,model:'native grip admission with material handling tariff; dynamic actuation funded separately'}:{})};
  }else if(command.kind==='release-constraint'){
   req(s.version>=4,'actuated world required');actorBody(s,command.actor);const gs=s.mechanics.grips.filter(g=>g.group===command.group);req(gs.length&&gs.every(g=>actorOwnsBody(s,command.actor,g.a)),'constraint ownership');s.mechanics=(s.version===5?cin.releaseGrip:act.release)(s.mechanics,command.group);r={group:command.group,status:'released'};
  }else if(command.kind==='grasp'){
