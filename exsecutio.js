@@ -39,6 +39,16 @@ function checkWitness(before,after,q,receipt,command,required=true){
    const pts=convexWorldManifold(a,b);measured={points:pts.length,maxDepthM:pts.length?Math.max(...pts.map(p=>p.depthM)):null};
    passed=pts.length>=q.minPoints&&pts.every(p=>Number.isFinite(p.depthM)&&p.depthM<=q.maxDepthM);break;
   }
+  case 'stock-at-least':{
+   req(keys(q,['kind','slotId','constituent','phase','grams'])&&id(q.slotId)&&nat(q.constituent)&&['solid','liquid','gas'].includes(q.phase)&&nat(q.grams)&&q.grams>0,'stock condition');
+   const g=after.matter.slots.find(x=>x.id===q.slotId)?.grams[q.constituent]?.[['solid','liquid','gas'].indexOf(q.phase)];
+   measured=nat(g)?g:null;passed=nat(g)&&g>=q.grams;break;
+  }
+  case 'body-speed-at-most':{
+   req(keys(q,['kind','bodyId','maxMps'])&&id(q.bodyId)&&num(q.maxMps,0,1e6),'speed condition');
+   const b=body(after,q.bodyId);if(!b)break;
+   measured=Math.hypot(...b.velocityMps);passed=Number.isFinite(measured)&&measured<=q.maxMps;break;
+  }
   case 'material-transfer':{
    req(keys(q,['kind','from','to','constituent','phase','grams'])&&id(q.from)&&id(q.to)&&q.from!==q.to&&nat(q.constituent)&&['solid','liquid','gas'].includes(q.phase)&&nat(q.grams)&&q.grams>0,'material transfer witness');
    const phase=['solid','liquid','gas'].indexOf(q.phase),stock=(s,id)=>s.matter.slots.find(x=>x.id===id)?.grams[q.constituent]?.[phase];
@@ -119,6 +129,6 @@ export const physicalCompositionPort=Object.freeze({version:1,execute:executePhy
 
 // Only predicates of the current native state may govern branching.
 export function observeCompositionCondition(s,q){
- req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at'].includes(q?.kind),'state condition required');
+ req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at','stock-at-least','body-speed-at-most'].includes(q?.kind),'state condition required');
  return checkWitness(s,s,q,null,null,false);
 }

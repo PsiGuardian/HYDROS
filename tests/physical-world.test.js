@@ -201,3 +201,31 @@ test('CMP-06/08: simultaneous multi-segment grip under common native actuation a
  const bad=structuredClone(plan);bad.nodes[1].primitive.manipulatorBody='c';assert.throws(()=>dynamic.execute(s,bad),/actual owned manipulator/);
  assert.equal(JSON.stringify(s),snap);
 });
+
+test('CMP-07/10: conditionally install two material-backed bonds and maintain the funded assembly over 32 native samples',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.05,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.15-1e-10,0];
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='a')),id:'c',positionM:[.1-1e-10,.05,0]});
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'joint2',positionM:[.05,.05,0]});c.bodies.push(b('c'));c.matter.actors[0].positionM=[0,.05,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s),before=v.audit(s);
+ const transfer=(id,kind,from,to,constituent,phase,grams,next)=>({id,kind:'native',command:{kind:'matter',operation:{kind,actor:'agent',from,to,constituent,phase,grams}},witnesses:[{kind:'material-transfer',from,to,constituent,phase,grams}],next});
+ const deposit=(id,to,next)=>({id,kind:'native',command:{kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to,grams:600}},witnesses:[{kind:'material-transfer',from:'mix',to,constituent:0,phase:'solid',grams:400},{kind:'material-transfer',from:'mix',to,constituent:1,phase:'liquid',grams:200}],next});
+ const bond=(id,target,materialSlot,next)=>({id,kind:'native',command:{kind:'funded-bond',actor:'agent',a:'a',b:target,linkId:id,materialSlot,areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5}},witnesses:[{kind:'material-bound-link',linkId:id,materialSlot,minG:600}],next});
+ const nodes=[transfer('earth','excavate','soil','mix',0,'solid',1000,'water'),transfer('water','mix','water','mix',1,'liquid',500,'stock1'),
+ {id:'stock1',kind:'branch',condition:{kind:'stock-at-least',slotId:'mix',constituent:0,phase:'solid',grams:400},yes:'deposit1',no:'fail'},deposit('deposit1','joint','contact1'),
+ {id:'contact1',kind:'branch',condition:{kind:'contact',a:'a',b:'b',minPoints:3,maxDepthM:.0001},yes:'link1',no:'fail'},bond('link1','b','joint','stock2'),
+ {id:'stock2',kind:'branch',condition:{kind:'stock-at-least',slotId:'mix',constituent:1,phase:'liquid',grams:200},yes:'deposit2',no:'fail'},deposit('deposit2','joint2','contact2'),
+ {id:'contact2',kind:'branch',condition:{kind:'contact',a:'a',b:'c',minPoints:3,maxDepthM:.0001},yes:'link2',no:'fail'},bond('link2','c','joint2','tick0'),
+ ...Array.from({length:32},(_,i)=>({id:'tick'+i,kind:'native',command:{kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.1,0,0],torqueNm:z}]},witnesses:[{kind:'link-active',linkId:'link1'},{kind:'link-active',linkId:'link2'}],next:i===31?'done':'tick'+(i+1)})),
+ {id:'done',kind:'finish',conditions:[{kind:'material-bound-link',linkId:'link1',materialSlot:'joint',minG:600},{kind:'material-bound-link',linkId:'link2',materialSlot:'joint2',minG:600}]},
+ {id:'fail',kind:'finish',conditions:[{kind:'body-present',bodyId:'never'}]}];
+ const plan={version:1,id:'cmp-build',expectedRevision:0,maxDurationS:.128,maxCommands:38,maxTransitions:64,budgets:[{actorId:'agent',maxWorkUJ:200000}],entry:'earth',nodes};
+ const out=dynamic.execute(s,plan),r=out.receipt;
+ assert.equal(r.stages.length,38);assert.equal(r.stages.filter(x=>x.receipt.kind==='advance').length,32);assert.ok(Math.abs(r.physicalDurationS-.128)<1e-12);
+ assert.equal(r.stages.filter(x=>x.receipt.kind==='funded-bond').reduce((n,x)=>n+x.receipt.result.workUJ,0),12000);
+ assert.ok(r.workUJ>139000);assert.equal(before.workRemainingUJ-v.audit(out.state).workRemainingUJ,r.workUJ);
+ assert.ok(out.state.links.every(l=>!l.broken));assert.ok(out.state.mechanics.bodies.find(b=>b.id==='a').positionM[0]>s.mechanics.bodies.find(b=>b.id==='a').positionM[0]);
+ assert.deepEqual(v.audit(out.state).constituentG,before.constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const bad=structuredClone(plan);bad.nodes.find(n=>n.id==='stock2').condition.grams=1000;
+ assert.throws(()=>dynamic.execute(s,bad),/finish condition unmet/);assert.equal(JSON.stringify(s),snap);
+});
