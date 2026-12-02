@@ -32,6 +32,14 @@ function audit(s){
  req([1,2,3,4,5].includes(s?.version)&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
  req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=8192&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  const m=matter.audit(s.matter);
+ // Closed aggregate work ledger: reallocation changes individual initial
+ // allocations, never the total issued at genesis. No implicit energy imports.
+ if(s.version===5){
+  const issued=s.genesis?.matter?.actors;
+  req(Array.isArray(issued)&&issued.every(a=>nat(a.workUJ,1e15)),'genesis work allocation');
+  const total=issued.reduce((n,a)=>n+a.workUJ,0);
+  req(Number.isSafeInteger(total)&&m.workRemainingUJ+m.workSpentUJ===total,'global work allocation');
+ }
  req(s.mechanics?.version===(s.version===5?8:s.version===4?6:s.version===3?5:s.version===2?4:1)&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
  req(s.mappedIds.length===new Set(s.mappedIds).size&&new Set(s.mechanics.bodies.map(b=>b.id)).size===s.mechanics.bodies.length,'identity');
  req(s.mechanics.gravityMps2.every((g,i)=>g===[0,-s.matter.gravityMps2,0][i]),'gravity mismatch');
@@ -63,6 +71,37 @@ function createWorld(config,version){
  if(version>=3){req(Array.isArray(config.actorBindings),'actor bindings required');s.actorBindings=copy(config.actorBindings);if(version===5)s.actorSegments=copy(config.actorSegments??[]);}
  const actuators=version>=4?s.actorBindings.map(x=>{const a=actor(s,x.actorId);return {body:x.bodyId,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:a.workUJ};}):undefined;
  s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});audit(s);return s;
+}
+// ONT-C02: funded actor registration. All changes remain in the private
+// PHYSICAL WORLD transaction candidate until final audit succeeds.
+function createFundedActor(s,c){
+ req(s.version===5,'cinematica world required');
+ const n=c.newActor,f=c.funding;
+ req(n&&typeof n==='object'&&!Array.isArray(n)&&Object.keys(n).every(k=>['id','positionSlotId','reachM','forceN','gripN','gripFriction','torqueNm'].includes(k)),'new actor declaration');
+ req(id(n.id)&&!s.matter.actors.some(a=>a.id===n.id)&&s.matter.actors.length<128,'actor identity or cardinality');
+ req(id(n.positionSlotId)&&num(n.reachM,0,100)&&num(n.forceN,0,1e8)&&num(n.gripN,0,1e9)&&num(n.gripFriction,0,2)&&num(n.torqueNm,0,1e10),'actor capabilities');
+ req(f&&typeof f==='object'&&!Array.isArray(f)&&Object.keys(f).every(k=>['fromActorId','workUJ'].includes(k))&&id(f.fromActorId)&&nat(f.workUJ,1e15),'funding declaration');
+ req(Object.keys(c).every(k=>['id','kind','expectedRevision','newActor','funding','anatomy'].includes(k)),'create actor command fields');
+ const donor=actor(s,f.fromActorId),anchor=slot(s,n.positionSlotId);
+ req(!mapped(s,anchor.id)&&!bondedSlot(s,anchor.id)&&anchor.kind==='bulk'&&anchor.porosity===0&&anchor.grams.every(g=>!g[1]&&!g[2])&&mass(anchor)>0,'unmapped solid anchor');
+ access(donor,anchor);
+ req(f.workUJ<=donor.workUJ,'insufficient funding reserve');
+ const anatomy=c.anatomy;
+ if(anatomy!==undefined){
+  req(anatomy&&typeof anatomy==='object'&&!Array.isArray(anatomy)&&Object.keys(anatomy).every(k=>['primaryBodyId','segments','joints','controller'].includes(k))&&anatomy.primaryBodyId===anchor.id&&Array.isArray(anatomy.segments),'anatomy anchor');
+  for(const segment of anatomy.segments)access(donor,slot(s,segment.id));
+ }
+ const before=matter.audit(s.matter),timeS=s.mechanics.timeS;
+ const donorBefore={initialWorkUJ:donor.initialWorkUJ,workUJ:donor.workUJ,spentUJ:donor.spentUJ};
+ donor.initialWorkUJ-=f.workUJ;donor.workUJ-=f.workUJ;
+ const a={id:n.id,positionM:anchor.positionM.slice(),reachM:n.reachM,forceN:n.forceN,gripN:n.gripN,gripFriction:n.gripFriction,torqueNm:n.torqueNm,initialWorkUJ:f.workUJ,workUJ:f.workUJ,spentUJ:0};
+ s.matter.actors.push(a);
+ // Synchronize a bound donor before any subsequent native anatomy validation.
+ syncActuatorLedgers(s);
+ const admitted=anatomy===undefined?null:admitAnatomy(s,{...anatomy,actor:a.id});
+ const after=matter.audit(s.matter);
+ req(before.constituentG.every((g,i)=>g===after.constituentG[i])&&before.workRemainingUJ===after.workRemainingUJ&&before.workSpentUJ===after.workSpentUJ&&before.heatUJ===after.heatUJ&&before.latentUJ===after.latentUJ&&s.mechanics.timeS===timeS,'actor creation conservation');
+ return {contractVersion:1,actorId:a.id,positionSlotId:anchor.id,mechanicallyBound:admitted!==null,anatomy:admitted,funding:{fromActorId:donor.id,toActorId:a.id,transferredUJ:f.workUJ,donorBefore,donorAfter:{initialWorkUJ:donor.initialWorkUJ,workUJ:donor.workUJ,spentUJ:donor.spentUJ},recipient:{initialWorkUJ:a.initialWorkUJ,workUJ:a.workUJ,spentUJ:a.spentUJ}},constituentDeltaG:before.constituentG.map(()=>0),workRemainingDeltaUJ:0,workSpentDeltaUJ:0,heatDeltaUJ:0,latentDeltaUJ:0,physicalTimeDeltaS:0,model:'reserve reallocation; not mechanical work or biological synthesis'};
 }
 // Admission maps existing solid stock at its existing position; it is not mass creation.
 function admitAnatomy(s,c){
@@ -169,7 +208,8 @@ function stepWorld(state,command){
  const prior=state.journal.find(x=>x.id===command.id);if(prior){req(prior.command===encoded,'transaction conflict');return {state:copy(state),receipt:copy(prior.receipt),retry:true};}
  req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
  const s=copy(state);let r;
- if(command.kind==='admit-anatomy')r=admitAnatomy(s,command);
+ if(command.kind==='create-actor')r=createFundedActor(s,command);
+ else if(command.kind==='admit-anatomy')r=admitAnatomy(s,command);
  else if(command.kind==='release-anatomy')r=releaseAnatomy(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='bind-locomotion'){

@@ -1,6 +1,6 @@
 # ONTOGENESIS — mechanical lifecycle contract candidate, revision 1
 
-Status: proposed contract, not a released runtime API. Based on HYDROS 501b704870bca0b0f5fbac1bf0ac368bd76b4edf and MORPHOS feedback. CONFLUENTIA/HC qualification is queued at the time of writing. Keep the stable version and existing PHYSICAL WORLD v5 limits. Do not start a parallel material or locomotion world.
+Status: experimental C01 and C02 implementation; remaining lifecycle contracts proposed, not released runtime APIs. Based on HYDROS 501b704870bca0b0f5fbac1bf0ac368bd76b4edf and MORPHOS feedback. CONFLUENTIA/HC qualification is queued at the time of writing. Keep the stable version and existing PHYSICAL WORLD v5 limits. Do not start a parallel material or locomotion world.
 
 ## Authority and boundary
 
@@ -13,14 +13,14 @@ Each lifecycle command is a single PHYSICAL WORLD transaction with id and expect
 | ID | Operation / semantics | Status |
 | --- | --- | --- |
 | ONT-C01 | admit-anatomy: map existing stationary nonporous solid stocks to bodies, attach native joints and optionally bind a supported controller | Implemented experimentally; tests queued |
-| ONT-C02 | create-actor: create identity and backed reserve within the same transaction, optionally admit anatomy | Reserved proposal, not accepted by current API |
+| ONT-C02 | create-actor: create identity and backed reserve within the same transaction, optionally admit anatomy | Implemented experimentally; native and pinned cross-provider tests pending |
 | ONT-C03 | assimilate-material: local transfer from an eligible source stock into a mapped anatomical stock | Reserved proposal |
 | ONT-C04 | grow-anatomy: atomic material transfer + geometry + inertia + joint remap | Reserved proposal |
 | ONT-C05 | reconfigure-anatomy: conservative changes of graph, controllers and attachment associations | Reserved proposal |
 | ONT-C06 | retire-anatomy: stop active control, settle/explicitly release grips, retire motor authority, preserve physical matter and bodies | Reserved proposal; current release-anatomy is only unbinding after explicit detach and absence of grip references |
 | ONT-C07 | restitute-material: explicit conservative body-to-stock conversion, with physical momentum/energy destinations and reference cleanup | Reserved proposal |
 
-Names C02–C07 are design identifiers, not runnable commands. No new unsupported commands are exported. Current remesh-resting-body is only a same-volume geometry operation on separated unowned resting primitive bodies.
+Names C03–C07 are design identifiers, not runnable commands. No new unsupported commands are exported. Current remesh-resting-body is only a same-volume geometry operation on separated unowned resting primitive bodies.
 
 ## Required proposal data (not an accepted DTO yet)
 
@@ -30,7 +30,7 @@ All future mutations identify exact actor/body/slot/joint IDs, source and destin
 
 For a closed material world and every constituent k, sum over all stocks M_k(after) - M_k(before) = 0 in exact integer grams. Chemical transformation/phase change requires its own admitted law and ledger; the initial simple assimilation is solid-to-solid transfer only. Each mapped body's mass is its stock total / 1000 kg. Geometry volume must match admitted solid volume. No double counting donor stock, body or actor. Capacity, reach, physical contact/transport witness, material ownership and native overlap checks apply.
 
-New actor reserve must be backed by an explicit funded transfer (or zero reserve), not a new independent initialWorkUJ supplied by the caller. A future transfer ledger must preserve the world aggregate of remaining + spent work across actors and retired accounts, synchronize primary actuator ledgers, and reconcile with genesis plus explicitly modeled imports. The current per-actor work invariant alone does not establish such a global genesis invariant for dynamically created actors. Keep reserve transfer separate from mechanical work debit and heat; no assumed conversion of biological micro-reserve points into joules.
+New actor reserve must be backed by an explicit funded transfer (or zero reserve), not a new independent initialWorkUJ supplied by the caller. C02 preserves the aggregate remaining + spent work against genesis and synchronizes primary actuator ledgers. Every v5 audit now checks this aggregate against genesis. No imports or account deletion are supported. Individual initialWorkUJ is the current allocated lifetime budget (spent + remaining), not immutable issuance history; immutable genesis and journaled transfers retain the original issuance evidence. Keep reserve transfer separate from mechanical work debit and heat; no assumed conversion of biological micro-reserve points into joules.
 
 For a mass transfer between two represented moving bodies, define P=sum m*v and L_O=sum (r_cm cross m*v + L_cm) about the same inertial origin O. Account for donor and receiver linear/angular momentum, any transfer carrier, and explicit boundary impulse/torque. Do not preserve velocity blindly while adding mass or overwrite angular momentum. Unmapped stocks do not currently have complete mechanical momentum: a first growth experiment must use a supported, quiescent, locally contacted stock with an explicit admission/exchange model; otherwise reject. Existing admission reports introduced potential energy, not a unified material/mechanical energy certificate.
 
@@ -54,3 +54,19 @@ Admission is species-neutral but not a locomotion certificate. A connected graph
 6. Only after these gates: bilateral carrying gait over complete cycles, multi-actor construction with motion, quadruped controller, long lifecycle and checkpoint campaigns. No claim of general animal movement or real-time populations.
 
 Existing native limits (128 bodies, 32 joints/contractions, 1024 world transactions, 8192 serialized command characters) remain; scalable journal compaction and population limits are separate qualification work. No stable version promotion until test evidence exists.
+
+## ONT-C02 experimental runtime contract (version 1)
+
+PHYSICAL WORLD v5 accepts:
+```js
+{
+  id: "create-child-001", kind: "create-actor", expectedRevision: world.revision,
+  newActor: {id:"child", positionSlotId:"existing-solid-stock", reachM:2,
+    forceN:100, gripN:100, gripFriction:0.5, torqueNm:10},
+  funding: {fromActorId:"parent", workUJ:20000000},
+  // optional: anatomy:{primaryBodyId, segments, joints, controller}
+}
+```
+An existing donor is mandatory even for zero funding. Anchor is an existing positive unmapped, unreserved, nonporous solid bulk stock within donor reach. The recipient position derives from it, not from caller coordinates. Optional anatomy primary equals anchor and every segment is within donor reach; admission reuses C01. No material transfer, new slot, or biological synthesis. Unbound registration creates only an actor account and location, not a rigid body; only the optional admission creates mechanical representation from existing stocks. An unbound actor can use existing spatial matter operations under their existing access guards. No identity deletion/reuse. Future physiological authorization belongs to a separate contract.
+
+For transfer T: donor remaining and allocated initial decrease by T; recipient initial and remaining equal T; spent amounts unchanged. This is a reserve reallocation, not work consumption, heat transfer, or modeled physical energy transport. Source reserve is the only funding source; no new workUJ field in newActor. Ledger totals, constituent masses, heat/latent energy and physical clock are unchanged. Mechanical potential introduced on optional admission is reported by the existing C01 receipt and is not certified as a closed material/mechanical energy transfer. Donor actuator is synchronized before native admission; all owner ledgers synchronized and audited before commit. No increase in cardinality limits. Command replay and idempotence use the existing journal. Five tests added for prior spent work, bound donor, zero reserve, chained transfers, tampered aggregate, refusal atomicity, observation and pinned integration. Tests pending. No stable version promotion.

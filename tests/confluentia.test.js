@@ -95,3 +95,63 @@ test('ONT: late native joint refusal leaves no partial anatomy or spent budget',
  assert.throws(()=>pw.step(s,c),/confirmed contact required/);
  assert.equal(JSON.stringify(s),before);assert.deepEqual(pw.audit(s),a);
 });
+
+const createActorCommand=(s,{reserve=20000000,donor='one',actorId='newborn',anchor='c',anatomy=true}={})=>cmd(s,'create-'+actorId,'create-actor',{newActor:{id:actorId,positionSlotId:anchor,reachM:2,forceN:100,gripN:100,gripFriction:.5,torqueNm:10},funding:{fromActorId:donor,workUJ:reserve},...(anatomy?{anatomy:{primaryBodyId:anchor,segments:[{id:anchor,shape},{id:'d',shape}],joints:[{id:'joint-'+actorId,a:anchor,b:'d',kind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:100,maxTorqueNm:10}]}}:{})});
+test('ONT-C02: funded creation with anatomy, bound donor and prior spent work',()=>{
+ let s=admit(fixture(),'one','a','b').state;
+ s=pw.step(s,cmd(s,'handling','matter',{operation:{kind:'transfer',actor:'one',from:'overlap',to:'stock',constituent:0,phase:'solid',grams:100}})).state;
+ const before=pw.audit(s),snapshot=JSON.stringify(s),donor=s.matter.actors.find(a=>a.id==='one'),c=createActorCommand(s);
+ assert.ok(donor.spentUJ>0);
+ const o=pw.step(s,c),n=o.state,a=n.matter.actors.find(a=>a.id==='newborn'),d=n.matter.actors.find(a=>a.id==='one'),r=o.receipt.result;
+ assert.equal(JSON.stringify(s),snapshot);
+ assert.equal(a.workUJ,20000000);assert.equal(a.initialWorkUJ,20000000);assert.equal(a.spentUJ,0);
+ assert.equal(d.workUJ,donor.workUJ-20000000);assert.equal(d.initialWorkUJ,donor.initialWorkUJ-20000000);assert.equal(d.spentUJ,donor.spentUJ);
+ assert.equal(n.mechanics.actuators.find(a=>a.body==='a').remainingUJ,d.workUJ);assert.equal(n.mechanics.actuators.find(a=>a.body==='a').initialUJ,d.initialWorkUJ);
+ assert.equal(n.mechanics.actuators.find(a=>a.body==='c').remainingUJ,a.workUJ);assert.equal(n.mechanics.actuators.find(a=>a.body==='c').initialUJ,a.initialWorkUJ);
+ assert.equal(r.funding.transferredUJ,20000000);assert.equal(r.mechanicallyBound,true);assert.equal(r.anatomy.massKg,4);
+ for(const k of ['constituentG','workRemainingUJ','workSpentUJ','heatUJ','latentUJ','physicalTimeS'])assert.deepEqual(pw.audit(n)[k],before[k],k);
+ assert.deepEqual(n.matter.slots,s.matter.slots);assert.deepEqual(pw.restore(pw.checkpoint(n)),n);
+ const retry=pw.step(n,c);assert.ok(retry.retry);assert.deepEqual(retry.state,n);assert.deepEqual(retry.receipt,o.receipt);
+ assert.throws(()=>pw.step(n,{...c,funding:{...c.funding,workUJ:1}}),/transaction conflict/);
+});
+test('ONT-C02: zero funded unbound identity and conservation under successive transfers',()=>{
+ const s=fixture(),before=pw.audit(s),c=createActorCommand(s,{reserve:0,anatomy:false,actorId:'unbound'});
+ const a=pw.step(s,c).state;assert.deepEqual(a.mechanics.bodies,s.mechanics.bodies);assert.equal(a.matter.actors.at(-1).workUJ,0);assert.equal(a.actorBindings.length,0);
+ const b=pw.step(a,createActorCommand(a,{reserve:10000000,actorId:'recipient',anatomy:false})).state;
+ const e=pw.step(b,createActorCommand(b,{reserve:5000000,donor:'recipient',actorId:'third',anatomy:false})).state;
+ assert.equal(e.matter.actors.find(a=>a.id==='recipient').workUJ,5000000);assert.equal(e.matter.actors.at(-1).workUJ,5000000);
+ for(const k of ['constituentG','workRemainingUJ','workSpentUJ','heatUJ','latentUJ','physicalTimeS'])assert.deepEqual(pw.audit(e)[k],before[k]);
+ assert.deepEqual(pw.restore(pw.checkpoint(e)),e);
+ const corrupt=structuredClone(e);corrupt.matter.actors.at(-1).workUJ++;corrupt.matter.actors.at(-1).initialWorkUJ++;
+ assert.throws(()=>pw.audit(corrupt),/global work allocation/);
+});
+test('ONT-C02: refusal is atomic for funding, identity, pose, anatomy and revision',()=>{
+ const s=admit(fixture(),'one','a','b').state,c=createActorCommand(s),before=JSON.stringify(s);
+ for(const [command,pattern] of [
+  [{...c,funding:{...c.funding,workUJ:100000001}},/insufficient funding/],
+  [{...c,newActor:{...c.newActor,id:'one'}},/actor identity/],
+  [{...c,newActor:{...c.newActor,workUJ:99}},/new actor declaration/],
+  [{...c,funding:{...c.funding,workUJ:-1}},/funding declaration/],
+  [{...c,newActor:{...c.newActor,positionSlotId:'a'}},/unmapped solid anchor/],
+  [{...c,anatomy:{...c.anatomy,joints:[{...c.anatomy.joints[0],b:'missing'}]}},/anatomy joint scope/],
+  [{...c,expectedRevision:0},/revision conflict/]
+ ]){assert.throws(()=>pw.step(s,command),pattern);assert.equal(JSON.stringify(s),before);}
+});
+test('ONT-C02: native observation exposes new identity, donor allocation and mechanical delta',()=>{
+ const s=admit(fixture(),'one','a','b').state,c=createActorCommand(s),o=obs.stepWorld(s,c,{includeContacts:false});
+ const donor=o.observation.actors.find(a=>a.id==='one'),recipient=o.observation.actors.find(a=>a.id==='newborn');
+ assert.equal(donor.workRemainingUJ,80000000);assert.equal(recipient.workRemainingUJ,20000000);assert.equal(recipient.mechanicalBodyId,'c');
+ assert.ok(o.delta.actors.some(a=>a.id==='newborn'&&a.before===null));assert.ok(o.delta.actors.some(a=>a.id==='one'));
+ assert.deepEqual(o.delta.bodies.map(x=>x.id),['c','d']);assert.equal(obs.stepWorld(o.state,c,{includeContacts:false}).delta,null);
+});
+test('ONT-C02: funded lifecycle through pinned MORPHOS/COUPLING adapters',{skip:!process.env.HC_MORPHOS_ROOT||!process.env.HC_COUPLING_ROOT},async()=>{
+ const {resolve}=await import('node:path'),{pathToFileURL}=await import('node:url'),load=(root,path)=>import(pathToFileURL(resolve(root,path)).href);
+ const h=await import('../index.js'),m=await load(process.env.HC_MORPHOS_ROOT,'src/index.js');
+ const {connectMechanicalAnatomy}=await load(process.env.HC_COUPLING_ROOT,'adapters/hydros/mechanical-anatomy.mjs');
+ const {connectPhysicalObservation}=await load(process.env.HC_COUPLING_ROOT,'adapters/hydros/physical-observation.mjs');
+ const {CoupledPhysicalObservationWorld}=await load(process.env.HC_COUPLING_ROOT,'src/physical-observation.mjs');
+ const s=admit(fixture(),'one','a','b').state,c=createActorCommand(s),expected=pw.step(s,c),bridge=connectPhysicalObservation(h,m,{observationVersion:5}),world=new CoupledPhysicalObservationWorld(bridge,{scope:'ont',state:s}),hc=connectMechanicalAnatomy(h,m);
+ world.step(c);assert.deepEqual(world.nativeState(),expected.state);
+ const a=hc.observe({worldId:'ont',state:world.nativeState(),actorId:'newborn',expectedRevision:expected.state.revision});
+ assert.equal(a.bodies.length,2);assert.equal(a.joints.length,1);assert.equal(a.physicalRevision,expected.state.revision);
+});
