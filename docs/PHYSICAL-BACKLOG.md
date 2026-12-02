@@ -212,3 +212,5 @@ ACC-03: compiled swept/current broad-phase AABB scan, native narrow phase retain
 ACC-04: optional batched translation/quaternion multiplication in WASM with native normalization and angular guard; native reference retained.
 
 ACC-06: point grip/angular pivot packed iteration and native reaction/energy witness checks; legacy binaries/parallel fallback for coupled grip substeps.
+
+ACC-07: Node shared-buffer indexed JS workers; WASM shared linear memory and browser asynchronous orchestration remain open.

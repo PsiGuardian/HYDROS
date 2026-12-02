@@ -103,3 +103,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - ACCELERATOR batched WASM translation and quaternion product with native trigonometry and guards.
 
 - ACCELERATOR packed point and angular grip constraints with native caps, saturation and energy telemetry; safe legacy/parallel fallback.
+
+- ACCELERATOR shared-buffer indexed JS worker islands, avoiding packed per-island copies/merge in opt-in mode.

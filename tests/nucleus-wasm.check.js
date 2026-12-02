@@ -47,3 +47,15 @@ function checkGrip(reference,out,state){
 test('ACC-06: compiled native grip and angular constraints preserve reactions and measured energy',()=>{
  for(const kind of ['grip','hinge']){const s=gripFixture(kind),o={durationS:.004,actuationSteps:2,iterations:32,skinM:.001},a=p.step(s,{...o,kernel:'scalar'});for(const kernel of ['nucleus-wasm','nucleus-simd'])checkGrip(a,p.step(s,{...o,kernel,accelerator:true}),s);}
 });
+
+test('ACC-07: shared packed state uses disjoint row sets without island copies',()=>{
+ const pool=createNucleusWorkerPool({workers:2,mode:'nucleus',shared:true});
+ try{const {state,options}=createCompilerPopulation(2),o={...options,islands:false,exactSleep:false,accelerator:true};
+ const a=p.step(state,{...o,kernel:'nucleus'}),b=p.step(state,{...o,kernel:'nucleus-parallel'});
+ assert.deepEqual(b.state,a.state);assert.deepEqual(b.report.constraints,a.report.constraints);assert.equal(b.report.workUJ,a.report.workUJ);
+ assert.ok(b.report.execution.some(e=>e.nucleus.workerSharedBytes>0&&e.nucleus.workerBatches>0));
+ assert.ok(b.report.execution.every(e=>e.nucleus.workerCopiedBytes===0));
+ const changed=structuredClone(state);changed.bodies[1].velocityMps[0]=.01;
+ const c=p.step(changed,{...o,kernel:'nucleus'}),d=p.step(changed,{...o,kernel:'nucleus-parallel'});assert.deepEqual(d.state,c.state);
+ }finally{pool.close();}
+});

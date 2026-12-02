@@ -18,8 +18,9 @@ export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=
    if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
    state=new Float64Array(x.memory.buffer,start,sn);rows=new Float64Array(x.memory.buffer,rowStart,rn);direct={x,start,rowStart};
   }else{
-   if(!workspace.state||workspace.state.length<sn){workspace.state=new Float64Array(sn);workspace.allocations++;}
-   if(!workspace.rows||workspace.rows.length<rn){workspace.rows=new Float64Array(rn);workspace.allocations++;}
+   const alloc=n=>mode==='nucleus-parallel'&&typeof SharedArrayBuffer!=='undefined'?new Float64Array(new SharedArrayBuffer(n*8)):new Float64Array(n);
+   if(!workspace.state||workspace.state.length<sn){workspace.state=alloc(sn);workspace.allocations++;}
+   if(!workspace.rows||workspace.rows.length<rn){workspace.rows=alloc(rn);workspace.allocations++;}
    state=workspace.state.subarray(0,sn);rows=workspace.rows.subarray(0,rn);
   }
   workspace.samples++;if(direct)workspace.directBytes+=state.byteLength+rows.byteLength;
@@ -40,7 +41,7 @@ export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=
  req(state.every(Number.isFinite)&&rows.every(Number.isFinite),'finite packed coefficients');
  return {n,m,state,rows,direct};
 }
-function solveJS(p,iterations,block=false){
+function solveJS(p,iterations,block=false,indices=null){
  const {n,m,state:s,rows:r}=p,get=(i,k)=>V(s[k*n+i],s[(k+1)*n+i],s[(k+2)*n+i]),set=(i,k,a)=>{s[k*n+i]=a[0];s[(k+1)*n+i]=a[1];s[(k+2)*n+i]=a[2];},inv=(i,a)=>V(dot(get(i,7),a),dot(get(i,10),a),dot(get(i,13),a)),omega=i=>inv(i,get(i,3));
  const rel=(i,j,a,b)=>sub(add(get(j,0),cross(omega(j),b)),add(get(i,0),cross(omega(i),a)));
  const impulse=(i,a,x)=>{const im=s[6*n+i];if(im){set(i,0,add(get(i,0),mul(x,im)));set(i,3,add(get(i,3),cross(a,x)));}};
@@ -57,8 +58,8 @@ function solveJS(p,iterations,block=false){
   }
   const speed=norm(v),u=mul(v,1/speed),den=mass(k,u);req(den>0,'positive effective mass');return mul(u,speed/den);
  }
- for(let it=0;it<iterations;it++)for(let row=0;row<m;row++){
-  const k=row*ROW,i=r[k],j=r[k+1],kind=r[k+2],a=load(r,k+3),b=load(r,k+6),u=load(r,k+9),K=k+25,A=k+34;
+ for(let it=0;it<iterations;it++)for(let row=0;row<(indices?.length??m);row++){
+  const k=(indices?indices[row]:row)*ROW,i=r[k],j=r[k+1],kind=r[k+2],a=load(r,k+3),b=load(r,k+6),u=load(r,k+9),K=k+25,A=k+34;
   let v=rel(i,j,a,b),lin=load(r,k+19),ang=load(r,k+22);
   if(kind===0){const d=mass(K,u);req(d>0,'positive normal mass');const next=Math.max(0,r[k+18]+(r[k+12]-dot(v,u))/d);linear(i,j,a,b,mul(u,next-r[k+18]));r[k+18]=next;
    v=rel(i,j,a,b);const t=sub(v,mul(u,dot(v,u))),speed=norm(t);let jt=lin;if(speed>1e-14){const q=mul(t,1/speed),d=mass(K,q);req(d>0,'positive tangent mass');jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[k+13]*next);linear(i,j,a,b,sub(jt,lin));r.set(jt,k+19);continue;}
@@ -74,6 +75,10 @@ function solveJS(p,iterations,block=false){
  }
 }
 // Explicitly installed trusted build from native/nucleus.c. Not downloaded by HYDROS.
+// Worker entry: caller owns disjoint row/mobile sets; no concurrent full-buffer scan.
+export function solveSharedNucleusRows(p,iterations,indices){
+ req(p.state.buffer instanceof SharedArrayBuffer&&p.rows.buffer instanceof SharedArrayBuffer&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&Array.isArray(indices)&&new Set(indices).size===indices.length&&indices.every(i=>Number.isInteger(i)&&i>=0&&i<p.m),'shared row task');solveJS(p,iterations,false,indices);
+}
 const native=new Map();let parallel=null;
 // Trusted, explicitly installed execution backend; no browser dependency.
 export function registerNucleusParallel(run){req(typeof run==='function'&&!parallel,'parallel backend');parallel=run;return ()=>{if(parallel===run)parallel=null;};}

@@ -370,7 +370,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
  const smallest=Math.min(...s.bodies.map(size));
  let actualSteps=0,linearQueries=0,boundedPairs=0,impactCandidates=0,minStepS=nominalH,sweepPairs=0;
  const islandStats={islandsBuilt:0,maxMobileBodies:0,passes:0,skippedPasses:0,fixedPointIslands:0};
- const packedStats={substeps:0,rows:0,packedBytes:0,iterations:0,parallelIslands:0,workerBatches:0,gripRows:0,gripFallbackSubsteps:0};
+ const packedStats={substeps:0,rows:0,packedBytes:0,iterations:0,parallelIslands:0,workerBatches:0,gripRows:0,gripFallbackSubsteps:0,workerCopiedBytes:0,workerSharedBytes:0};
  const jointWarmStats={accepted:0,rejected:0,energyChangeJ:0},residualStats={stoppedIslands:0,checks:0,maxAcceptedLinearMps:0,maxAcceptedAngularRadps:0,maxAcceptedFrictionImpulseNs:0};
  const profile=sweep?.profile?{scheduleMs:0,flightMs:0,contactsMs:0,warmStartMs:0,rowsMs:0,iterationsMs:0,telemetryMs:0,projectionMs:0}:null;let stamp=profile?performance.now():0;
  const mark=k=>{if(profile){const t=performance.now();profile[k]+=t-stamp;stamp=t;}};
@@ -436,7 +436,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
    check(!hasGrips||gripPacked,'NUCLEUS active grips unsupported');
    const activeAngular=ars.filter(c=>c.g.status==='active');
    charge(16*s.bodies.length+64*(cs.length+gs.length+activeAngular.length+js.length)+iterations*(cs.length+gs.length+activeAngular.length+4*js.length));
-   const p=packNativeConstraints(s.bodies,cs,js,inverseI,acceleratorScope?.workspace,sweep.kernel,gs,activeAngular),execution=solvePackedConstraints(p,iterations,sweep.kernel);if(execution){packedStats.parallelIslands+=execution.islands;packedStats.workerBatches+=execution.workerBatches;}unpackNativeConstraints(p,s.bodies,cs,js,gs,activeAngular,gripStats);packedStats.gripRows+=gs.length+activeAngular.length;
+   const p=packNativeConstraints(s.bodies,cs,js,inverseI,acceleratorScope?.workspace,sweep.kernel,gs,activeAngular),execution=solvePackedConstraints(p,iterations,sweep.kernel);if(execution){packedStats.parallelIslands+=execution.islands;packedStats.workerBatches+=execution.workerBatches;packedStats.workerCopiedBytes+=execution.copiedBytes??0;packedStats.workerSharedBytes+=execution.sharedBytes??0;}unpackNativeConstraints(p,s.bodies,cs,js,gs,activeAngular,gripStats);packedStats.gripRows+=gs.length+activeAngular.length;
    packedStats.substeps++;packedStats.rows+=p.m;packedStats.packedBytes=Math.max(packedStats.packedBytes,p.state.byteLength+p.rows.byteLength);packedStats.iterations+=iterations;
   }else for(let iter=0;iter<iterations;iter++){
    if(!groups){pass([cs,gs,ars,js]);continue;}

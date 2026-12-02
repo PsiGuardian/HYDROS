@@ -23,27 +23,28 @@ function merge(p,g,q){
   if(mobile&&lane<6)p.state[k]=v;else req(v===p.state[k],'immutable body coefficient');}}
  for(let i=0;i<q.m;i++){const k=g.rows[i]*ROW,j=i*ROW;for(let lane=2;lane<ROW;lane++)if(lane>=18&&lane<=24)p.rows[k+lane]=q.rows[j+lane];else req(p.rows[k+lane]===q.rows[j+lane],'immutable row coefficient');}
 }
-export function createNucleusWorkerPool({workers=2,mode='nucleus',wasmBytes=null,timeoutMs=10000}={}){
- req(Number.isInteger(workers)&&workers>=2&&workers<=8&&['nucleus','nucleus-wasm','nucleus-simd'].includes(mode)&&Number.isInteger(timeoutMs)&&timeoutMs>=100&&timeoutMs<=60000,'pool options');
+export function createNucleusWorkerPool({workers=2,mode='nucleus',wasmBytes=null,timeoutMs=10000,shared=false}={}){
+ req(Number.isInteger(workers)&&workers>=2&&workers<=8&&['nucleus','nucleus-wasm','nucleus-simd'].includes(mode)&&Number.isInteger(timeoutMs)&&timeoutMs>=100&&timeoutMs<=60000&&typeof shared==='boolean'&&(!shared||mode==='nucleus'),'pool options');
  if(mode!=='nucleus'){req(wasmBytes,'trusted wasm bytes required');installNucleusWasm(mode,wasmBytes);}
- const pool=[],workerData={mode,wasmBytes};let closed=false,unregister=null;
+ const pool=[],workerData={mode,wasmBytes,shared};let closed=false,unregister=null;
  const close=()=>{if(closed)return;closed=true;unregister?.();for(const w of pool)void w.terminate();};
  try{
   for(let i=0;i<workers;i++){const w=new Worker(new URL('./nucleus-worker.js',import.meta.url),{workerData,execArgv:[]});w.on('error',()=>close());w.unref();pool.push(w);}
   unregister=registerNucleusParallel((p,iterations)=>{
    req(!closed,'pool closed');const groups=components(p);
-   if(groups.length<2){solvePackedConstraints(p,iterations,mode);return {islands:groups.length,workerBatches:0};}
+   if(groups.length<2){solvePackedConstraints(p,iterations,mode);return {islands:groups.length,workerBatches:0,copiedBytes:0,sharedBytes:0};}
    // Fixed bodies may be replicated but never mutated; each mobile body is owned by one group.
-   let bytes=0;const tasks=groups.map(g=>{const q=copyGroup(p,g);bytes+=q.state.byteLength+q.rows.byteLength;req(bytes<=128*1024*1024,'shared memory cap');return q;});
+   const direct=shared&&p.state.buffer instanceof SharedArrayBuffer&&p.rows.buffer instanceof SharedArrayBuffer;
+   let bytes=0;const tasks=direct?groups.map(g=>g.rows):groups.map(g=>{const q=copyGroup(p,g);bytes+=q.state.byteLength+q.rows.byteLength;req(bytes<=128*1024*1024,'shared memory cap');return q;});
    const batchCount=Math.min(workers,tasks.length),batches=Array.from({length:batchCount},()=>[]);tasks.forEach((q,i)=>batches[i%batchCount].push(q));
    const signals=batches.map(()=>new Int32Array(new SharedArrayBuffer(4)));
-   try{for(let i=0;i<batchCount;i++)pool[i].postMessage({tasks:batches[i],iterations,signal:signals[i]});
+   try{for(let i=0;i<batchCount;i++)pool[i].postMessage({tasks:batches[i],iterations,signal:signals[i],...(direct?{packed:p}: {})});
     const deadline=Date.now()+timeoutMs;
     for(const sig of signals){while(Atomics.load(sig,0)===0){const remaining=deadline-Date.now();req(remaining>0&&Atomics.wait(sig,0,0,remaining)!=='timed-out','worker timeout');}req(Atomics.load(sig,0)===1,'worker refused');}
-    for(let i=0;i<groups.length;i++)merge(p,groups[i],tasks[i]);
+    if(!direct)for(let i=0;i<groups.length;i++)merge(p,groups[i],tasks[i]);
    }catch(e){close();throw e;}
-   return {islands:groups.length,workerBatches:batchCount};
+   return {islands:groups.length,workerBatches:batchCount,copiedBytes:2*bytes,sharedBytes:direct?p.state.byteLength+p.rows.byteLength:0};
   });
  }catch(e){close();throw e;}
- return Object.freeze({version:1,workers,mode,close});
+ return Object.freeze({version:1,workers,mode,shared,close});
 }
