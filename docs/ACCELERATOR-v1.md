@@ -3,3 +3,6 @@ Opt-in accelerator:true requires a NUCLEUS kernel. Native geometry, conservative
 
 
 ACC-03 increment: WASM sweep_pairs scans native exact sorted swept/current AABBs using original inclusive comparisons and work counts; native output pairs sorted in original lexicographic order. Old binaries without optional export fall back to JS. Narrow phase SAT/manifold, convex geometry and time-of-impact remain native JS. No approximate rejection or collision suppression. Scratch is overwritten only outside the packed solve lifetime. Dedicated WASM tests compare state, constraint reports, work and debit with the old path.
+
+
+ACC-04: batched free flight in optional flight_batch WASM export: translation, velocity update and quaternion product, with unchanged native angular velocity, Math.hypot, trigonometric step quaternion, normalization and physical guards. No new integrator or relaxed angular step limit. Old binary fallback. Native total-energy accounting retained. Test includes exact state/constraint comparison on articulated fixture.

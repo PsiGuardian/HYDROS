@@ -115,3 +115,15 @@ export function scanNativeAabbs(items,bodies,mode,cap=100000){
  for(let i=0;i<count;i++){const a=out[2*i],b=out[2*i+1];req(a<b&&b<n,'sweep pair indices');pairs.push([a,b]);}
  return {pairs:pairs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]),work:new Uint32Array(x.memory.buffer,workStart,1)[0]};
 }
+
+export function nativeFlightAvailable(mode){return typeof native.get(mode)?.flight_batch==='function';}
+export function advanceNativeFlight(entries,h,g,mode){
+ const x=native.get(mode);req(typeof x?.flight_batch==='function','flight kernel unavailable');
+ const n=entries.length,start=Math.ceil(x.__heap_base.value/8)*8,end=start+14*n*8;
+ req(end<=128*1024*1024,'wasm flight memory cap');if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
+ const rows=new Float64Array(x.memory.buffer,start,14*n);
+ for(let i=0;i<n;i++){const {body,delta}=entries[i];rows.set([...body.positionM,...body.velocityMps,...body.orientation,...delta],14*i);}
+ x.flight_batch(start,n,h,.5*h**2,...g);
+ req(rows.every(Number.isFinite),'nonfinite flight');
+ return entries.map((_,i)=>({positionM:Array.from(rows.subarray(14*i,14*i+3)),velocityMps:Array.from(rows.subarray(14*i+3,14*i+6)),orientation:Array.from(rows.subarray(14*i+6,14*i+10))}));
+}

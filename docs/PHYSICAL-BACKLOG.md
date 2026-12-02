@@ -208,3 +208,5 @@ NUC-01–08: [measured validation and remaining gates](NUCLEUS-VALIDATION.md). S
 ACC-01/02/04/05 initial increment: native stage profile, private axes reuse, scratch retention and direct WASM memory, redundant drift calculation removed. See ACCELERATOR-v1.md.
 
 ACC-03: compiled swept/current broad-phase AABB scan, native narrow phase retained; differential WASM test.
+
+ACC-04: optional batched translation/quaternion multiplication in WASM with native normalization and angular guard; native reference retained.

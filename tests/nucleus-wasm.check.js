@@ -25,6 +25,6 @@ test('ACC-02/03/04: direct WASM memory and compiled swept/current AABB scan pres
  for(const kernel of ['nucleus-wasm','nucleus-simd'])for(const n of [1,2,4]){
   const {state,options}=createCompilerPopulation(n),o={...options,islands:false,exactSleep:false,kernel},a=p.step(state,o),b=p.step(state,{...o,accelerator:true,profile:true});
   assert.deepEqual(b.state,a.state);assert.deepEqual(b.report.constraints,a.report.constraints);assert.equal(b.report.work,a.report.work);assert.equal(b.report.workUJ,a.report.workUJ);
-  assert.ok(b.report.execution.every(x=>x.accelerator.compiledScans===2*x.nucleus.substeps&&x.accelerator.directBytes>0&&x.accelerator.workspaceAllocations===0));
+  assert.ok(b.report.execution.every(x=>x.accelerator.compiledScans===2*x.nucleus.substeps&&x.accelerator.compiledFlights===x.nucleus.substeps&&x.accelerator.directBytes>0&&x.accelerator.workspaceAllocations===0));
  }
 });

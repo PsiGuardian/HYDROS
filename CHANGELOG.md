@@ -99,3 +99,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - ACCELERATOR optional geometry-axis reuse, transaction-local packed workspace and direct serial WASM memory preparation, unused drift computation removed.
 
 - ACCELERATOR optional compiled exact AABB sweep scan for serial WASM/SIMD, old binary fallback.
+
+- ACCELERATOR batched WASM translation and quaternion product with native trigonometry and guards.

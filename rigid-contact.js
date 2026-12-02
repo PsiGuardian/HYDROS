@@ -1,4 +1,4 @@
-import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs} from './nucleus-kernel.js';
+import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight} from './nucleus-kernel.js';
 import {scalarDot3,wasmDot3Kernel,packDirectionalJacobian} from './numeric-kernel.js';
 import {convexData,prepareConvex,convexInverseI,convexRadius,convexPair} from './convex-world-geometry.js';
 // CONTACT oriented primitives: independent SI rigid-body geometry and impulse port.
@@ -84,6 +84,18 @@ function freeStepNormalized(b,durationS,gravityMps2,skipUnusedDrift=false){check
  const q=angle===0?[1,0,0,0]:[Math.cos(angle/2),...mul(unit(w),Math.sin(angle/2))];
  const next={...b,orientation:unit(qmul(q,b.orientation)),positionM:add(b.positionM,add(mul(b.velocityMps,durationS),mul(gravityMps2,.5*durationS**2))),velocityMps:add(b.velocityMps,mul(gravityMps2,durationS))};
  if(next[convexData])validateConvexBody(next);else normalize(next);return {body:next,rotationalEnergyDriftJ:skipUnusedDrift?0:.5*(dot(b.angularMomentum,omega(next))-dot(b.angularMomentum,w))};
+}
+// Same validated free-flight map as the native reference, with batched
+// translation/quaternion multiplication. Normalization and validation stay JS.
+function compiledFreeFlight(bs,h,g,mode){
+ check(num(h,1e-8,1)&&vec(g,3,-100,100),'step');
+ const entries=[];
+ for(let i=0;i<bs.length;i++){const b=bs[i];if(b.fixed)continue;const body=b[convexData]?b:normalize(b),w=omega(body),angle=norm(w)*h;check(angle<=.05,'angular step guard');
+  const delta=angle===0?[1,0,0,0]:[Math.cos(angle/2),...mul(unit(w),Math.sin(angle/2))];entries.push({i,body,delta});
+ }
+ const out=advanceNativeFlight(entries,h,g,mode);
+ for(let j=0;j<entries.length;j++){const {i,body}=entries[j],x=out[j],next={...body,...x,orientation:unit(x.orientation)};if(next[convexData])validateConvexBody(next);else normalize(next);bs[i]={...next,friction:bs[i].friction,restitution:bs[i].restitution};}
+ return bs;
 }
 export const rigidContactPort=Object.freeze({version:1,geometry:rigidGeometry,inertia:rigidInertia,impact:rigidImpact,freeStep:rigidFreeStep});
 
@@ -341,8 +353,8 @@ function islandSnapshot(bs,g,buffer=null){
 function stepRigidWorldCore(state,options,persistent=null,sweep=null){
  if(!sweep?.compiled&&(!sweep?.kernel||sweep.kernel==='reference'))return stepRigidWorldKernel(state,options,persistent,sweep);
  const previous=inertiaScope,priorNumeric=numericScope,priorAccel=acceleratorScope,scope={frames:new WeakMap(),hits:0,misses:0};
- const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,compiledScans:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
- try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
+ const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,compiledScans:0,compiledFlights:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
+ try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,compiledFlights:a.compiledFlights,workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
 }
 function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={},persistent=null,sweep=null){
  check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);const indices=sweep?.bodyIndices;if(indices)check(indices instanceof Map&&indices.size===s.bodies.length&&s.bodies.every((b,i)=>indices.get(b.id)===i),'compiled body indices');
@@ -374,7 +386,8 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   }
   mark('scheduleMs');actualSteps++;
   charge(s.bodies.length);const start=totalEnergy(s.bodies,s.gravityMps2);
-  s.bodies=s.bodies.map(b=>{if(b.fixed)return b;const extent=bodyExtent(b);if(!sweep)check((norm(b.velocityMps)+norm(s.gravityMps2)*h+norm(omega(b))*extent)*h<=.1*smallest,'travel guard');const r=acceleratorScope?freeStepNormalized(b[convexData]?b:normalize(b),h,s.gravityMps2,true):b[convexData]?freeStepNormalized(b,h,s.gravityMps2):rigidFreeStep(b,h,s.gravityMps2);return {...r.body,friction:b.friction,restitution:b.restitution};});
+  if(acceleratorScope&&nativeFlightAvailable(acceleratorScope.mode)){s.bodies=compiledFreeFlight(s.bodies,h,s.gravityMps2,acceleratorScope.mode);acceleratorScope.compiledFlights++;}
+  else s.bodies=s.bodies.map(b=>{if(b.fixed)return b;const extent=bodyExtent(b);if(!sweep)check((norm(b.velocityMps)+norm(s.gravityMps2)*h+norm(omega(b))*extent)*h<=.1*smallest,'travel guard');const r=acceleratorScope?freeStepNormalized(b[convexData]?b:normalize(b),h,s.gravityMps2,true):b[convexData]?freeStepNormalized(b,h,s.gravityMps2):rigidFreeStep(b,h,s.gravityMps2);return {...r.body,friction:b.friction,restitution:b.restitution};});
   freeDriftJ+=totalEnergy(s.bodies,s.gravityMps2)-start;
   mark('flightMs');const cs=[],pairs=worldPairs(s.bodies,charge);
   for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j];for(const c of (isConvexPair(a,b)?convexPair(a,b,charge).points:manifold(a,b))){check(c.depthM<=maxDepthFraction*Math.min(size(a),size(b)),'penetration guard');peakDepthM=Math.max(peakDepthM,c.depthM);const ra=sub(c.pointM,a.positionM),rb=sub(c.pointM,b.positionM),vn=dot(relative(a,b,ra,rb),c.normal);cs.push({i,j,...c,ra,rb,target:vn<-.1?-Math.min(a.restitution,b.restitution)*vn:0,jn:0,jt:zero(),mu:Math.sqrt(a.friction*b.friction),...(numericScope?{normalMass:compiledMass(a,b,ra,rb,c.normal)}:{})});}}

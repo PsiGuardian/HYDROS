@@ -65,3 +65,15 @@ __attribute__((export_name("sweep_pairs"))) int sweep_pairs(double *a,int n,unsi
  }
  *work=steps;return count;
 }
+
+// Free flight batch: native JS provides the validated unit-step quaternion
+// (same hypot/trigonometry as the reference) and exact time coefficients.
+// Rows contain position, velocity, current q, step q. Results replace p,v,q.
+__attribute__((export_name("flight_batch"))) void flight_batch(double *rows,int n,double h,double half_h2,double gx,double gy,double gz){
+ V g=v(gx,gy,gz);
+ for(int i=0;i<n;i++){
+  double *r=rows+14*i;V p=load(r),u=load(r+3),b=load(r+7),a=load(r+11);double aw=r[10],bw=r[6];
+  store(r,add(p,add(mul(u,h),mul(g,half_h2))));store(r+3,add(u,mul(g,h)));
+  r[6]=aw*bw-dot(a,b);store(r+7,add(add(mul(a,bw),mul(b,aw)),cross(a,b)));
+ }
+}
