@@ -753,7 +753,7 @@ function stepWorld(state,command){
    req(s.mappedIds.includes(h.connectorBodyId)&&s.mappedIds.includes(spare)&&!s.mechanics.joints.some(j=>[j.a,j.b].includes(spare))&&!s.links.some(j=>[j.a,j.b].includes(spare)),'physical spare and recovered old connector required');
    const provenance=materialMaintenanceHistory(s).find(x=>x.bodyId===spare);
    const recycled=command.replacementMode==='lineage-v1'?materialLineage(s).live.find(x=>x.bodyId===spare):null;
-   if(command.replacementMode==='lineage-v1')req(recycled?.admissibleSpare,'spare lineage incomplete, damaged or previously connected');
+   if(command.replacementMode==='lineage-v1')req(recycled?.admissibleSpare&&!actorForBody(s,spare),'spare lineage incomplete, damaged or previously connected');
    else{
    req(!provenance||!provenance.retired&&!provenance.damageSources.length&&!provenance.parents.length&&!provenance.events.some(e=>e.kind==='funded-attach-joint'),'spare has prior damage or connection lineage');
    req(!s.journal.some(j=>['attach-joint','funded-attach-joint','attach','bond','funded-bond'].includes(j.receipt.kind)&&[JSON.parse(j.command).a,JSON.parse(j.command).b].includes(spare)),'spare has prior mechanical connection');

@@ -41,6 +41,8 @@ export function materialMaintenanceHistory(s){
 // Unknown migrations taint the affected material rather than invent origins.
 export function materialLineage(s){
  const rows=new Map(),edges=[],nodes=[],roots=new Map(),sum=g=>g.flat().reduce((n,x)=>n+x,0),clone=copy;
+ const unsupportedWorld=new Set(['admit-anatomy','release-anatomy','retire-anatomy','split-anatomical-body','merge-anatomical-bodies','grow-anatomy','grow-articulated-anatomy','transfer-body-material','circulate-material','repair-tissue','consume-material','metabolize-material']);
+ const unsupportedRevisions=[];
  const newRow=id=>({bodyId:id,version:null,rootGrams:{},complete:false,damageSources:[],connectionSources:[],retired:false});
  const get=id=>{if(!rows.has(id))rows.set(id,newRow(id));return rows.get(id);};
  const tag=(x,field,value)=>{if(!x[field].includes(value))x[field].push(value);};
@@ -58,6 +60,7 @@ export function materialLineage(s){
  for(const j of s.journal){
   const k=j.receipt.kind,r=j.receipt.result,rev=j.receipt.revision,c=JSON.parse(j.command),m=matterById.get(j.id),op=m?JSON.parse(m.command):null;
   if(m)seenMatter.add(m.id);
+  if(unsupportedWorld.has(k))unsupportedRevisions.push(rev);
   if(['cut-solid-body','abrade-solid-body'].includes(k)){
    const a=get(r.bodyId),b=get(r.newBodyId),parent=a.version;
    const valid=op?.kind==='split-bulk'&&op.slot===a.bodyId&&op.otherId===b.bodyId;
@@ -102,10 +105,10 @@ export function materialLineage(s){
  const uncorrelated=s.matter.journal.filter(j=>!seenMatter.has(j.id)).map(j=>j.id);
  const live=s.matter.slots.map(slot=>{
   const x=get(slot.id),massG=sum(slot.grams),originMassG=Object.values(x.rootGrams).reduce((n,g)=>n+g,0);
-  const complete=x.complete&&!x.retired&&originMassG===massG&&!uncorrelated.length;
+  const complete=x.complete&&!x.retired&&originMassG===massG&&!uncorrelated.length&&!unsupportedRevisions.length;
   return {...clone(x),massG,complete,admissibleSpare:complete&&massG>0&&!x.damageSources.length&&!x.connectionSources.length};
  });
- const accounted={};for(const x of live.filter(x=>x.complete))for(const [id,g] of Object.entries(x.rootGrams))accounted[id]=(accounted[id]??0)+g;
+ const accounted=Object.create(null);for(const x of live.filter(x=>x.complete))for(const [id,g] of Object.entries(x.rootGrams))accounted[id]=(accounted[id]??0)+g;
  for(const [id,g] of Object.entries(accounted))if(g>roots.get(id))throw RangeError('HYDROS RENOVATIO: origin mass duplicated');
- return {contractVersion:1,revision:s.revision,nodes,edges,live,uncorrelatedMatterIds:uncorrelated,model:'exact original-stock mass shares for supported solid partitions and sibling recombinations; conservative historical damage tags, not a local residual-strength law'};
+ return {contractVersion:1,revision:s.revision,nodes,edges,live,uncorrelatedMatterIds:uncorrelated,unsupportedRevisions,model:'exact original-stock mass shares for supported solid partitions and sibling recombinations; conservative historical damage tags, not a local residual-strength law'};
 }
