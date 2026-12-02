@@ -1,0 +1,52 @@
+// HYDROS NUCLEUS: packed f64 contact/joint iteration. No external imports.
+#ifdef SIMD
+#include <wasm_simd128.h>
+#endif
+typedef struct {double x,y,z;} V;
+static inline V v(double x,double y,double z){return (V){x,y,z};}
+static inline V add(V a,V b){return v(a.x+b.x,a.y+b.y,a.z+b.z);}
+static inline V sub(V a,V b){return v(a.x-b.x,a.y-b.y,a.z-b.z);}
+static inline V mul(V a,double s){return v(a.x*s,a.y*s,a.z*s);}
+static inline double dot(V a,V b){
+#ifdef SIMD
+ v128_t p=wasm_f64x2_mul(wasm_f64x2_make(a.x,a.y),wasm_f64x2_make(b.x,b.y));return (wasm_f64x2_extract_lane(p,0)+wasm_f64x2_extract_lane(p,1))+a.z*b.z;
+#else
+ return (a.x*b.x+a.y*b.y)+a.z*b.z;
+#endif
+}
+static inline V cross(V a,V b){return v(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
+static inline double norm(V a){return __builtin_sqrt(dot(a,a));}
+static inline double max(double a,double b){return a>b?a:b;}
+static inline double min(double a,double b){return a<b?a:b;}
+static inline double absd(double x){return __builtin_fabs(x);}
+static inline V load(double *a){return v(a[0],a[1],a[2]);}
+static inline void store(double *a,V x){a[0]=x.x;a[1]=x.y;a[2]=x.z;}
+static inline V get(double *s,int n,int i,int k){return v(s[k*n+i],s[(k+1)*n+i],s[(k+2)*n+i]);}
+static inline void set(double *s,int n,int i,int k,V a){s[k*n+i]=a.x;s[(k+1)*n+i]=a.y;s[(k+2)*n+i]=a.z;}
+static inline V invI(double *s,int n,int i,V a){return v(dot(get(s,n,i,7),a),dot(get(s,n,i,10),a),dot(get(s,n,i,13),a));}
+static inline V omega(double *s,int n,int i){return invI(s,n,i,get(s,n,i,3));}
+static inline V relative(double *s,int n,int i,int j,V a,V b){return sub(add(get(s,n,j,0),cross(omega(s,n,j),b)),add(get(s,n,i,0),cross(omega(s,n,i),a)));}
+static inline void impulse(double *s,int n,int i,V r,V a){double m=s[6*n+i];if(m==0)return;set(s,n,i,0,add(get(s,n,i,0),mul(a,m)));set(s,n,i,3,add(get(s,n,i,3),cross(r,a)));}
+static inline void linear(double *s,int n,int i,int j,V a,V b,V x){impulse(s,n,i,a,mul(x,-1));impulse(s,n,j,b,x);}
+static inline void angular(double *s,int n,int i,int j,V x){if(s[6*n+i]!=0)set(s,n,i,3,sub(get(s,n,i,3),x));if(s[6*n+j]!=0)set(s,n,j,3,add(get(s,n,j,3),x));}
+static inline V matrix(double *k,V a){return v(dot(load(k),a),dot(load(k+3),a),dot(load(k+6),a));}
+static inline double mass(double *k,V a){return dot(a,matrix(k,a));}
+static inline V clamp(V a,double cap){double l=norm(a);return l>cap?mul(a,cap/l):a;}
+// row: endpoints, kind, arms, axis, target/mu, caps, limit rates,
+// accumulated normal/stop, linear/tangent, angular, two 3x3 response blocks.
+__attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int count,int iterations){
+ for(int it=0;it<iterations;it++)for(int k=0;k<count;k++){
+  double *r=rows+43*k;int i=(int)r[0],j=(int)r[1],kind=(int)r[2];V a=load(r+3),b=load(r+6),u=load(r+9);double *K=r+25,*A=r+34;
+  V rel=relative(s,n,i,j,a,b),lin=load(r+19),ang=load(r+22);
+  if(kind==0){double d=mass(K,u);if(!(d>0))return 1;double next=max(0,r[18]+(r[12]-dot(rel,u))/d);linear(s,n,i,j,a,b,mul(u,next-r[18]));r[18]=next;
+   rel=relative(s,n,i,j,a,b);V t=sub(rel,mul(u,dot(rel,u)));double speed=norm(t);V jt=lin;if(speed>1e-14){V q=mul(t,1/speed);d=mass(K,q);if(!(d>0))return 2;jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[13]*next);linear(s,n,i,j,a,b,sub(jt,lin));store(r+19,jt);continue;}
+  if(kind==3)rel=sub(rel,mul(u,dot(rel,u)));double speed=norm(rel);
+  if(speed>1e-14){V q=mul(rel,1/speed);double d=mass(K,q);if(!(d>0))return 3;V next=clamp(sub(lin,mul(q,speed/d)),max(0,r[14]-(kind==3?absd(r[18]):0)));linear(s,n,i,j,a,b,sub(next,lin));lin=next;store(r+19,lin);}
+  if(kind==1)continue;
+  V w=sub(omega(s,n,j),omega(s,n,i));if(kind==2)w=sub(w,mul(u,dot(w,u)));double spin=norm(w);
+  if(spin>1e-14){V q=mul(w,1/spin);double d=mass(A,q);if(d>0){V next=clamp(sub(ang,mul(q,spin/d)),max(0,r[15]-(kind==2?absd(r[18]):0)));angular(s,n,i,j,sub(next,ang));ang=next;store(r+22,ang);}}
+  double rate=kind==2?dot(sub(omega(s,n,j),omega(s,n,i)),u):dot(relative(s,n,i,j,a,b),u);double target=max(r[16],min(r[17],rate)),d=mass(kind==2?A:K,u);
+  if(d>0){double cap=max(0,kind==2?r[15]-norm(ang):r[14]-norm(lin)),next=max(-cap,min(cap,r[18]+(target-rate)/d));V dj=mul(u,next-r[18]);if(kind==2)angular(s,n,i,j,dj);else linear(s,n,i,j,a,b,dj);r[18]=next;}
+ }
+ return 0;
+}

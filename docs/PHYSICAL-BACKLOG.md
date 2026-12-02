@@ -198,3 +198,5 @@ CMP-08: population scaling and whole-gait differential benchmark; bounded eight-
 CMP-01–08 measured results: [COMPILATOR-VALIDATION.md](COMPILATOR-VALIDATION.md). Exact arithmetic mode equivalence on measured fixtures; 1.61x whole-gait gain; active-chain warm/residual optimization negative result. No stable promotion.
 
 NUC-01–04 initial candidate: private packed body/constraint state and 3x3 response blocks, optional projected block solve; native guards preserved. WASM/SIMD and population benchmarks pending. See NUCLEUS-v1.md.
+
+NUC-05/06: optional complete packed directional iteration in scalar and SIMD WebAssembly, reproducible C source/build and dedicated native validation workflow. NUC-08 population and gait benchmarks.
