@@ -2,6 +2,7 @@
 // Only secondary, unreserved anatomy. No duplicated budgets, no hidden topology.
 import {preparePassivePartition,preparePassiveFusion,settlePassivePartition} from './vascularis.js';
 import {partitionBox,partitionFraction} from './differentiatio.js';
+import {prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {spatialMatterPort as matter} from './spatial-matter.js';
 import {convexWorldManifold,articulatedJointFrame,mixedRigidInertia} from './rigid-contact.js';
@@ -19,12 +20,15 @@ function reserved(s,id,allowed){return (!allowed?.includes(id)&&((s.genesis.vasc
 function check(s,c,ids,allowed=null){
  req(s.version===5&&s.genesis.materialModel==='condensed-rigid-v1','condensed v5 required');
  const a=s.matter.actors.find(a=>a.id===c.actor),binding=s.actorBindings.find(x=>x.actorId===c.actor);
- req(a&&binding&&!s.locomotion?.some(b=>b.actorId===c.actor),'unbound locomotion required');
+ req(a&&binding,'actor binding required');
+ const activeController=s.locomotion?.find(b=>b.actorId===c.actor);
+ if(activeController){const e=activeController.controller.event;req(!ids.some(id=>e.profile.feet.includes(id)||id===activeController.controller.config.headingBodyId),'locomotor contact or heading body partition not supported');}
+ const controller=prepareGrowthController(s,c.actor);
  const root=body(s,binding.bodyId),v=root.velocityMps;req(zero(root.angularMomentum),'translation requires nonrotating primary');
  for(const id of ids){const b=body(s,id),x=slot(s,id);req(owned(s,c.actor,id)&&translating(b,v)&&x&&x.kind==='bulk'&&x.porosity===0&&!reserved(s,id,allowed)&&norm(sub(a.positionM,b.positionM))<=a.reachM,'resting unreserved secondary box or common translation required');}
  const joints=s.mechanics.joints.filter(j=>ids.includes(j.a)||ids.includes(j.b));
  req(joints.every(j=>j.ownerBody===binding.bodyId&&[j.a,j.b].every(id=>{const b=body(s,id);return b&&b.velocityMps.every((x,i)=>x===v[i])&&zero(b.angularMomentum)&&(id===binding.bodyId||owned(s,c.actor,id));})),'co-translating internal joints required');
- return {a,owner:binding.bodyId,joints};
+ return {a,owner:binding.bodyId,joints,controller};
 }
 function nativeBody(s,b,shape,positionM,id){const x=slot(s,id),massKg=x.grams.flat().reduce((n,g)=>n+g,0)/1000;return cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:[{...b,id,shape,positionM,massKg}],actuators:[]}).bodies[0];}
 function moveJoints(s,joints,oldFrames,oldIds,newBodies){
@@ -62,7 +66,7 @@ function closure(s,before,oldBodies,newBodies,rational=false){
 export function splitAnatomicalBody(s,c){
  req(keys(c,['id','kind','expectedRevision','actor','bodyId','newBodyId','axis','seamJointId','vascularPartition','partitionRatio'])&&id(c.newBodyId)&&id(c.seamJointId)&&[0,1,2].includes(c.axis),'split declaration');
  const ratio=c.partitionRatio;if(ratio!==undefined)partitionFraction(ratio);
- const vascular=preparePassivePartition(s,c),{a,owner,joints}=check(s,c,[c.bodyId],vascular?[c.bodyId]:null),old=body(s,c.bodyId);
+ const vascular=preparePassivePartition(s,c),{a,owner,joints,controller}=check(s,c,[c.bodyId],vascular?[c.bodyId]:null),old=body(s,c.bodyId);
  req(!body(s,c.newBodyId)&&!slot(s,c.newBodyId)&&!s.mechanics.joints.some(j=>j.id===c.seamJointId)&&!s.journal.some(j=>j.receipt.kind==='split-anatomical-body'&&(j.receipt.result.newBodyId===c.newBodyId||j.receipt.result.seamJointId===c.seamJointId)),'fresh topology identity');
  const before=matter.audit(s.matter),oldFrames=new Map(joints.map(j=>[j.id,frame(s,j)]));
  const half=old.shape.halfM.slice();half[c.axis]/=2;const shape={kind:'box',halfM:half};
@@ -75,15 +79,15 @@ export function splitAnatomicalBody(s,c){
  const migratedJoints=moveJoints(s,joints,oldFrames,[old.id],bs);
  s.mechanics.cache=[];s.mechanics.lastStepS=0;
  s.mechanics=cin.attachJoint(s.mechanics,{id:c.seamJointId,ownerBody:owner,a:old.id,b:c.newBodyId,kind:'ball',contactIndex:'centroid',maxGapM:.001,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:0});
- const vascularMigration=settlePassivePartition(s,vascular),balance=closure(s,before,[old],bs,ratio!==undefined);
- return {contractVersion:1,actorId:a.id,bodyId:old.id,newBodyId:c.newBodyId,seamJointId:c.seamJointId,axis:c.axis,...(ratio!==undefined?{partitionRatio:copy(ratio)}:{}),migratedJoints,...(vascularMigration?{vascularMigration}:{}),...balance,inertiaBefore:mixedRigidInertia(old),inertiasAfter:bs.map(b=>({bodyId:b.id,...mixedRigidInertia(b)})),model:ratio===undefined?'equal co-translating nonrotating box partition; no fracture work modeled':'rational homogeneous co-translating nonrotating box partition; no fracture work modeled'};
+ const vascularMigration=settlePassivePartition(s,vascular),balance=closure(s,before,[old],bs,ratio!==undefined),controllerMigration=controller?finishGrowthController(s,a.id,controller):null;
+ return {contractVersion:1,actorId:a.id,bodyId:old.id,newBodyId:c.newBodyId,seamJointId:c.seamJointId,axis:c.axis,...(ratio!==undefined?{partitionRatio:copy(ratio)}:{}),...(controllerMigration?{controllerMigration}:{}),migratedJoints,...(vascularMigration?{vascularMigration}:{}),...balance,inertiaBefore:mixedRigidInertia(old),inertiasAfter:bs.map(b=>({bodyId:b.id,...mixedRigidInertia(b)})),model:ratio===undefined?'equal co-translating nonrotating box partition; no fracture work modeled':'rational homogeneous co-translating nonrotating box partition; no fracture work modeled'};
 }
 export function mergeAnatomicalBodies(s,c){
  req(keys(c,['id','kind','expectedRevision','actor','bodyId','otherBodyId','seamJointId'])&&id(c.otherBodyId)&&id(c.seamJointId),'merge declaration');
  const original=s.journal.find(x=>x.receipt.kind==='split-anatomical-body'&&x.receipt.result.bodyId===c.bodyId&&x.receipt.result.newBodyId===c.otherBodyId&&x.receipt.result.seamJointId===c.seamJointId)?.receipt.result;
  req(original&&original.actorId===c.actor,'registered sibling partition');
  const ratio=original.partitionRatio;
- const vascular=preparePassiveFusion(s,c,original),{a,joints}=check(s,c,[c.bodyId,c.otherBodyId],vascular?[c.bodyId,c.otherBodyId]:null),x=body(s,c.bodyId),y=body(s,c.otherBodyId),axis=original.axis,seam=joints.find(j=>j.id===c.seamJointId);
+ const vascular=preparePassiveFusion(s,c,original),{a,joints,controller}=check(s,c,[c.bodyId,c.otherBodyId],vascular?[c.bodyId,c.otherBodyId]:null),x=body(s,c.bodyId),y=body(s,c.otherBodyId),axis=original.axis,seam=joints.find(j=>j.id===c.seamJointId);
  req(seam&&seam.kind==='ball'&&seam.a===x.id&&seam.b===y.id&&frame(s,seam).anchorGapM<=1e-10,'intact relaxed seam');
  const match=ratio===undefined?equal(x.shape,y.shape):x.shape.halfM.every((h,i)=>i===axis?Math.abs(h-(h+y.shape.halfM[i])*partitionFraction(ratio))<=1e-10:Math.abs(h-y.shape.halfM[i])<=1e-10);
  req(match&&x.friction===y.friction&&x.restitution===y.restitution&&same(sub(y.positionM,x.positionM),z.map((_,i)=>i===axis?x.shape.halfM[i]+y.shape.halfM[i]:0)),'matching adjacent siblings');
@@ -96,6 +100,6 @@ export function mergeAnatomicalBodies(s,c){
  s.mappedIds=s.mappedIds.filter(id=>id!==y.id);s.actorSegments=s.actorSegments.filter(b=>b.bodyId!==y.id);
  noPenetration(s,[merged]);const migratedJoints=moveJoints(s,external,oldFrames,[x.id,y.id],[merged]);
  s.mechanics.cache=[];s.mechanics.lastStepS=0;cin.observe(s.mechanics);
- const vascularMigration=settlePassivePartition(s,vascular,true);
- return {contractVersion:1,actorId:a.id,bodyId:x.id,removedBodyId:y.id,removedSeamJointId:seam.id,migratedJoints,...(vascularMigration?{vascularMigration}:{}),...closure(s,before,[x,y],[merged],ratio!==undefined),...(ratio!==undefined?{partitionRatio:copy(ratio)}:{}),inertiaAfter:mixedRigidInertia(merged),model:ratio===undefined?'inverse equal co-translating nonrotating partition; no fusion work modeled':'inverse rational homogeneous co-translating nonrotating partition; no fusion work modeled'};
+ const vascularMigration=settlePassivePartition(s,vascular,true),controllerMigration=controller?finishGrowthController(s,a.id,controller):null;
+ return {contractVersion:1,actorId:a.id,bodyId:x.id,removedBodyId:y.id,removedSeamJointId:seam.id,...(controllerMigration?{controllerMigration}:{}),migratedJoints,...(vascularMigration?{vascularMigration}:{}),...closure(s,before,[x,y],[merged],ratio!==undefined),...(ratio!==undefined?{partitionRatio:copy(ratio)}:{}),inertiaAfter:mixedRigidInertia(merged),model:ratio===undefined?'inverse equal co-translating nonrotating partition; no fusion work modeled':'inverse rational homogeneous co-translating nonrotating partition; no fusion work modeled'};
 }
