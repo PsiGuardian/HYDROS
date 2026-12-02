@@ -135,3 +135,5 @@ export * from './organogenesis.js';
 export {adaptationProposal} from './physiological-adaptation.js';
 
 export * from './exsecutio.js';
+
+export * from './compositio.js';

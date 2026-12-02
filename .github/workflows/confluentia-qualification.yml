@@ -5,6 +5,8 @@ on:
     paths:
       - 'physical-world.js'
       - 'exsecutio.js'
+      - 'compositio.js'
+      - 'tests/physical-world.test.js'
       - 'metabolismos.js'
       - 'vascularis.js'
       - 'perfusio.js'

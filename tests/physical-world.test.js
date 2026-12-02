@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5,physicalCompositionPort as composition} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5,physicalCompositionPort as composition,dynamicCompositionPort as dynamic} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -155,4 +155,31 @@ test('EXE-07: extract, mix, deposit and install funded material-backed construct
  const coarse=structuredClone(plan);coarse.stages[4].command.substeps=1;assert.throws(()=>composition.execute(s,coarse),/aggregate link step guard/);assert.equal(JSON.stringify(s),snap);
  const free=structuredClone(plan);free.stages[3].command.kind='bond';assert.throws(()=>composition.execute(s,free),/stage declaration/);
  const unauthorized=structuredClone(plan);unauthorized.budgets=[];assert.throws(()=>composition.execute(s,unauthorized),/declared material handling actor/);
+});
+
+test('CMP-02/03/04/05/08: actual contact selects native grip and repeated feedback corrects the held load',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const goal={kind:'body-at',bodyId:'b',positionM:[0,.0001,0],toleranceM:.00005};
+ const plan={version:1,id:'cmp-grip',expectedRevision:0,maxDurationS:.1,maxCommands:16,maxTransitions:40,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'contact',nodes:[
+  {id:'contact',kind:'branch',condition:{kind:'contact',a:'a',b:'b',minPoints:3,maxDepthM:.0001},yes:'grip',no:'fail'},
+  {id:'grip',kind:'primitive',primitive:{kind:'contact-grip',actor:'agent',manipulatorBody:'a',body:'b',group:'cmp-hold',points:4,preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},witnesses:[{kind:'grip-active',group:'cmp-hold'}],next:'check'},
+  {id:'check',kind:'branch',condition:goal,yes:'release',no:'correct'},
+  {id:'correct',kind:'primitive',primitive:{kind:'correct-position',actor:'agent',bodyId:'b',positionM:goal.positionM,kpNPerM:100000,kdNsPerM:0,maxForceN:10,durationS:.005,substeps:4,iterations:48,skinM:.001},witnesses:[{kind:'grip-active',group:'cmp-hold'}],next:'check'},
+  {id:'release',kind:'native',command:{kind:'release-constraint',actor:'agent',group:'cmp-hold'},next:'done'},
+  {id:'done',kind:'finish',conditions:[goal,{kind:'grip-released',group:'cmp-hold'}]},
+  {id:'fail',kind:'finish',conditions:[{kind:'body-present',bodyId:'never'}]}
+ ]};
+ const preview=dynamic.preview(s,plan),out=dynamic.execute(s,plan);
+ assert.deepEqual(out.receipt,preview.receipt);assert.equal(preview.committed,false);
+ const corrections=out.receipt.stages.filter(x=>x.nodeId==='correct');assert.ok(corrections.length>=2);
+ assert.ok(corrections[0].command.wrenches[0].forceN[1]>corrections.at(-1).command.wrenches[0].forceN[1]);
+ assert.ok(out.receipt.workUJ>0);assert.equal(v.audit(s).workRemainingUJ-v.audit(out.state).workRemainingUJ,out.receipt.workUJ);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ assert.throws(()=>dynamic.execute(s,{...plan,maxCommands:1}),/native command limit/);
+ assert.throws(()=>dynamic.execute(s,{...plan,maxTransitions:1}),/transition limit/);
+ assert.throws(()=>dynamic.execute(s,{...plan,budgets:[{actorId:'agent',maxWorkUJ:0}]}),/actor work budget exceeded/);
+ const missing=structuredClone(plan);missing.nodes[0].condition.b='absent';assert.throws(()=>dynamic.execute(s,missing),/finish condition unmet/);
+ const bad=structuredClone(plan);bad.nodes[1].primitive.manipulatorBody='b';assert.throws(()=>dynamic.execute(s,bad),/actual owned manipulator/);
+ assert.equal(JSON.stringify(s),snap);
 });

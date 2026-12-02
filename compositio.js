@@ -1,0 +1,80 @@
+// COMPOSITIO v1 — finite state-conditioned native operation interpreter.
+// No callbacks, arbitrary code, teleportation, or independent energy ledger.
+import {cinematicaPhysicalWorldPort as pw} from './physical-world.js';
+import {physicalCompositionPort as native,observeCompositionCondition} from './exsecutio.js';
+import {convexWorldManifold} from './rigid-contact.js';
+const req=(x,m)=>{if(!x)throw RangeError('HYDROS COMPOSITIO: '+m)};
+const copy=x=>JSON.parse(JSON.stringify(x));
+const nat=x=>Number.isSafeInteger(x)&&x>=0;
+const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
+const token=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x);
+const keys=(x,allowed)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>allowed.includes(k));
+const vec=x=>Array.isArray(x)&&x.length===3&&x.every(v=>num(v,-1e6,1e6));
+const body=(s,id)=>s.mechanics.bodies.find(b=>b.id===id);
+const actor=(s,id)=>s.matter.actors.find(a=>a.id===id);
+const binding=(s,id)=>s.actorBindings.find(a=>a.actorId===id);
+const owned=(s,id,b)=>binding(s,id)?.bodyId===b||s.actorSegments.some(a=>a.actorId===id&&a.bodyId===b);
+const clamp=(v,cap)=>{const n=Math.hypot(...v);return n>cap?v.map(x=>x*cap/n):v;};
+function primitive(s,p){
+ if(p.kind==='contact-grip'){
+  req(keys(p,['kind','actor','manipulatorBody','body','group','points','preloadN','maxForceN','maxTorqueNm','releaseDistanceM'])&&token(p.actor)&&token(p.manipulatorBody)&&token(p.body)&&token(p.group)&&Number.isInteger(p.points)&&p.points>=1&&p.points<=4,'grip primitive');
+  const a=actor(s,p.actor),hand=body(s,p.manipulatorBody),target=body(s,p.body);
+  req(a&&hand&&target&&owned(s,p.actor,hand.id)&&hand.id!==target.id,'actual owned manipulator required');
+  req(num(p.preloadN,0,a.gripN)&&num(p.maxForceN,0,a.forceN)&&num(p.maxTorqueNm,0,a.torqueNm),'grip capacity');
+  const points=convexWorldManifold(hand,target);
+  req(points.length>=p.points,'insufficient actual contact points');
+  return {kind:'constrain',actor:p.actor,manipulatorBody:hand.id,body:target.id,group:p.group,constraintKind:'grip',contactIndices:Array.from({length:p.points},(_,i)=>i),preloadN:p.preloadN,maxForceN:p.maxForceN,maxTorqueNm:p.maxTorqueNm,releaseDistanceM:p.releaseDistanceM};
+ }
+ if(p.kind==='correct-position'){
+  req(keys(p,['kind','actor','bodyId','positionM','kpNPerM','kdNsPerM','maxForceN','durationS','substeps','iterations','skinM'])&&token(p.actor)&&token(p.bodyId)&&vec(p.positionM)&&num(p.kpNPerM,0,1e7)&&num(p.kdNsPerM,0,1e7)&&num(p.maxForceN,0,1e7)&&num(p.durationS,1e-6,1)&&Number.isInteger(p.substeps)&&p.substeps>=1&&p.substeps<=128&&Number.isInteger(p.iterations)&&p.iterations>=1&&p.iterations<=64,'position correction primitive');
+  const a=actor(s,p.actor),root=binding(s,p.actor),b=body(s,p.bodyId);
+  req(a&&root&&b&&!b.fixed&&!s.locomotion?.some(x=>x.actorId===p.actor),'unbound native actuator required; locomotion controller must use native intents');
+  // Track only the primary body or a load actually held by the actor.
+  req(root.bodyId===b.id||s.mechanics.grips.some(g=>g.b===b.id&&g.status==='active'&&owned(s,p.actor,g.a)),'tracked body must be primary or actively gripped');
+  const cap=Math.min(p.maxForceN,a.forceN),forceN=clamp(b.positionM.map((x,i)=>p.kpNPerM*(p.positionM[i]-x)-p.kdNsPerM*b.velocityMps[i]),cap);
+  return {kind:'advance',durationS:p.durationS,substeps:p.substeps,iterations:p.iterations,...(p.skinM===undefined?{}:{skinM:p.skinM}),wrenches:[{actor:p.actor,forceN,torqueNm:[0,0,0]}]};
+ }
+ req(false,'unsupported motor primitive');
+}
+export function executeDynamicComposition(world,plan){
+ pw.audit(world);req(world.version===5,'physical world v5 required');
+ req(keys(plan,['version','id','expectedRevision','maxDurationS','maxCommands','maxTransitions','budgets','entry','nodes'])&&plan.version===1&&token(plan.id)&&plan.id.length<=70&&plan.expectedRevision===world.revision&&num(plan.maxDurationS,0,32)&&Number.isInteger(plan.maxCommands)&&plan.maxCommands>=1&&plan.maxCommands<=128&&Number.isInteger(plan.maxTransitions)&&plan.maxTransitions>=1&&plan.maxTransitions<=256&&Array.isArray(plan.nodes)&&plan.nodes.length>=1&&plan.nodes.length<=64,'dynamic composition or stale revision');
+ req(Array.isArray(plan.budgets)&&plan.budgets.length<=128&&new Set(plan.budgets.map(b=>b.actorId)).size===plan.budgets.length&&plan.budgets.every(b=>keys(b,['actorId','maxWorkUJ'])&&token(b.actorId)&&nat(b.maxWorkUJ)&&actor(world,b.actorId)&&b.maxWorkUJ<=actor(world,b.actorId).workUJ),'dynamic budgets');
+ const nodes=new Map();
+ for(const n of plan.nodes){
+  req(token(n?.id)&&!nodes.has(n.id),'node identity');
+  if(n.kind==='branch')req(keys(n,['id','kind','condition','yes','no'])&&token(n.yes)&&token(n.no),'branch declaration');
+  else if(n.kind==='native'||n.kind==='primitive')req(keys(n,['id','kind','command','primitive','witnesses','next'])&&token(n.next)&&Array.isArray(n.witnesses??[])&&(n.witnesses??[]).length<=16&&(n.kind==='native'?n.command&&n.command.id===undefined&&n.command.expectedRevision===undefined&&n.primitive===undefined:n.primitive&&n.command===undefined),'operation declaration');
+  else if(n.kind==='finish')req(keys(n,['id','kind','conditions'])&&Array.isArray(n.conditions)&&n.conditions.length<=16,'finish declaration');
+  else req(false,'unknown node kind');
+  nodes.set(n.id,n);
+ }
+ req(nodes.has(plan.entry)&&[...nodes.values()].every(n=>n.kind==='branch'?nodes.has(n.yes)&&nodes.has(n.no):n.kind==='finish'||nodes.has(n.next)),'node target');
+ const start=new Map(world.matter.actors.map(a=>[a.id,a.spentUJ])),before=pw.audit(world);
+ const debits=s=>s.matter.actors.map(a=>({actorId:a.id,spentUJ:a.spentUJ-start.get(a.id),maxWorkUJ:plan.budgets.find(b=>b.actorId===a.id)?.maxWorkUJ??0}));
+ let state=world,next=plan.entry;const trace=[],stages=[];
+ for(let i=0;i<plan.maxTransitions;i++){
+  const n=nodes.get(next);
+  if(n.kind==='branch'){
+   const observed=observeCompositionCondition(state,n.condition);next=observed.passed?n.yes:n.no;
+   trace.push({nodeId:n.id,kind:n.kind,revision:state.revision,observed,next});continue;
+  }
+  if(n.kind==='finish'){
+   const conditions=n.conditions.map(q=>observeCompositionCondition(state,q));
+   req(conditions.every(q=>q.passed),'finish condition unmet '+n.id);
+   req(stages.length>0,'empty execution');
+   trace.push({nodeId:n.id,kind:n.kind,revision:state.revision,conditions});
+   const d=debits(state),workUJ=d.reduce((a,b)=>a+b.spentUJ,0),after=pw.audit(state);
+   req(d.every(a=>nat(a.spentUJ)&&a.spentUJ<=a.maxWorkUJ)&&nat(workUJ)&&after.workSpentUJ-before.workSpentUJ===workUJ,'aggregate work closure');
+   return {state,receipt:copy({contractVersion:1,compositionId:plan.id,baseRevision:world.revision,finalRevision:state.revision,physicalDurationS:state.mechanics.timeS-world.mechanics.timeS,workUJ,debits:d,stages,trace,status:'executed',model:'bounded state-conditioned native execution; not a goal discovery engine'})};
+  }
+  req(stages.length<plan.maxCommands,'native command limit');
+  const command={...(n.kind==='native'?copy(n.command):primitive(state,n.primitive)),id:plan.id+':'+stages.length};
+  const remaining=plan.budgets.map(b=>({actorId:b.actorId,maxWorkUJ:Math.min(actor(state,b.actorId).workUJ,b.maxWorkUJ-(actor(state,b.actorId).spentUJ-start.get(b.actorId)))}));
+  const result=native.execute(state,{version:1,id:plan.id,expectedRevision:state.revision,maxDurationS:Math.max(0,plan.maxDurationS-(state.mechanics.timeS-world.mechanics.timeS)),budgets:remaining,stages:[{command,witnesses:n.witnesses??[]}]});
+  state=result.state;const stage={...result.receipt.stages[0],index:stages.length,nodeId:n.id};
+  stages.push(stage);trace.push({nodeId:n.id,kind:n.kind,revision:state.revision,stageIndex:stage.index,next:n.next});next=n.next;
+ }
+ req(false,'transition limit');
+}
+export const dynamicCompositionPort=Object.freeze({version:1,execute:executeDynamicComposition,preview:(s,p)=>({contractVersion:1,committed:false,baseRevision:s.revision,receipt:executeDynamicComposition(s,p).receipt})});
