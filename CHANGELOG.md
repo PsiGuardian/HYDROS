@@ -12,3 +12,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Oriented rigid primitives candidate: quaternion pose, world inertia tensor, SAT box geometry, sphere/box contact, angular impulse and guarded free rotation. Existing world port unchanged.
 
 - Oriented multicorps candidate: clipped cuboid face contacts, free rotation, spatial broadphase, sequential contact constraints and overhang experiment.
+
+- Reduced spatial matter candidate: conservative local excavation, transfers, mixing/porosity, compaction, head-driven flow and latent budget with revisioned receipts. Not full TERRAIN/CONSTITUTIVE/HYDRAULICS/THERMOPHASE.

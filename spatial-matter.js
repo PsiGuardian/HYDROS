@@ -1,0 +1,99 @@
+// Reduced conservative spatial material domain. No game-specific concepts.
+import {HydrosMaterials} from './materials.js';
+const req=(x,m)=>{if(!x)throw new RangeError('HYDROS SPATIAL: '+m)};
+const nat=(x,m=1e12)=>Number.isSafeInteger(x)&&x>=0&&x<=m;
+const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
+const id=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x);
+const vec=x=>Array.isArray(x)&&x.length===3&&Array.from(x).every(v=>num(v,-1e5,1e5));
+const clone=x=>JSON.parse(JSON.stringify(x));
+const sum=a=>a.reduce((s,x)=>s+x,0);
+const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
+const key=r=>r.id+'@'+r.revision;
+const phases=['solid','liquid','vapour'];
+const total=(s)=>sum(s.grams.flat());
+const L=Object.freeze({materials:64,slots:2048,actors:128,transactions:2048,maxG:1e12,energyUJ:1e15});
+export const SPATIAL_LIMITS=L;
+function totals(s){return s.materials.map((_,i)=>sum(s.slots.map(x=>sum(x.grams[i]))));}
+function props(s,x){
+ let solid=0,liquid=0,mass=0,cp=0,unknown=false;
+ for(let i=0;i<s.materials.length;i++){const m=s.materials[i],g=x.grams[i];mass+=sum(g);solid+=g[0]/1000/m.density;liquid+=g[1]/1000/m.density;if(sum(g)&&m.heatCapacity===null)unknown=true;else cp+=sum(g)/1000*(m.heatCapacity??0);}
+ const matrix=solid/(1-x.porosity),pore=matrix-solid,volume=matrix+Math.max(0,liquid-pore);
+ return {massG:mass,solidM3:solid,liquidM3:liquid,volumeM3:volume,bulkDensityKgM3:volume?sum(x.grams.map(g=>g[0]+g[1]))/1000/volume:null,saturation:pore?Math.min(1,liquid/pore):null,heatCapacityJK:unknown?null:cp,heightM:volume/x.areaM2,excessLiquidM3:Math.max(0,liquid-pore)};
+}
+function audit(s){
+ req(s.version===1&&nat(s.revision,L.transactions)&&s.journal.length===s.revision,'revision');
+ req(s.materials.length<=L.materials&&s.slots.length<=L.slots&&s.actors.length<=L.actors,'limits');
+ for(const x of s.slots){req(x.grams.length===s.materials.length&&x.grams.every(g=>Array.isArray(g)&&g.length===3&&g.every(v=>nat(v,L.maxG)))&&nat(total(x),L.maxG),'slot mass');req(props(s,x).volumeM3<=x.capacityM3+1e-12,'capacity');req(x.grams.every((g,i)=>g[2]===0||x.kind==='gas'&&s.materials[i].latentUJPerG!==null),'vapour destination');}
+ const t=totals(s);req(t.every((n,i)=>nat(n,L.maxG)&&n===s.initialG[i]),'constituent balance');
+ req(s.actors.every(a=>nat(a.workUJ,L.energyUJ)&&nat(a.spentUJ,L.energyUJ)&&a.workUJ+a.spentUJ===a.initialWorkUJ),'work budget');
+ req(nat(s.heatUJ,L.energyUJ)&&nat(s.latentUJ,L.energyUJ)&&s.heatUJ+s.latentUJ===s.initialHeatUJ,'latent balance');
+ const latent=sum(s.slots.flatMap(x=>x.grams.map((g,i)=>g[2]*(s.materials[i].latentUJPerG??0))));req(latent===s.latentUJ,'latent witness');
+ return {revision:s.revision,constituentG:t,workRemainingUJ:sum(s.actors.map(x=>x.workUJ)),workSpentUJ:sum(s.actors.map(x=>x.spentUJ)),heatUJ:s.heatUJ,latentUJ:s.latentUJ};
+}
+function slot(s,i){const x=s.slots.find(x=>x.id===i);req(x,'unknown slot');return x;}
+function actor(s,i){const x=s.actors.find(x=>x.id===i);req(x,'unknown actor');return x;}
+function access(a,...xs){req(xs.every(x=>dist(a.positionM,x.positionM)<=a.reachM),'reach');}
+function debit(a,n){req(nat(n,L.energyUJ)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;}
+function component(s,i){req(Number.isInteger(i)&&i>=0&&i<s.materials.length,'constituent');return s.materials[i];}
+function moveMass(s,from,to,i,p,n){
+ req(from!==to&&nat(n,L.maxG)&&n>0&&phases.includes(p),'transfer');component(s,i);const k=phases.indexOf(p);
+ req(from.grams[i][k]>=n,'stock');from.grams[i][k]-=n;to.grams[i][k]+=n;
+}
+export function createSpatialMatter(config){
+ req(config&&Array.isArray(config.materials)&&config.materials.length>0&&config.materials.length<=L.materials&&Array.isArray(config.slots)&&config.slots.length<=L.slots&&Array.isArray(config.actors)&&config.actors.length<=L.actors,'config');
+ const registry=HydrosMaterials.restore(config.registry);
+ const materials=Array.from(config.materials,m=>{const d=registry.get(m.ref),p=registry.evaluate(m.ref).properties;req(d.kind==='substance'&&p.density&&num(p.density.value,1,1e6),'substance density');
+ req(m.latentUJPerG===null||nat(m.latentUJPerG,1e12)&&m.latentUJPerG>0,'latent law');
+ return {ref:clone(m.ref),density:p.density.value,heatCapacity:p.heatCapacity?.value??null,latentUJPerG:m.latentUJPerG};});
+ req(new Set(materials.map(m=>key(m.ref))).size===materials.length,'duplicate constituent');
+ const slots=Array.from(config.slots,x=>{req(id(x.id)&&vec(x.positionM)&&['bed','vessel','bulk','gas'].includes(x.kind)&&num(x.areaM2,1e-6,1e6)&&num(x.capacityM3,0,1e6)&&num(x.porosity,0,.9)&&Array.isArray(x.grams)&&x.grams.length===materials.length,'slot');
+ const grams=Array.from(x.grams,g=>{req(Array.isArray(g)&&g.length===3&&Array.from(g).every(v=>nat(v,L.maxG)),'grams');return g.slice();});
+ req(x.kind!=='gas'||grams.every(g=>!g[0]&&!g[1]),'gas only');return {id:x.id,kind:x.kind,positionM:x.positionM.slice(),areaM2:x.areaM2,capacityM3:x.capacityM3,porosity:x.porosity,grams};});
+ const actors=Array.from(config.actors,a=>{req(id(a.id)&&vec(a.positionM)&&num(a.reachM,0,100)&&num(a.forceN,0,1e8)&&nat(a.workUJ,L.energyUJ),'actor');return {...a,positionM:a.positionM.slice(),initialWorkUJ:a.workUJ,spentUJ:0};});
+ req(new Set(slots.map(x=>x.id)).size===slots.length&&new Set(actors.map(x=>x.id)).size===actors.length,'duplicate identity');
+ req(nat(config.heatUJ,L.energyUJ)&&num(config.gravityMps2,0,100)&&nat(config.handlingUJPerG,1e9)&&nat(config.excavationUJPerG,1e9)&&nat(config.compactionPa,1e9),'policy');
+ const s={version:1,revision:0,materials,slots,actors,gravityMps2:config.gravityMps2,handlingUJPerG:config.handlingUJPerG,excavationUJPerG:config.excavationUJPerG,compactionPa:config.compactionPa,heatUJ:config.heatUJ,latentUJ:sum(slots.flatMap(x=>x.grams.map((g,i)=>g[2]*(materials[i].latentUJPerG??0)))),journal:[]};
+ s.initialHeatUJ=s.heatUJ+s.latentUJ;s.initialG=totals(s);req(nat(s.initialHeatUJ,L.energyUJ),'heat bounds');audit(s);return s;
+}
+export function observeSpatialMatter(state,slotId){audit(state);return props(state,slot(state,slotId));}
+function workFor(s,a,from,to,massG,extra=0){req(massG/1000*s.gravityMps2<=a.forceN,'load');const lift=Math.max(0,to.positionM[1]-from.positionM[1]);const work=Math.ceil(massG/1000*s.gravityMps2*lift*1e6)+massG*s.handlingUJPerG+extra;debit(a,work);return work;}
+export function stepSpatialMatter(state,command){
+ audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');
+ const encoded=JSON.stringify(command);req(encoded.length<=4096,'command size');
+ const prior=state.journal.find(x=>x.id===command.id);if(prior){req(prior.command===encoded,'transaction conflict');return {state:clone(state),receipt:clone(prior.receipt),retry:true};}
+ req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
+ const s=clone(state);let receipt={id:command.id,kind:command.kind,revision:s.revision+1};
+ const op=command.kind;
+ if(op==='transfer'||op==='excavate'||op==='mix'||op==='deposit'||op==='separate'){
+  const a=actor(s,command.actor),from=slot(s,command.from),to=slot(s,command.to);access(a,from,to);
+  req(command.phase!=='vapour'&&to.kind!=='gas'&&from.kind!=='gas','condensed transfer');
+  if(op==='excavate')req(from.kind==='bed'&&command.phase==='solid','excavation source');
+  if(op==='deposit')req(to.kind==='bed'||to.kind==='bulk','deposit destination');
+  const g=command.grams;req(nat(g,L.maxG)&&g>0,'grams');const w=workFor(s,a,from,to,g,op==='excavate'?g*s.excavationUJPerG:0);
+  moveMass(s,from,to,command.constituent,command.phase,g);receipt={...receipt,from:from.id,to:to.id,grams:g,workUJ:w};
+ }else if(op==='compact'){
+  const a=actor(s,command.actor),x=slot(s,command.slot);access(a,x);req(num(command.porosity,0,x.porosity)&&x.kind!=='gas','compaction');
+  const before=props(s,x).volumeM3;x.porosity=command.porosity;const after=props(s,x).volumeM3;
+  req(s.compactionPa*x.areaM2<=a.forceN,'compression force');const w=Math.ceil(s.compactionPa*Math.max(0,before-after)*1e6);debit(a,w);receipt={...receipt,volumeBeforeM3:before,volumeAfterM3:after,workUJ:w};
+ }else if(op==='flow'){
+  const from=slot(s,command.from),to=slot(s,command.to),m=component(s,command.constituent);req(from!==to&&from.kind!=='gas'&&to.kind!=='gas'&&num(command.conductanceM2ps,0,1e4)&&num(command.durationS,1e-6,100),'flow');
+  // Quasi-static head relaxation. Equal area and pure free liquid are not assumed for beds.
+  const a=props(s,from),b=props(s,to),head=from.positionM[1]+a.heightM-to.positionM[1]-b.heightM;
+  const maxVol=Math.min(a.excessLiquidM3,Math.max(0,to.capacityM3-b.volumeM3),Math.max(0,head)/(1/from.areaM2+1/to.areaM2),Math.max(0,head)*command.conductanceM2ps*command.durationS);
+  const g=Math.min(from.grams[command.constituent][1],Math.floor(maxVol*m.density*1000));if(g>0)moveMass(s,from,to,command.constituent,'liquid',g);
+  receipt={...receipt,from:from.id,to:to.id,headM:head,grams:g,gravityPotentialLossEstimateJ:g/1000*s.gravityMps2*Math.max(0,head)};
+ }else if(op==='phase'){
+  const from=slot(s,command.from),to=slot(s,command.to),i=command.constituent,m=component(s,i),g=command.grams;
+  req(from!==to&&m.latentUJPerG!==null&&nat(g,L.maxG)&&g>0&&typeof command.evaporate==='boolean','phase');
+  const k=command.evaporate?1:2,j=command.evaporate?2:1,energy=g*m.latentUJPerG;
+  req(nat(energy,L.energyUJ)&&from.grams[i][k]>=g&&dist(from.positionM,to.positionM)<=.01,'phase locality or stock');
+  req(command.evaporate?to.kind==='gas'&&from.kind!=='gas':from.kind==='gas'&&to.kind!=='gas','phase slots');
+  req(!command.evaporate||s.heatUJ>=energy,'latent heat budget');
+  from.grams[i][k]-=g;to.grams[i][j]+=g;s.heatUJ+=command.evaporate?-energy:energy;s.latentUJ+=command.evaporate?energy:-energy;
+  receipt={...receipt,grams:g,latentTransferUJ:command.evaporate?energy:-energy};
+ }else throw new RangeError('HYDROS SPATIAL: unsupported operation');
+ req(s.slots.every(x=>x.kind!=='gas'||x.grams.every(g=>!g[0]&&!g[1])),'gas only');
+ s.revision++;s.journal.push({id:command.id,command:encoded,receipt});audit(s);return {state:s,receipt:clone(receipt),retry:false};
+}
+export function auditSpatialMatter(s){return audit(s);}
+export const spatialMatterPort=Object.freeze({version:1,create:createSpatialMatter,step:stepSpatialMatter,observe:observeSpatialMatter,audit:auditSpatialMatter});

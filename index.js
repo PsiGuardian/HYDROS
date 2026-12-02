@@ -59,3 +59,5 @@ export * from './contact.js';
 export * from './contact-world.js';
 
 export * from './rigid-contact.js';
+
+export * from './spatial-matter.js';
