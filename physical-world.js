@@ -1,4 +1,5 @@
 import {cinematicaPort as cin} from './cinematica.js';
+import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair} from './regeneratio.js';
 import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork} from './perfusio.js';
 import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample} from './vascularis.js';
 import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
@@ -38,8 +39,8 @@ function audit(s){
  req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=8192&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  const m=matter.audit(s.matter);
  req(s.genesis?.materialModel===undefined||condensed(s),'material model');
- if(s.version===5){auditMetabolicLedger(s);auditVascularLedger(s);auditPerfusio(s);}
- else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined,'metabolism requires v5');
+ if(s.version===5){auditMetabolicLedger(s);auditVascularLedger(s);auditPerfusio(s);auditRegeneratio(s);}
+ else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined&&s.genesis?.regeneratioPolicy===undefined&&s.regeneration===undefined,'metabolism requires v5');
  // Closed aggregate work ledger: reallocation changes individual initial
  // allocations, never the total issued at genesis. No implicit energy imports.
  if(s.version===5){
@@ -68,6 +69,7 @@ function createWorld(config,version){
  req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version>=2?128:L.bodies),'config');
  req(config.materialModel===undefined||version===5&&config.materialModel==='condensed-rigid-v1','material model');
  req(config.metabolicPolicy===undefined||version===5,'metabolic policy requires v5');
+ req(config.regeneratioPolicy===undefined||version===5&&Array.isArray(config.perfusioPolicy),'regeneration requires perfusio v5');
  req(config.perfusioPolicy===undefined||version===5&&Array.isArray(config.vascularPolicy),'perfusio requires vascular v5');
  req(config.vascularPolicy===undefined||version===5&&config.materialModel==='condensed-rigid-v1','vascular policy requires condensed v5');
  req(config.fuelPolicy===undefined||version===5&&config.materialModel==='condensed-rigid-v1','fuel policy requires condensed v5');
@@ -85,7 +87,7 @@ function createWorld(config,version){
  const supports=Array.from(config.supports,d=>{req(!m.slots.some(x=>x.id===d.id),'support identity');return {...d,fixed:true};});
  if(version>=3){req(Array.isArray(config.actorBindings),'actor bindings required');s.actorBindings=copy(config.actorBindings);if(version===5)s.actorSegments=copy(config.actorSegments??[]);}
  const actuators=version>=4?s.actorBindings.map(x=>{const a=actor(s,x.actorId);return {body:x.bodyId,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:a.workUJ};}):undefined;
- s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});if(config.metabolicPolicy!==undefined)s.metabolism=createMetabolicLedger(config.metabolicPolicy,s.matter.actors);if(config.fuelPolicy!==undefined)s.fuelLedger=createFuelLedger(s);if(config.vascularPolicy!==undefined)s.vascular=createVascularLedger(s);if(config.perfusioPolicy!==undefined)s.perfusion=createPerfusio(s);audit(s);return s;
+ s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});if(config.metabolicPolicy!==undefined)s.metabolism=createMetabolicLedger(config.metabolicPolicy,s.matter.actors);if(config.fuelPolicy!==undefined)s.fuelLedger=createFuelLedger(s);if(config.vascularPolicy!==undefined)s.vascular=createVascularLedger(s);if(config.perfusioPolicy!==undefined)s.perfusion=createPerfusio(s);if(config.regeneratioPolicy!==undefined)s.regeneration=createRegeneratio(s);audit(s);return s;
 }
 // ONT-C02: funded actor registration. All changes remain in the private
 // PHYSICAL WORLD transaction candidate until final audit succeeds.
@@ -356,6 +358,7 @@ function advance(s,c){
   const p=(s.version>=2?mixedOrientedCandidates:orientedCandidates)(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
  }
  const spentBefore=new Map(s.matter.actors.map(a=>[a.id,a.spentUJ]));
+ const activeBefore=s.regeneration?new Set(s.links.filter(l=>!l.broken).map(l=>l.id)):null;
  req(!s.motorPassiveActorIds?.length||!c.equilibrium,'equilibrium unavailable with passive anatomy');
  const before=energy(s);let fracture=0,projection=0,impulse=0,free=0,workUnits=0;const gripReports=[];let externalChangeJ=0;const actuationReceipts=[];
  const wrenches=s.version>=4?(c.wrenches??[]):[];req(Array.isArray(wrenches)&&wrenches.length<=128&&wrenches.every(x=>!passive(s,x.actor)),'wrenches or passive actor');const nativeWrenches=wrenches.map(x=>({body:actorBody(s,x.actor).id,forceN:x.forceN,torqueNm:x.torqueNm}));
@@ -384,8 +387,8 @@ function advance(s,c){
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
  if(s.version>=3)for(const x of s.actorBindings)actor(s,x.actorId).positionM=body(s,x.bodyId).positionM.slice();
  const locomotionReport=locomotion?finishWorldLocomotion(s,locomotion,nativeSamples):null;
- const metabolism=chargeMetabolicSample(s,spentBefore),regionalVital=chargeRegionalVital(s);
- const delta=energy(s)-before;return {mode:'numeric',...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ const metabolism=chargeMetabolicSample(s,spentBefore),regionalVital=chargeRegionalVital(s),regeneration=recordDamage(s,regionalVital,activeBefore?s.links.filter(l=>l.broken&&activeBefore.has(l.id)):[]);
+ const delta=energy(s)-before;return {mode:'numeric',...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');
@@ -400,6 +403,12 @@ function stepWorld(state,command){
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);
+ else if(command.kind==='repair-tissue'){
+  const plan=planRepair(s,command),purpose=actorOwnsBody(s,command.actor,command.from)?'distribution':'intake';
+  const {networkId,...transferCommand}=command;
+  const transfer=growRestingAnatomy(s,{...transferCommand,kind:'transfer-body-material',phase:'solid',purpose},true,true);
+  r=settleRepair(s,command,plan,transfer);
+ }
  else if(command.kind==='allocate-regional-work')r=allocateRegionalWork(s,command);
  else if(command.kind==='circulate-material')r=circulateMaterial(s,command);
  else if(command.kind==='transfer-body-material')r=convertIntakeLot(s,command,growRestingAnatomy(s,command,true,true));

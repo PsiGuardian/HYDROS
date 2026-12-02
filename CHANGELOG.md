@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — ONTOGENESIS / REGENERATIO (main candidate, qualification pending)
+- Experimental common physical world v5 anatomy admission, funded actor creation, directional locomotion, conservative resting growth/retirement, condensed material and explicit finite fuel ledgers.
+- VASCULARIS, PULSATIO, PERFUSIO: native pressure-law circulation, local reserve allocation, funded rhythmic pumping and regional deficits.
+- REGENERATIO: opt-in integrity law, damage from unmet regional vital requests and newly broken native structural links, locally funded solid incorporation and repair receipts. No age cap, no actual restored material strength claim.
+- Package/release banner synchronized; previous stable 1.1.1 scope retained. Tests published, native qualification queued. No stable tag or external workspace pin promotion.
+
 ## 1.0.14 — Baseline RESILIENTIA
 
 Voir README.md, les contrats et le rapport de validation du workspace pour le détail historique.

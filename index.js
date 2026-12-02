@@ -123,3 +123,5 @@ export {observeBodyConstituents} from './metabolismos.js';
 export * from './vascularis.js';
 
 export {perfusioPort,observePerfusio} from './perfusio.js';
+
+export {regeneratioPort,observeRegeneratio} from './regeneratio.js';

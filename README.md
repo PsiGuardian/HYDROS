@@ -1,6 +1,6 @@
-# HYDROS 1.1.1 — CONTACT
+# HYDROS 1.2.0 — ONTOGENESIS / REGENERATIO
 
-Stable standalone distribution with bounded isolated contact primitives; advanced physical-world ports remain experimental. See [release scope and migration](docs/RELEASE-1.1.1.md). Run `npm test` and `npm run version:check`. External workspace version pins must be synchronized by integration maintainers.
+Current main development version, experimental candidate. CONTACT 1.1.1 remains the previous stable release scope; PHYSICAL WORLD v5, locomotion, lifecycle and metabolic networks are not yet qualified as a stable release. See [1.2.0 scope](docs/RELEASE-1.2.0.md). Run `npm test` and `npm run version:check`. External workspace version pins must be synchronized by integration maintainers; no automatic stable dependency upgrade.
 
 ## 1.0.12 — ANATOMIA : port v2 de transport conservatif avec identité des régions, API v1 maintenue.
 

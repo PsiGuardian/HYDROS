@@ -17,7 +17,7 @@ function policies(s){
  return p;
 }
 export function createPerfusio(s){
- return policies(s).map(n=>({networkId:n.networkId,regions:n.regions.map(r=>({bodyId:r.bodyId,remainingUJ:r.initialWorkUJ,allocatedUJ:r.initialWorkUJ,releasedUJ:0,receivedUJ:0,exportedUJ:0,pumpSpentUJ:0,vitalSpentUJ:0,vitalDueUJ:0,unmetVitalUJ:0,lastIncomingS:0}))}));
+ return policies(s).map(n=>({networkId:n.networkId,regions:n.regions.map(r=>({bodyId:r.bodyId,remainingUJ:r.initialWorkUJ,allocatedUJ:r.initialWorkUJ,releasedUJ:0,receivedUJ:0,exportedUJ:0,pumpSpentUJ:0,vitalSpentUJ:0,vitalDueUJ:0,unmetVitalUJ:0,lastIncomingS:0,...(s.genesis.regeneratioPolicy?.some(x=>x.networkId===n.networkId)?{repairSpentUJ:0}:{})}))}));
 }
 export function auditPerfusio(s){
  if(s.genesis?.perfusioPolicy===undefined){req(s.perfusion===undefined,'undeclared state');return;}
@@ -28,14 +28,16 @@ export function auditPerfusio(s){
   for(let j=0;j<n.regions.length;j++){
    const r=l.regions[j],d=n.regions[j];
    req(r.bodyId===d.bodyId&&['remainingUJ','allocatedUJ','releasedUJ','receivedUJ','exportedUJ','pumpSpentUJ','vitalSpentUJ','vitalDueUJ','unmetVitalUJ'].every(k=>nat(r[k]))&&r.allocatedUJ>=d.initialWorkUJ&&Number.isFinite(r.lastIncomingS)&&r.lastIncomingS>=0&&r.lastIncomingS<=s.mechanics.timeS,'region ledger');
-   const income=r.allocatedUJ+r.receivedUJ,out=r.releasedUJ+r.exportedUJ+r.pumpSpentUJ+r.vitalSpentUJ+r.remainingUJ;
+   const repairEnabled=s.genesis.regeneratioPolicy?.some(x=>x.networkId===n.networkId)??false;
+   req(repairEnabled?nat(r.repairSpentUJ):r.repairSpentUJ===undefined,'regional repair account');
+   const income=r.allocatedUJ+r.receivedUJ,out=r.releasedUJ+r.exportedUJ+r.pumpSpentUJ+r.vitalSpentUJ+(r.repairSpentUJ??0)+r.remainingUJ;
    req(nat(income)&&nat(out)&&income===out&&r.vitalDueUJ===Math.floor(s.mechanics.timeS*d.vitalRateUJPerS)&&r.vitalSpentUJ+r.unmetVitalUJ===r.vitalDueUJ,'regional conservation');
   }
   req(sum(l.regions.map(r=>r.receivedUJ))===sum(l.regions.map(r=>r.exportedUJ))&&sum(l.regions.map(r=>r.pumpSpentUJ))===vascular.pumpWorkUJ,'network transfer and pump conservation');
  }
  for(const a of s.matter.actors){
   const rs=s.perfusion.filter(n=>s.genesis.vascularPolicy.find(v=>v.id===n.networkId).actorId===a.id).flatMap(n=>n.regions);
-  const reserved=sum(rs.map(r=>r.remainingUJ)),spent=sum(rs.map(r=>r.pumpSpentUJ+r.vitalSpentUJ));
+  const reserved=sum(rs.map(r=>r.remainingUJ)),spent=sum(rs.map(r=>r.pumpSpentUJ+r.vitalSpentUJ+(r.repairSpentUJ??0)));
   req(nat(reserved)&&reserved<=a.workUJ&&nat(spent)&&spent<=a.spentUJ,'regional reserve encroachment');
  }
 }
