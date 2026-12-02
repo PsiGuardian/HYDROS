@@ -24,3 +24,16 @@ test('EQU-05: closed four-ball-joint loop converges from an admitted geometric p
  for(let i=0;i<30;i++){const o=p.step(s,opts);paid+=o.report.workUJ;assert.ok(Math.abs(o.report.closureJ)<1e-8);s=o.state;}
  assert.ok(gap(s)<initial*.5);assert.equal(s.actuators[0].spentUJ,paid);for(let i=0;i<3;i++)assert.ok(Math.abs(s.bodies.reduce((n,b)=>n+b.massKg*b.velocityMps[i],0))<1e-9);
 });
+
+test('EQU-08: conservative sweep leaves an admissible remainder rather than a sub-minimum tail',()=>{
+ const s=p.create({gravityMps2:z,bodies:[{...body('a',z),fixed:true},{...body('b',[.25,0,0]),velocityMps:[1,0,0]}],actuators:[]});
+ const durationS=.000250005,o=p.step(s,{durationS,skinM:.001,iterations:32,profile:true});
+ assert.equal(o.state.timeS,durationS);assert.ok(Math.abs(o.state.bodies[1].positionM[0]-(.25+durationS))<1e-12);
+ assert.ok(o.report.execution.some(e=>e.sweptTailRepartitions>0));assert.ok(Math.abs(o.report.closureJ)<1e-8);
+});
+test('EQU-05: physical relaxation time remains fixed under subdivision refinement',()=>{
+ const original=fixture(),config={relaxationS:.02,maxLinearMps:.25,maxAngularRadps:2},run=dt=>{let s=structuredClone(original);for(let i=0;i<Math.round(.08/dt);i++)s=p.step(s,{...opts,durationS:dt,actuationSteps:2,equilibrium:config}).state;return p.observe(s).joints[0];};
+ const coarse=run(.004),fine=run(.002),initial=p.observe(original).joints[0];for(const f of [coarse,fine]){assert.ok(f.axisErrorRad<initial.axisErrorRad*.5);assert.ok(f.anchorGapM<initial.anchorGapM*.5);}
+ assert.ok(Math.abs(coarse.axisErrorRad-fine.axisErrorRad)<.005);
+ assert.throws(()=>p.step(original,{...opts,equilibrium:{...config,gain:.1}}),/equilibrium options/);
+});

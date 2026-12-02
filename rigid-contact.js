@@ -286,15 +286,16 @@ export function articulatedJointFrame(a,b,j){
 // Configuration error is converted into a bounded relative velocity target.
 // All correction impulses remain inside the existing joint caps and row solve.
 function equilibriumBias(a,b,j,f,h,config){
+ const rate=config.relaxationS===undefined?config.gain/h:1/config.relaxationS;
  const cap=(v,c)=>norm(v)>c?mul(v,c/norm(v)):v;
  let d=sub(f.anchorBWorldM,f.anchorAWorldM),angular=zero();
  const n=f.axisWorld;
  if(j.kind==='slider')d=sub(d,mul(n,dot(d,n)));
  if(n){const m=rotate(b.orientation,j.axisBLocal),axis=cross(n,m),l=norm(axis);
-  angular=l>1e-14?mul(axis,-config.gain*f.axisErrorRad/(h*l)):zero();
-  if(j.kind==='slider')angular=add(angular,mul(n,-config.gain*f.angleRad/h));
+  angular=l>1e-14?mul(axis,config.relaxationS===undefined?-config.gain*f.axisErrorRad/(h*l):-rate*f.axisErrorRad/l):zero();
+  if(j.kind==='slider')angular=add(angular,mul(n,config.relaxationS===undefined?-config.gain*f.angleRad/h:-rate*f.angleRad));
  }
- return {linear:cap(mul(d,-config.gain/h),config.maxLinearMps),angular:cap(angular,config.maxAngularRadps),positiveJ:0,signedJ:0};
+ return {linear:cap(mul(d,-rate),config.maxLinearMps),angular:cap(angular,config.maxAngularRadps),positiveJ:0,signedJ:0};
 }
 function jointRows(bs,joints,h,stats,charge,indices,equilibrium=null){
  const ids=indices??new Map(bs.map((b,i)=>[b.id,i])),rows=[];
@@ -415,7 +416,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
  const charge=n=>{work+=n;check(work<=20000000,'work cap');};
  const before=totalEnergy(s.bodies,s.gravityMps2),size=bodySize;
  const smallest=Math.min(...s.bodies.map(size));
- let actualSteps=0,linearQueries=0,boundedPairs=0,impactCandidates=0,minStepS=nominalH,sweepPairs=0;
+ let actualSteps=0,linearQueries=0,boundedPairs=0,impactCandidates=0,minStepS=nominalH,sweepPairs=0,sweptTailRepartitions=0;
  const islandStats={islandsBuilt:0,maxMobileBodies:0,passes:0,skippedPasses:0,fixedPointIslands:0};
  const packedStats={substeps:0,rows:0,packedBytes:0,iterations:0,parallelIslands:0,workerBatches:0,gripRows:0,gripFallbackSubsteps:0,workerCopiedBytes:0,workerSharedBytes:0};
  const jointWarmStats={accepted:0,rejected:0,energyChangeJ:0},residualStats={stoppedIslands:0,checks:0,maxAcceptedLinearMps:0,maxAcceptedAngularRadps:0,maxAcceptedFrictionImpulseNs:0};
@@ -425,7 +426,13 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   if(sweep){
    check(k<sweep.maxSteps,'swept step cap');const remaining=durationS-elapsed;
    const q=sweptStep(s.bodies,s.gravityMps2,Math.min(nominalH,remaining),sweep.skinM,sweep.query,charge,!!sweep.broadphase);
-   h=q.h;check(h>=1e-8&&elapsed+h>elapsed,'swept resolution cap');
+   h=q.h;
+   // If the conservative upper bound leaves a non-roundoff tail shorter than
+   // the admitted minimum, shorten this step, not the guard. The next interval
+   // is independently rescheduled from its new physical state.
+   const tail=remaining-h,roundoff=1e-14*Math.max(1,durationS),minH=1e-8;
+   if(tail>=roundoff&&tail<minH&&h>=minH){const adjusted=remaining-minH*(1+1e-6);if(adjusted>=minH&&adjusted<h){h=adjusted;sweptTailRepartitions++;}}
+   if(!(h>=minH&&elapsed+h>elapsed))check(false,'swept resolution cap: h='+h+' remaining='+remaining+' elapsed='+elapsed+' duration='+durationS);
    linearQueries+=q.linearQueries;boundedPairs+=q.boundedPairs;impactCandidates+=q.impactCandidates;sweepPairs+=q.sweepPairs;
    minStepS=Math.min(minStepS,h);elapsed=h===remaining?durationS:elapsed+h;
    // Avoid an unrepresentably small tail from floating-point accumulation.
@@ -514,7 +521,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   if(sweep?.joints)jointRows(s.bodies,sweep.joints,h,jointStats,charge,indices);
   s.bodies=s.bodies.map(b=>{if(b[convexData]){validateConvexBody(b);return b;}return worldBody(b);});mark('projectionMs');
  }
- s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);if(sweep?.convex)s.bodies=s.bodies.map(b=>{const {[convexData]:data,...plain}=b;return plain;});return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,maxNormalResidualMps,maxFrictionExcessNs,maxStickResidualMps,points,work,...(profile?{profile}:{}),...(sweep?.islands?{islands:islandStats}:{}),...(sweep?.jointWarmCache?{jointWarm:jointWarmStats}:{}),...(sweep?.residual?{residual:residualStats}:{}),...(sweep?.kernel?.startsWith('nucleus')?{nucleus:packedStats}:{}),...(persistent?{warmMatches,warmEnergyChangeJ}: {}),...(sweep?{actualSteps,linearQueries,boundedPairs,impactCandidates,minStepS}: {}),...(sweep?.broadphase?{sweepPairs}:{}),...(sweep?.joints?{joints:[...jointStats.values()]}:{}),...(sweep?.equilibrium?{equilibrium:[...equilibriumStats.values()]}:{}),...(sweep?.observeReactions?{fixedContactReactions:[...fixedContactReactions.values()]}:{}),...(grips?{grips:[...gripStats.values()].map(st=>({...st,status:grips.find(g=>g.id===st.id).status}))}:{})},...(persistent?{cache,lastStepS:oldH}:{}),...(grips?{grips}:{})};
+ s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);if(sweep?.convex)s.bodies=s.bodies.map(b=>{const {[convexData]:data,...plain}=b;return plain;});return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,maxNormalResidualMps,maxFrictionExcessNs,maxStickResidualMps,points,work,...(profile?{profile}:{}),...(sweep?.islands?{islands:islandStats}:{}),...(sweep?.jointWarmCache?{jointWarm:jointWarmStats}:{}),...(sweep?.residual?{residual:residualStats}:{}),...(sweep?.kernel?.startsWith('nucleus')?{nucleus:packedStats}:{}),...(persistent?{warmMatches,warmEnergyChangeJ}: {}),...(sweep?{actualSteps,linearQueries,boundedPairs,impactCandidates,minStepS}: {}),...(sweptTailRepartitions?{sweptTailRepartitions}:{}),...(sweep?.broadphase?{sweepPairs}:{}),...(sweep?.joints?{joints:[...jointStats.values()]}:{}),...(sweep?.equilibrium?{equilibrium:[...equilibriumStats.values()]}:{}),...(sweep?.observeReactions?{fixedContactReactions:[...fixedContactReactions.values()]}:{}),...(grips?{grips:[...gripStats.values()].map(st=>({...st,status:grips.find(g=>g.id===st.id).status}))}:{})},...(persistent?{cache,lastStepS:oldH}:{}),...(grips?{grips}:{})};
 }
 function localAnchor(b,r){return rotate([b.orientation[0],...mul(b.orientation.slice(1),-1)],r);}
 export function stepRigidWorld(state,options){return stepRigidWorldCore(state,options);}

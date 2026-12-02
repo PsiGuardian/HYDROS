@@ -25,10 +25,11 @@ function gait({target,corrected,extended=false,steering=false,geometryBatch=true
  if(extended)s.event.mechanics.bodies.find(b=>b.fixed).shape.halfM=[20,.125,20];
  const opts={...physical,geometryBatch,topology:p.compileTopology(s.event.mechanics),continuumContext:createContinuumContext(),...(corrected?{equilibrium:config}:{})};
  let samples=0,reason=null,maxAxisRad=0,maxGapM=0,maxClosureJ=0,maxMomentumResidual=0,paidUJ=0,correctionUJ=0,positiveJ=0,signedJ=0,peakForceN=0,peakTorqueNm=0;
- const t=performance.now(),cpu=process.cpuUsage(),maxSamples=target*150+600;let milestones=[];
+ const t=performance.now(),cpu=process.cpuUsage(),maxSamples=target*150+600;let milestones=[],tailRepartitions=0;
  try{
   while(s.event.completedSteps<target&&s.mode!=='stalled'&&samples<maxSamples){
    const o=st.step(s,opts),r=o.receipt;s=o.state;samples++;paidUJ+=r.workUJ;
+   for(const x of r.solver.execution??[])tailRepartitions+=x.sweptTailRepartitions??0;
    for(const x of r.solver.receipts)if(x.kind==='equilibrium'){correctionUJ+=x.workUJ;positiveJ+=x.positiveJ;signedJ+=x.signedJ;}
    for(const x of r.solver.constraints)for(const j of x.joints){maxAxisRad=Math.max(maxAxisRad,j.peakAxisErrorRad);maxGapM=Math.max(maxGapM,j.peakGapM);peakForceN=Math.max(peakForceN,j.peakForceN);peakTorqueNm=Math.max(peakTorqueNm,j.peakTorqueNm);}
    maxClosureJ=Math.max(maxClosureJ,Math.abs(r.solver.closureJ));maxMomentumResidual=Math.max(maxMomentumResidual,Math.hypot(...r.momentumResidualKgMps));
@@ -39,7 +40,7 @@ function gait({target,corrected,extended=false,steering=false,geometryBatch=true
  if(paidUJ!==s.event.mechanics.actuators[0].spentUJ)throw Error('endurance ledger mismatch');
  if(maxClosureJ>1e-7||maxMomentumResidual>1e-7)throw Error('endurance balance residual');
  const obs=st.observe(s),frames=p.observe(s.event.mechanics).joints.map(j=>({id:j.id,axisErrorRad:j.axisErrorRad,anchorGapM:j.anchorGapM,transverseGapM:j.transverseGapM,coordinate:j.displacementM,twistRad:j.angleRad}));
- const result={fixture:'gait',target,corrected,extended,steering,geometryBatch,config:corrected?config:null,sampleS,actuationSteps,initialUJ,samples,steps:s.event.completedSteps,physicalS:s.event.mechanics.timeS,elapsedMs,cpuMs:(c.user+c.system)/1000,realTimeFactor:s.event.mechanics.timeS*1000/elapsedMs,paidUJ,correctionUJ,positiveJ,signedJ,maxAxisRad,maxGapM,peakForceN,peakTorqueNm,maxClosureJ,maxMomentumResidual,mode:s.mode,phase:s.event.phase,reason:reason??s.reason??(samples>=maxSamples?'sample cap':null),completed:s.event.completedSteps===target,milestones,frames,direction:obs.direction,rssBytes:process.memoryUsage().rss};
+ const result={fixture:'gait',target,corrected,extended,steering,geometryBatch,config:corrected?config:null,sampleS,actuationSteps,initialUJ,samples,tailRepartitions,steps:s.event.completedSteps,physicalS:s.event.mechanics.timeS,elapsedMs,cpuMs:(c.user+c.system)/1000,realTimeFactor:s.event.mechanics.timeS*1000/elapsedMs,paidUJ,correctionUJ,positiveJ,signedJ,maxAxisRad,maxGapM,peakForceN,peakTorqueNm,maxClosureJ,maxMomentumResidual,mode:s.mode,phase:s.event.phase,reason:reason??s.reason??(samples>=maxSamples?'sample cap':null),completed:s.event.completedSteps===target,milestones,frames,direction:obs.direction,rssBytes:process.memoryUsage().rss};
  console.log(JSON.stringify(result));return result;
 }
 gait({target:16,corrected:false});

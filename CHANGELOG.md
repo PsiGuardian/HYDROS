@@ -121,3 +121,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - EQUILIBRIUM closed-chain regression, serial packed correction test, batched current SAT, reduced repeated observation validation.
 
 - EQUILIBRIUM dedicated geometry-batch and 16/64/256-step endurance qualification with explicit funding and refusal diagnostics.
+
+- EQUILIBRIUM physical relaxation-time option and conservative swept-tail repartition without changing minimum duration.

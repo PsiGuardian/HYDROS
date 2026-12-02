@@ -234,3 +234,5 @@ EQU-01–04: experimental error-target stabilization and owner-ledger funding; n
 EQU-05–07: closed loop test, batched independent box SAT and observation validation deduplication. No global convergence claim.
 
 EQU-08: 16/64/256-step targets, original and explicitly extended fixture, guard refusals and separate correction ledger reported. Qualification measured, not presumed.
+
+EQU-08 follow-up: preserve swept minimum by conservative tail partition, explicit refusal time diagnostics; physical relaxation time option and refinement regression. Repeat 256 target before qualification.
