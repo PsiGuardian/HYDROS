@@ -1,0 +1,19 @@
+name: EFFICIENTIA benchmark
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/efficientia-benchmark.js'
+      - 'rigid-contact.js'
+      - 'actuated-manipulation.js'
+      - 'efficientia.js'
+  workflow_dispatch:
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run benchmark:efficientia

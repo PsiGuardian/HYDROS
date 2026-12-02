@@ -27,7 +27,8 @@
     "version:check": "node tools/release-version.mjs --check",
     "version:sync": "node tools/release-version.mjs",
     "benchmark:convex": "node examples/convex-benchmark.js",
-    "benchmark:stabilitas": "node examples/stabilitas-benchmark.js"
+    "benchmark:stabilitas": "node examples/stabilitas-benchmark.js",
+    "benchmark:efficientia": "node examples/efficientia-benchmark.js"
   },
   "engines": {
     "node": ">=20"
