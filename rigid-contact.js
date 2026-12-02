@@ -476,7 +476,12 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   const groups=sweep?.islands?constraintIslands(s.bodies,cs,gs,ars,js,charge):null;
   if(groups&&sweep.islandIterationRequests){for(const g of groups){g.iterationBudget=Math.max(...g.bodies.map(i=>Object.hasOwn(sweep.islandIterationRequests,s.bodies[i].id)?sweep.islandIterationRequests[s.bodies[i].id]:iterations));}}
   if(groups&&sweep.islandIterationRequests){const snapshot=groups.map(g=>({bodyIds:g.bodies.map(i=>s.bodies[i].id),iterations:g.iterationBudget}));islandStats.lastPartition=snapshot;islandStats.maxRequestedIterations=Math.max(islandStats.maxRequestedIterations??0,...snapshot.map(g=>g.iterations));islandStats.localSkippedPasses??=0;
-   if(s.populationProfile==='scala-v1'){islandStats.rowPasses??=0;islandStats.bodyRowShares??={};const p=JSON.stringify(snapshot.map(g=>g.bodyIds));islandStats.partitionBuilds=(islandStats.partitionBuilds??0)+1;islandStats.partitionChanges=(islandStats.partitionChanges??0)+Number(islandStats.partitionSignature!==undefined&&islandStats.partitionSignature!==p);islandStats.partitionSignature=p;for(const g of groups){const count=g.rows.reduce((n,r)=>n+r.length,0);g.rowCount=count;}}
+  }
+  if(groups&&s.populationProfile==='scala-v1'){
+   const snapshot=groups.map(g=>({bodyIds:g.bodies.map(i=>s.bodies[i].id),iterations:g.iterationBudget??iterations}));
+   islandStats.lastPartition=snapshot;islandStats.rowPasses??=0;islandStats.bodyRowShares??=Object.create(null);
+   const p=JSON.stringify(snapshot.map(g=>g.bodyIds));islandStats.partitionBuilds=(islandStats.partitionBuilds??0)+1;islandStats.partitionChanges=(islandStats.partitionChanges??0)+Number(islandStats.partitionSignature!==undefined&&islandStats.partitionSignature!==p);islandStats.partitionSignature=p;
+   for(const g of groups){g.rowCount=g.rows.reduce((n,r)=>n+r.length,0);g.executedPasses=0;}
   }
   if(groups){islandStats.islandsBuilt+=groups.length;for(const g of groups)islandStats.maxMobileBodies=Math.max(islandStats.maxMobileBodies,g.bodies.length);}
   mark('rowsMs');
@@ -504,7 +509,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
     if(g.iterationBudget!==undefined&&iter>=g.iterationBudget){islandStats.localSkippedPasses++;continue;}
     if(g.asleep){islandStats.skippedPasses++;continue;}
     islandStats.passes++;
-    if(g.rowCount!==undefined){islandStats.rowPasses+=g.rowCount;const share=g.rowCount/g.bodies.length;for(const i of g.bodies){const id=s.bodies[i].id;Object.defineProperty(islandStats.bodyRowShares,id,{value:(Object.hasOwn(islandStats.bodyRowShares,id)?islandStats.bodyRowShares[id]:0)+share,enumerable:true,writable:true,configurable:true});}}
+    if(g.rowCount!==undefined)g.executedPasses++;
     const canSleep=sweep.exactSleep&&!g.rows[1].length&&!g.rows[2].length;
     if(canSleep&&numericScope&&!g.scratch){const n=6*g.bodies.length+4*g.rows[0].length+7*g.rows[3].length;g.scratch=[new Float64Array(n),new Float64Array(n)];}
     const before=canSleep?islandSnapshot(s.bodies,g,g.scratch?.[0]):null;
@@ -512,6 +517,10 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
     if(before){charge(g.bodies.length+g.rows[0].length+g.rows[3].length);const after=islandSnapshot(s.bodies,g,g.scratch?.[1]);if(before.every((x,i)=>Object.is(x,after[i]))){g.asleep=true;islandStats.fixedPointIslands++;}}
     const tol=sweep.residual;if(!g.asleep&&tol&&iter+1>=tol.minIterations&&!g.rows[1].length&&!g.rows[2].length){const x=constraintResidual(s.bodies,g,charge);residualStats.checks++;if(x.linearMps<=tol.linearMps&&x.angularRadps<=tol.angularRadps&&x.frictionImpulseNs<=tol.frictionImpulseNs){g.asleep=true;residualStats.stoppedIslands++;residualStats.maxAcceptedLinearMps=Math.max(residualStats.maxAcceptedLinearMps,x.linearMps);residualStats.maxAcceptedAngularRadps=Math.max(residualStats.maxAcceptedAngularRadps,x.angularRadps);residualStats.maxAcceptedFrictionImpulseNs=Math.max(residualStats.maxAcceptedFrictionImpulseNs,x.frictionImpulseNs);}}
    }
+  }
+  if(groups&&s.populationProfile==='scala-v1')for(const g of groups){
+   const rows=g.rowCount*g.executedPasses,share=rows/g.bodies.length;islandStats.rowPasses+=rows;
+   for(const i of g.bodies){const id=s.bodies[i].id;islandStats.bodyRowShares[id]=(islandStats.bodyRowShares[id]??0)+share;}
   }
   if(sweep?.jointWarmCache)storeJointRows(js,sweep.jointWarmCache);
   if(sweep?.equilibrium)for(const c of js){const st=equilibriumStats.get(c.j.id)??{jointId:c.j.id,ownerBody:c.j.ownerBody,positiveJ:0,signedJ:0,peakLinearTargetMps:0,peakAngularTargetRadps:0};st.positiveJ+=c.bias.positiveJ;st.signedJ+=c.bias.signedJ;st.peakLinearTargetMps=Math.max(st.peakLinearTargetMps,norm(c.bias.linear));st.peakAngularTargetRadps=Math.max(st.peakAngularTargetRadps,norm(c.bias.angular));equilibriumStats.set(c.j.id,st);}

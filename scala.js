@@ -17,6 +17,6 @@ export function stepScala(s,{compiled=true,maxIterations=64,collisionImpulseNs=.
  let rowPasses=0,work=0;for(const e of out.report.islandExecution){work+=e.work;rowPasses+=e.islands.rowPasses??0;for(const [id,n] of Object.entries(e.islands.bodyRowShares??{})){req(owners.has(id),'body attribution');attributed[owners.get(id)]+=n;}}
  req(Math.abs(Object.values(attributed).reduce((a,b)=>a+b,0)-rowPasses)<=Math.max(1e-7,rowPasses*1e-10),'row share audit');
  const previous=memory?.partition??null,same=previous!==null&&JSON.stringify(previous.map(g=>g.bodyIds))===JSON.stringify(partition.map(g=>g.bodyIds));
- return {...out,memory:clone({version:1,nextTick:out.state.tick,signature,partition}),report:{...out.report,scala:{profile:SCALA_PROFILE,work,rowPasses,memberRowPassShares:attributed,partitionAvailable:localIterations,partitionUnchanged:localIterations&&same,partition,internalPartitionChanges:stats.reduce((n,x)=>n+(x.partitionChanges??0),0),model:'row-pass attribution; not measured CPU per member'}}};
+ return {...out,memory:clone({version:1,nextTick:out.state.tick,signature,partition}),report:{...out.report,scala:{profile:SCALA_PROFILE,work,rowPasses,memberRowPassShares:attributed,partitionAvailable:true,partitionUnchanged:same,partition,internalPartitionChanges:stats.reduce((n,x)=>n+(x.partitionChanges??0),0),model:'row-pass attribution; not measured CPU per member'}}};
 }
 export const scalaPort=Object.freeze({version:1,profile:SCALA_PROFILE,limits:scalaLimits,step:stepScala});

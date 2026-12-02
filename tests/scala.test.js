@@ -16,5 +16,5 @@ test('SCA: equilibrium and island budgets, native debit and deterministic replay
 });
 test('SCA: uniform native island versus unpartitioned equilibrium on separated groups',()=>{
  const s=createSocietasFixture({count:2,populationProfile:sc.profile}),a=sc.step(s,{equilibrium:eq,localIterations:false}),b=soc.step(s,{compiled:true,equilibrium:eq,passiveStalled:true});
- assert.deepEqual(a.state,b.state);assert.equal(a.report.workUJ,b.report.workUJ);
+ assert.deepEqual(a.state,b.state);assert.equal(a.report.workUJ,b.report.workUJ);assert.ok(a.report.scala.rowPasses>0);assert.ok(a.report.scala.partitionAvailable);
 });

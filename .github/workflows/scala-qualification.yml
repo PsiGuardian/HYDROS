@@ -4,6 +4,14 @@ on:
     branches: [main]
     paths:
       - 'scala.js'
+      - 'rigid-contact.js'
+      - 'actuated-manipulation.js'
+      - 'cinematica.js'
+      - 'articulated-world.js'
+      - 'hybrid-world.js'
+      - 'societas.js'
+      - 'autonomia.js'
+      - 'examples/societas-fixture.js'
       - 'examples/scala-benchmark.js'
       - 'tests/scala.test.js'
       - '.github/workflows/scala-qualification.yml'
