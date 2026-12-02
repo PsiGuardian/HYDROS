@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        campaign: [short, '256', '1024', '4096']
+        campaign: [short, '256', '1024', '4096', 'ablate-legacy-gain', 'ablate-continuous-gain', 'ablate-stride-gain', 'ablate-stride-time']
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
