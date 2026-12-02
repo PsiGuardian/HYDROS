@@ -69,7 +69,7 @@ export function observeVascularNetwork(s,networkId){
  const complianceEnergyJ=compartments.reduce((sum,c)=>sum+volumePerG*.5*c.stiffnessPaPerG*(c.liquidG-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2,0);
  const edges=n.edges.map(e=>{
   const factorPPM=aeternitas?Math.min(...aeternitas.regions.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.vascularPPM)):1000000;
-  return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*factorPPM/1000000,effectiveMaxRateGps:e.maxRateGps*factorPPM/1000000}:{})};
+  return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*(factorPPM/1000000),effectiveMaxRateGps:e.maxRateGps*(factorPPM/1000000)}:{})};
  });
  return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:ledger.samples%(n.pump.contractSamples+n.pump.relaxSamples)<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
@@ -81,7 +81,7 @@ export function planVascularSample(s,networkId){
  const candidates=view.edges.map((e,i)=>{
   const forward=view.pump||e.pressureDifferencePa>=0,from=map.get(forward?e.a:e.b),to=map.get(forward?e.b:e.a);
   const rhythm=perfusioHead(view,e,from,to),nominalHeadPa=rhythm?rhythm.headPa:view.pump&&view.phase==='contraction'&&e.id===view.pump.edgeId?view.pump.headPa:0;
-  const factorPPM=e.vascularFactorPPM??1000000,headPa=nominalHeadPa*factorPPM/1000000;
+  const factorPPM=e.vascularFactorPPM??1000000,headPa=nominalHeadPa*(factorPPM/1000000);
   const dp=view.pump?Math.max(0,e.pressureDifferencePa+headPa):Math.abs(e.pressureDifferencePa);
   const rateGps=Math.min(e.effectiveMaxRateGps??e.maxRateGps,(e.effectiveConductanceGPerPaS??e.conductanceGPerPaS)*dp);
   // Limit transfer to the amount at equal pressures, never overshoot.

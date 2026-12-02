@@ -53,3 +53,38 @@ test('AET: complete vascular impairment blocks flow, no age term under paid dema
 test('AET: invalid constitutive response policy refused',()=>{
  const cfg=structuredClone(setup().genesis);cfg.aeternitasPolicy[0].minimumMotorPPM=1000001;assert.throws(()=>pw.create(cfg),/regional response law/);
 });
+
+test('AET: native opposing motor activations are attenuated before joint impulses',()=>{
+ let s=setup({damage:500000});
+ s=pw.step(s,cmd(s,'hinge','attach-joint',{actor:'agent',a:'a',b:'b',jointId:'j',jointKind:'hinge',contactIndex:'centroid',axisWorld:[0,1,0],min:-.3,max:.3,limitTolerance:.001,maxAxisErrorRad:.1,maxGapM:.01,maxForceN:100,maxTorqueNm:10,maxMotorEffort:5})).state;
+ const r=pw.step(s,cmd(s,'contract','advance',{durationS:.004,substeps:1,iterations:32,skinM:.001,contractions:[{actor:'agent',jointId:'j',positive:.8,negative:.2,activationCostW:.1}]}));
+ const q=r.receipt.result,actual=q.actuationReceipts.find(x=>x.jointId==='j');
+ assert.equal(q.motorAttenuation.contractions[0].factorPPM,500000);assert.equal(actual.positiveActivation,.4);assert.equal(actual.negativeActivation,.1);assert.ok(Math.abs(actual.effort-1.5)<1e-12);
+ assert.equal(r.state.mechanics.joints[0].maxMotorEffort,5);
+ assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
+});
+test('AET: two independent regional rings in a common world, 64 samples, funded transfers and replay',()=>{
+ const cfg=structuredClone(setup({damage:500000,local:500000}).genesis),prefix=id=>'two-'+id,shift=p=>[p[0]+1,p[1],p[2]];
+ const slots=cfg.matter.slots.map(x=>({...structuredClone(x),id:prefix(x.id),positionM:shift(x.positionM)}));
+ const actors=cfg.matter.actors.map(x=>({...structuredClone(x),id:prefix(x.id),positionM:shift(x.positionM)}));
+ const bodies=cfg.bodies.map(x=>({...structuredClone(x),id:prefix(x.id)}));
+ const bindings=cfg.actorBindings.map(x=>({actorId:prefix(x.actorId),bodyId:prefix(x.bodyId)})),segments=cfg.actorSegments.map(x=>({actorId:prefix(x.actorId),bodyId:prefix(x.bodyId)}));
+ cfg.matter.slots.push(...slots);cfg.matter.actors.push(...actors);cfg.bodies.push(...bodies);cfg.actorBindings.push(...bindings);cfg.actorSegments.push(...segments);
+ const n=structuredClone(cfg.vascularPolicy[0]);n.id='ring2';n.actorId=prefix(n.actorId);n.compartments=n.compartments.map(x=>({...x,bodyId:prefix(x.bodyId)}));n.edges=n.edges.map(x=>({...x,a:prefix(x.a),b:prefix(x.b)}));cfg.vascularPolicy.push(n);
+ const p=structuredClone(cfg.perfusioPolicy[0]);p.networkId='ring2';p.regions=p.regions.map(x=>({...x,bodyId:prefix(x.bodyId)}));cfg.perfusioPolicy.push(p);
+ const g=structuredClone(cfg.regeneratioPolicy[0]);g.networkId='ring2';g.regions=g.regions.map(x=>({...x,bodyId:prefix(x.bodyId),initialDamage:0}));cfg.regeneratioPolicy.push(g);
+ cfg.aeternitasPolicy.push({...cfg.aeternitasPolicy[0],networkId:'ring2'});
+ let s=pw.create(cfg);const initial=pw.audit(s),flows=[0,0];
+ for(let i=0;i<64;i++){
+  s=tick(s,i).state;
+  for(const [j,id] of ['ring','ring2'].entries()){
+   const p=vas.plan(s,id),q=p.selected,v=vas.observe(s,id),g=id=>v.compartments.find(c=>c.bodyId===id).liquidG;
+   s=pw.step(s,cmd(s,'circ-'+j+'-'+i,'circulate-material',{networkId:id,...(q?{sourceShape:shape(g(q.from)-q.grams),targetShape:shape(g(q.to)+q.grams)}:{})})).state;
+   flows[j]+=q?.grams??0;
+  }
+  assert.deepEqual(pw.audit(s).constituentG,[16000,400]);assert.equal(aet.observe(s,'ring').regions[0].motorPPM,500000);assert.equal(aet.observe(s,'ring2').regions[0].motorPPM,1000000);
+ }
+ assert.ok(flows.every(x=>x>0));assert.equal(s.mechanics.timeS,8);assert.equal(s.revision,192);
+ const final=pw.audit(s);assert.equal(final.workRemainingUJ+final.workSpentUJ,initial.workRemainingUJ+initial.workSpentUJ);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
