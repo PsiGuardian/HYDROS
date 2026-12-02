@@ -155,3 +155,5 @@ CIN-02/07: native material ledger binding and versioned joint observations via c
 CIN-05/06/08 validation extension: ground-friction differential, passive perturbation damping and repeated antagonist cycles. Full gait, active recovery controller, load endurance and consumer integration remain gates before MANIPULATION stable.
 
 CIN-06 reduced active feedback: bounded PD effort from observed hinge/slider state, funded via antagonist command; supported hinge recovery test. Whole-body balance, fall recovery and learned gait remain open.
+
+CIN-04/07: v5 explicit actorSegments ownership, two independent segment grips on one material body, aggregate actor limits and replay validation. No anatomy or automatic limb identification.

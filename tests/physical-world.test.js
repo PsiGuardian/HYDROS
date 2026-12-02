@@ -102,3 +102,15 @@ test('CIN-02/07: native actor motor and activation debit, observation and replay
  const b=o.stepWorld(a.state,cmd);assert.equal(b.state.matter.actors[0].workUJ,c.matter.actors[0].workUJ-20000);assert.equal(b.state.mechanics.joints[0].remainingUJ,0);assert.deepEqual(v.audit(b.state).constituentG,[10000,10000,4000]);assert.deepEqual(v.restore(v.checkpoint(b.state)),b.state);assert.equal(o.stepWorld(b.state,cmd).delta,null);assert.throws(()=>v.step(a.state,{...cmd,id:'bad',contractions:[{...cmd.contractions[0],actor:'unknown'}]}),/binding/);
  const d=o.stepWorld(b.state,{id:'detach5',kind:'detach-joint',expectedRevision:2,actor:'agent',jointId:'j'});assert.equal(d.delta.joints[0].after,null);
 });
+
+test('CIN-04/07: one actor, two distinct material-backed hands and closed grip loop',()=>{
+ const c=cfg(0);c.supports=[];const a=c.matter.slots.find(x=>x.id==='a'),b0=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,0,0];b0.positionM=[.1,0,0];for(const [id,pos] of [['c',[.1,.1,0]],['d',[0,.1,0]]]){c.matter.slots.push({...structuredClone(a),id,positionM:pos});c.bodies.push(b(id));}
+ c.matter.actors[0].positionM=[0,0,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.actorSegments=[{actorId:'agent',bodyId:'b'},{actorId:'agent',bodyId:'d'}];
+ const v=cinematicaPhysicalWorldPort,o=physicalObservationPortV5;let s=v.create(c);
+ for(const [jointId,a,b] of [['ab','a','b'],['ad','a','d']])s=o.stepWorld(s,{id:jointId,kind:'attach-joint',expectedRevision:s.revision,actor:'agent',a,b,jointId,jointKind:'ball',contactIndex:0,maxGapM:.01,maxForceN:100,maxTorqueNm:10}).state;
+ for(const [group,manipulatorBody] of [['bc','b'],['dc','d']])s=o.stepWorld(s,{id:group,kind:'constrain',expectedRevision:s.revision,actor:'agent',manipulatorBody,body:'c',group,constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}).state;
+ const observed=o.world(s);assert.deepEqual(observed.actors[0].segmentBodyIds,['b','d']);assert.equal(observed.actors[0].activeGripIds.length,8);
+ const r=o.stepWorld(s,{id:'move',kind:'advance',expectedRevision:s.revision,durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-10,0,0],torqueNm:z}]});assert.ok(r.state.mechanics.bodies.find(x=>x.id==='c').velocityMps[0]<0);assert.deepEqual(v.audit(r.state).constituentG,[10000,10000,8000]);assert.deepEqual(v.restore(v.checkpoint(r.state)),r.state);
+ const rel=o.stepWorld(r.state,{id:'release-hand',kind:'release-constraint',expectedRevision:r.state.revision,actor:'agent',group:'bc'});assert.equal(rel.observation.actors[0].activeGripIds.length,4);
+ const bad=structuredClone(c);bad.actorSegments.push({actorId:'agent',bodyId:'a'});assert.throws(()=>v.create(bad),/duplicate actor segment/);
+});
