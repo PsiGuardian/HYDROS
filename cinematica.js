@@ -1,6 +1,6 @@
 // CINEMATICA: shared native grip, joint and contact solve; one actuator budget per owner.
-import {actuatedManipulationPort as act,stepActuatedCore} from './actuated-manipulation.js';
-import {articulatedWorldPort as joints,applySampledJointMotor} from './articulated-world.js';
+import {actuatedManipulationPort as act,stepActuatedCore,validateActuatedSnapshot} from './actuated-manipulation.js';
+import {articulatedWorldPort as joints,applySampledJointMotor,validateArticulatedSnapshot} from './articulated-world.js';
 import {mixedRigidInertia} from './rigid-contact.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS CINEMATICA: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
@@ -9,7 +9,7 @@ const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),sub=(a,b)=>a.map((x,i)=>x-b[i]),n
 const v6=s=>({...s,version:6}),v7=s=>({...s,version:7});
 function validate(s){
  req(s?.version===8&&Array.isArray(s.joints)&&Array.isArray(s.grips)&&Array.isArray(s.actuators),'state');
- act.observe(v6(s));joints.observe(v7(s));
+ validateActuatedSnapshot(v6(s));validateArticulatedSnapshot(v7(s));
  for(const j of s.joints){const a=s.actuators.find(a=>a.body===j.ownerBody);req(a&&j.initialUJ===0&&j.remainingUJ===0&&j.spentUJ===0,'joint funding binding');req(j.maxMotorEffort<=(j.kind==='hinge'?a.maxTorqueNm:j.kind==='slider'?a.maxForceN:0),'owner motor capacity');}
 }
 export function createCinematica(config){return {...act.create(config),version:8,joints:[]};}

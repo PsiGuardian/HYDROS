@@ -1,6 +1,6 @@
 // Opt-in sampled force/torque actuation and articulated contact constraints.
 import {createConvexHybridWorld} from './hybrid-world.js';
-import {stepPersistentRigidWorld,convexWorldManifold,mixedRigidInertia} from './rigid-contact.js';
+import {stepPersistentRigidWorld,convexWorldManifold,mixedRigidInertia,checkContinuumContext} from './rigid-contact.js';
 import {linearTimeOfImpact} from './linear-ccd.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS ACTUATION: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
@@ -24,6 +24,7 @@ function validate(s){
   if(g.axisALocal!==undefined)req(v(g.axisALocal)&&v(g.axisBLocal)&&Math.abs(norm(g.axisALocal)-1)<1e-8&&Math.abs(norm(g.axisBLocal)-1)<1e-8&&num(g.angularTorqueNm,0,1e10)&&num(g.maxAxisErrorRad,.001,.2),'hinge');
  }return ids;
 }
+export function validateActuatedSnapshot(s){validate(s);}
 export function createActuatedWorld(config){
  const base=createConvexHybridWorld(config);req(Array.isArray(config.actuators),'actuators');
  const s={...base,version:6,grips:[],actuators:config.actuators.map(a=>({body:a.body,maxForceN:a.maxForceN,maxTorqueNm:a.maxTorqueNm,initialUJ:a.workUJ,remainingUJ:a.workUJ,spentUJ:0}))};validate(s);return copy(s);
@@ -44,8 +45,8 @@ export function attachActuatedConstraint(state,c){
 }
 export function releaseActuatedConstraint(state,group){validate(state);const s=copy(state),gs=s.grips.filter(g=>g.group===group&&g.status==='active');req(gs.length,'active constraint');for(const g of gs){g.status='released';g.reason='command';}return s;}
 export function stepActuatedWorld(state,options){return stepActuatedCore(state,options);}
-export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32,skinM=.0001,maxSteps=4096,wrenches=[],compiled=false,profile=false,islands=false,exactSleep=false,kernel='reference',jointWarm=false,residual=null,accelerator=false,continuum=false}={},extension=null){
- const ids=validate(state);req(typeof continuum==='boolean'&&(!continuum||accelerator),'continuum options');req(typeof accelerator==='boolean'&&(!accelerator||kernel.startsWith('nucleus')),'accelerator options');req(typeof jointWarm==='boolean'&&(!residual||(islands&&Number.isInteger(residual.minIterations)&&residual.minIterations>=1&&residual.minIterations<=iterations&&num(residual.linearMps,0,1)&&num(residual.angularRadps,0,1)&&num(residual.frictionImpulseNs,0,1))),'residual options');req(typeof compiled==='boolean'&&typeof profile==='boolean'&&typeof islands==='boolean'&&typeof exactSleep==='boolean'&&(!exactSleep||islands)&&['reference','scalar','wasm','nucleus','nucleus-block','nucleus-wasm','nucleus-simd','nucleus-parallel'].includes(kernel)&&(!kernel.startsWith('nucleus')||(!islands&&!exactSleep&&!jointWarm&&!residual)),'execution mode');req(num(durationS,1e-6,1)&&Number.isInteger(actuationSteps)&&actuationSteps>=1&&actuationSteps<=128&&durationS/actuationSteps>=1e-6&&num(skinM,1e-6,.001)&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'options');
+export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32,skinM=.0001,maxSteps=4096,wrenches=[],compiled=false,profile=false,islands=false,exactSleep=false,kernel='reference',jointWarm=false,residual=null,accelerator=false,continuum=false,continuumContext=null}={},extension=null){
+ const ids=validate(state);checkContinuumContext(continuumContext);req(continuumContext===null||continuum,'continuum context requires continuum');req(typeof continuum==='boolean'&&(!continuum||accelerator),'continuum options');req(typeof accelerator==='boolean'&&(!accelerator||kernel.startsWith('nucleus')),'accelerator options');req(typeof jointWarm==='boolean'&&(!residual||(islands&&Number.isInteger(residual.minIterations)&&residual.minIterations>=1&&residual.minIterations<=iterations&&num(residual.linearMps,0,1)&&num(residual.angularRadps,0,1)&&num(residual.frictionImpulseNs,0,1))),'residual options');req(typeof compiled==='boolean'&&typeof profile==='boolean'&&typeof islands==='boolean'&&typeof exactSleep==='boolean'&&(!exactSleep||islands)&&['reference','scalar','wasm','nucleus','nucleus-block','nucleus-wasm','nucleus-simd','nucleus-parallel'].includes(kernel)&&(!kernel.startsWith('nucleus')||(!islands&&!exactSleep&&!jointWarm&&!residual)),'execution mode');req(num(durationS,1e-6,1)&&Number.isInteger(actuationSteps)&&actuationSteps>=1&&actuationSteps<=128&&durationS/actuationSteps>=1e-6&&num(skinM,1e-6,.001)&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'options');
  req(Array.isArray(wrenches)&&wrenches.length<=128&&new Set(wrenches.map(x=>x.body)).size===wrenches.length,'wrenches');
  for(const c of wrenches){const a=state.actuators.find(a=>a.body===c.body);req(a&&ids.has(c.body)&&v(c.forceN)&&v(c.torqueNm)&&norm(c.forceN)<=a.maxForceN&&norm(c.torqueNm)<=a.maxTorqueNm,'wrench capacity');}
  let s=copy(state),work=0,workUJ=0,externalChangeJ=0,exportedWorkJ=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0,first=null,last=null;
@@ -59,7 +60,7 @@ export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32
    a.remainingUJ-=debit;a.spentUJ+=debit;workUJ+=debit;req(Number.isSafeInteger(workUJ),'work sum');change+=delta;exportedWorkJ+=Math.max(0,-delta);s.bodies[i]=next;
    receipts.push({substep:k,body:b.id,impulseNs:mul(c.forceN,h),angularImpulseKgM2ps:mul(c.torqueNm,h),kineticChangeJ:delta,workUJ:debit});
   }
-  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true,compiled,profile,islands,exactSleep,kernel,jointWarmCache,residual,accelerator,continuum,...(extension?{joints:extension.joints,bodyIndices:extension.bodyIndices,observeReactions:true}:{})});
+  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true,compiled,profile,islands,exactSleep,kernel,jointWarmCache,residual,accelerator,continuum,continuumContext,...(extension?{joints:extension.joints,bodyIndices:extension.bodyIndices,observeReactions:true}:{})});
   if(compiled||profile||islands||kernel!=='reference'||jointWarm||residual)execution.push({substep:k,actualSteps:o.report.actualSteps,work:o.report.work,...(compiled||kernel!=='reference'?{compilation:o.report.compilation}:{}),...(profile?{profile:o.report.profile}:{}),...(islands?{islands:o.report.islands}:{}),...(jointWarm?{jointWarm:o.report.jointWarm}:{}),...(residual?{residual:o.report.residual}:{}),...(kernel.startsWith('nucleus')?{nucleus:o.report.nucleus}:{}) ,...(accelerator?{accelerator:o.report.accelerator}:{})});
   if(first===null)first=o.report.beforeJ-change;last=o.report.afterJ;externalChangeJ+=change;
   work+=o.report.work;req(work<=20000000,'work cap');freeDriftJ+=o.report.freeDriftJ;impulseChangeJ+=o.report.impulseChangeJ;projectionChangeJ+=o.report.projectionChangeJ;

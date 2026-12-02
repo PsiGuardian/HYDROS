@@ -28,12 +28,35 @@ function inertia(b){if(b.shape.kind==='sphere')return axes.map(()=>.4*b.massKg*b
 let inertiaScope=null;
 // Axes are immutable during each private orientation's lifetime.
 let acceleratorScope=null;
-function bodyAxes(b){if(!acceleratorScope)return axes.map(v=>rotate(b.orientation,v));let a=acceleratorScope.axes.get(b.orientation);if(!a){a=axes.map(v=>rotate(b.orientation,v));acceleratorScope.axes.set(b.orientation,a);acceleratorScope.axisMisses++;}else acceleratorScope.axisHits++;return a;}
+// Explicit, private bounded cache: no mutable public geometry is trusted.
+const continuumContexts=new WeakMap();
+export function createContinuumContext(){const handle=Object.freeze({version:1});continuumContexts.set(handle,new Map());return handle;}
+export function checkContinuumContext(handle){check(handle===null||continuumContexts.has(handle),'continuum context');}
+const exactArray=(a,b)=>a.length===b.length&&a.every((x,i)=>Object.is(x,b[i]));
+function continuumEntry(b){
+ const s=acceleratorScope,cache=s?.context;if(!cache||b[convexData])return null;
+ let e=cache.get(b.id);if(!e){if(cache.size>=128)cache.delete(cache.keys().next().value);e={};cache.set(b.id,e);}
+ return e;
+}
+function continuumAxes(b){
+ const s=acceleratorScope,e=continuumEntry(b);if(!e)return axes.map(v=>rotate(b.orientation,v));
+ if(e.q&&exactArray(e.q,b.orientation)){s.persistentAxisHits++;return e.ax;}
+ if(e.q)s.axisInvalidations++;
+ e.q=b.orientation.slice();e.ax=axes.map(v=>rotate(b.orientation,v));return e.ax;
+}
+function continuumInertia(b){
+ const s=acceleratorScope,e=continuumEntry(b);if(!e)return inertia(b);
+ const dimensions=b.shape.kind==='sphere'?[b.shape.radiusM]:b.shape.halfM;
+ if(e.kind===b.shape.kind&&Object.is(e.mass,b.massKg)&&e.dimensions&&exactArray(e.dimensions,dimensions)){s.persistentInertiaHits++;return e.I;}
+ if(e.I)s.inertiaInvalidations++;
+ e.kind=b.shape.kind;e.mass=b.massKg;e.dimensions=dimensions.slice();e.I=inertia(b);return e.I;
+}
+function bodyAxes(b){if(!acceleratorScope)return axes.map(v=>rotate(b.orientation,v));let a=acceleratorScope.axes.get(b.orientation);if(!a){a=continuumAxes(b);acceleratorScope.axes.set(b.orientation,a);acceleratorScope.axisMisses++;}else acceleratorScope.axisHits++;return a;}
 function primitiveFrame(b){
  if(!inertiaScope)return {ax:axes.map(a=>rotate(b.orientation,a)),I:inertia(b)};
  let byShape=inertiaScope.frames.get(b.orientation);if(!byShape){byShape=new WeakMap();inertiaScope.frames.set(b.orientation,byShape);}
  let f=byShape.get(b.shape);if(f&&f.massKg===b.massKg){inertiaScope.hits++;return f;}
- f={ax:axes.map(a=>rotate(b.orientation,a)),I:inertia(b),massKg:b.massKg};byShape.set(b.shape,f);inertiaScope.misses++;return f;
+ f={ax:acceleratorScope?.continuum?bodyAxes(b):axes.map(a=>rotate(b.orientation,a)),I:acceleratorScope?.continuum?continuumInertia(b):inertia(b),massKg:b.massKg};byShape.set(b.shape,f);inertiaScope.misses++;return f;
 }
 function inverseI(b,v){if(b.fixed)return zero();if(b[convexData])return convexInverseI(b,v);const {ax,I}=primitiveFrame(b);if(numericScope){const p=dot(ax[0],v)/I[0],q=dot(ax[1],v)/I[1],t=dot(ax[2],v)/I[2];return [0,1,2].map(i=>((0+ax[0][i]*p)+ax[1][i]*q)+ax[2][i]*t);}return ax.reduce((s,a,i)=>add(s,mul(a,dot(a,v)/I[i])),zero());}
 function omega(b){return inverseI(b,b.angularMomentum);}
@@ -357,8 +380,8 @@ function islandSnapshot(bs,g,buffer=null){
 function stepRigidWorldCore(state,options,persistent=null,sweep=null){
  if(!sweep?.compiled&&(!sweep?.kernel||sweep.kernel==='reference'))return stepRigidWorldKernel(state,options,persistent,sweep);
  const previous=inertiaScope,priorNumeric=numericScope,priorAccel=acceleratorScope,scope={frames:new WeakMap(),hits:0,misses:0};
- const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,continuum:sweep.continuum,satCalls:0,clipCalls:0,projectionCalls:0,compiledScans:0,compiledFlights:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
- try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,compiledFlights:a.compiledFlights,...(a.continuum?{continuum:{satCalls:a.satCalls,clipCalls:a.clipCalls,projectionCalls:a.projectionCalls}}:{}),workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
+ const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,continuum:sweep.continuum,context:sweep.continuumContext?continuumContexts.get(sweep.continuumContext):null,persistentAxisHits:0,persistentInertiaHits:0,axisInvalidations:0,inertiaInvalidations:0,satCalls:0,clipCalls:0,projectionCalls:0,compiledScans:0,compiledFlights:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
+ try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,compiledFlights:a.compiledFlights,...(a.continuum?{continuum:{satCalls:a.satCalls,clipCalls:a.clipCalls,projectionCalls:a.projectionCalls,persistentAxisHits:a.persistentAxisHits,persistentInertiaHits:a.persistentInertiaHits,axisInvalidations:a.axisInvalidations,inertiaInvalidations:a.inertiaInvalidations}}:{}),workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
 }
 function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={},persistent=null,sweep=null){
  check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);const indices=sweep?.bodyIndices;if(indices)check(indices instanceof Map&&indices.size===s.bodies.length&&s.bodies.every((b,i)=>indices.get(b.id)===i),'compiled body indices');

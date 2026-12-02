@@ -68,3 +68,9 @@ test('CON-01/02/03: compiled primitive SAT, clipped face and projection preserve
   assert.ok(b.report.execution.some(x=>x.accelerator.continuum.satCalls>0&&x.accelerator.continuum.clipCalls>0&&x.accelerator.continuum.projectionCalls>0));
  }
 });
+
+test('CON-04/06: persistent context with compiled geometry preserves native repeated steps',async()=>{
+ const {createContinuumContext}=await import('../index.js');
+ const {state,options}=createCompilerPopulation(1),o={...options,islands:false,exactSleep:false,kernel:'nucleus-simd',accelerator:true,continuum:true},context=createContinuumContext();
+ let a=state,b=structuredClone(state);for(let i=0;i<5;i++){a=p.step(a,o).state;b=p.step(b,{...o,continuumContext:context}).state;assert.deepEqual(a,b);}
+});

@@ -26,6 +26,7 @@ function validate(s){
  if(j.kind!=='ball'){const bound=j.kind==='hinge'?3:100;req(unitVec(j.axisALocal)&&unitVec(j.axisBLocal)&&unitVec(j.refALocal)&&unitVec(j.refBLocal)&&Math.abs(dot(j.axisALocal,j.refALocal))<1e-8&&Math.abs(dot(j.axisBLocal,j.refBLocal))<1e-8&&num(j.min,-bound,0)&&num(j.max,0,bound)&&j.min<j.max&&num(j.limitTolerance,1e-5,.05)&&num(j.maxAxisErrorRad,.001,.2),'axis or limits');}
  }return ids;
 }
+export function validateArticulatedSnapshot(s){validate(s);}
 export function createArticulatedWorld(config){const s={...createConvexHybridWorld(config),version:7,joints:[]};validate(s);return s;}
 export function attachArticulatedJoint(state,c){
  const ids=validate(state),a=ids.get(c?.a),b=ids.get(c?.b);req(a&&b&&a!==b&&id(c.id)&&state.joints.length<32,'identity');

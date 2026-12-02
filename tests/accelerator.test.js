@@ -29,3 +29,15 @@ function checkGrip(reference,out,state){
 test('ACC-06: point and angular grips compile with native energy and cap witnesses',()=>{
  for(const kind of ['grip','hinge']){const s=gripFixture(kind),o={durationS:.004,actuationSteps:2,iterations:32,skinM:.001},a=p.step(s,{...o,kernel:'scalar'}),b=p.step(s,{...o,kernel:'nucleus',accelerator:true});checkGrip(a,b,s);assert.throws(()=>p.step(s,{...o,kernel:'nucleus'}),/active grips unsupported/);}
 });
+
+test('CON-04/05: private persistent primitive cache preserves state and invalidates on changed mass/shape',async()=>{
+ const {createContinuumContext}=await import('../index.js');
+ const context=createContinuumContext(),{state,options}=createCompilerPopulation(1),o={...options,islands:false,exactSleep:false,kernel:'nucleus',accelerator:true,continuum:true};
+ const a=p.step(state,o),b=p.step(state,{...o,continuumContext:context});assert.deepEqual(a.state,b.state);
+ const again=p.step(state,{...o,continuumContext:context});assert.deepEqual(again.state,a.state);
+ assert.ok(again.report.execution.some(x=>x.accelerator.continuum.persistentInertiaHits>0));
+ const s=structuredClone(state);s.bodies.find(b=>!b.fixed).massKg*=1.1;
+ const changed=p.step(s,{...o,continuumContext:context});assert.deepEqual(changed.state,p.step(s,o).state);
+ assert.ok(changed.report.execution.some(x=>x.accelerator.continuum.inertiaInvalidations>0));
+ assert.throws(()=>p.step(state,{...o,continuumContext:{version:1}}),/continuum context/);
+});

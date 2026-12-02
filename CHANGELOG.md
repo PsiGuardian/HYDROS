@@ -109,3 +109,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - ACCELERATOR interleaved differential population/profile/worker benchmarks and full-gait real-time qualification.
 
 - CONTINUUM optional compiled box SAT, face clipping and sequential projection, native checks and legacy fallback.
+
+- CONTINUUM explicit bounded persistent primitive frame cache with exact invalidation; validation separated from discarded observations.
