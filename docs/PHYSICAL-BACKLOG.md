@@ -190,3 +190,5 @@ EFF-07/08: opt-in native optimization flags wired to STABILITAS; complete-gait d
 EFF-01–08 measured results and residual gates: [EFFICIENTIA-VALIDATION.md](EFFICIENTIA-VALIDATION.md). Whole gait final-state equality, 1.78x measured elapsed gain; still 9.42x slower than real time. No stable promotion.
 
 CMP-01/02/03/05/07 initial increment: compact scratch, directional rows and masses, experimental f64 dot kernel. Full block compilation remains open; see COMPILATOR-v1.md.
+
+CMP-04/06: optional bounded joint warm guesses within public step, energy nonincrease admission; residual-based island stopping with explicit dimensional tolerances. General persistent warm cache and rigorous bounds remain open.

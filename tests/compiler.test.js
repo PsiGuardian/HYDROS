@@ -12,3 +12,16 @@ test('CMP-01/03/05/07: compact scratch and directional mass cache preserve nativ
  const s=createStabilitasFixture().event.mechanics,o={durationS:.004,actuationSteps:2,iterations:48,skinM:.001,compiled:true,islands:true,exactSleep:true,contractions:s.joints.map(j=>({jointId:j.id,positive:.2,negative:0,activationCostW:.1}))};
  const a=p.step(s,o);for(const kernel of ['scalar','wasm']){const b=p.step(s,{...o,kernel});assert.deepEqual(strip(b),strip(a));assert.ok(b.report.execution.some(e=>e.compilation.compiledDirectionalRows>0));}
 });
+
+const z=[0,0,0],body=(id,pos,extra={})=>({id,positionM:pos,massKg:1,fixed:false,velocityMps:z,angularMomentum:z,orientation:[1,0,0,0],shape:{kind:'sphere',radiusM:.125},friction:0,restitution:0,...extra});
+test('CMP-04: bounded joint warm guesses preserve momentum, accounting and replay',()=>{
+ let s=p.create({gravityMps2:[0,0,0],bodies:[body('a',z,{velocityMps:[-.1,0,0]}),body('b',[.25,0,0])],actuators:[{body:'a',maxForceN:100,maxTorqueNm:10,workUJ:1e6}]});
+ s=p.attachJoint(s,{ownerBody:'a',id:'j',a:'a',b:'b',kind:'ball',contactIndex:0,maxForceN:100,maxTorqueNm:10,maxGapM:.01});
+ const opts={durationS:.004,actuationSteps:4,iterations:32,skinM:.001,kernel:'scalar',jointWarm:true,wrenches:[{body:'a',forceN:[-1,0,0],torqueNm:z}]};
+ const o=p.step(s,opts);assert.deepEqual(o,p.step(structuredClone(s),opts));assert.ok(o.report.execution.some(e=>e.jointWarm.accepted>0));assert.ok(o.report.execution.every(e=>e.jointWarm.energyChangeJ<=0));assert.ok(Math.abs(o.state.bodies.reduce((n,b)=>n+b.velocityMps[0],0)+.104)<1e-10);assert.ok(Math.abs(o.report.closureJ)<1e-10);
+});
+test('CMP-06: measured residual gate skips converged loaded contact and rejects invalid settings',()=>{
+ const s=p.create({gravityMps2:[0,-10,0],bodies:[body('floor',[0,-.125,0],{fixed:true,shape:{kind:'box',halfM:[2,.125,2]}}),body('a',[0,.125,0])],actuators:[]});
+ const opts={durationS:.004,iterations:48,skinM:.001,kernel:'scalar',islands:true},tol={minIterations:2,linearMps:1e-8,angularRadps:1e-8,frictionImpulseNs:1e-8};
+ const a=p.step(s,opts),b=p.step(s,{...opts,residual:tol});assert.deepEqual(a.state,b.state);assert.ok(b.report.execution.some(e=>e.residual.stoppedIslands>0));assert.ok(b.report.execution.every(e=>e.residual.maxAcceptedLinearMps<=tol.linearMps));assert.ok(b.report.work<a.report.work);assert.throws(()=>p.step(s,{...opts,residual:{...tol,minIterations:99}}),/residual options/);
+});
