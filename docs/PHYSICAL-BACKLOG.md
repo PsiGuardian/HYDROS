@@ -145,3 +145,5 @@ M-01/M-02: dynamicPhysicalWorldPort v3 binds native actors to material-backed mo
 M-01–M-04 increment: actuatedManipulationPort v1 / snapshot v6 with sampled force/torque work ledger, multipoint grips, reduced hinge angular rows and native tool pushing. Continuous convergence, joint limits, material binding and calibrated tool geometry remain open.
 
 M-01–M-04 integration: actuatedPhysicalWorldPort v4 / physicalObservationPortV4; native ledger mirror and grouped constraints, sampled wrench advance. General articulated locomotion, convergence, tool transformations and consumer validation remain open.
+
+M-01–M-04 / L-01 increment: articulatedWorldPort v1 / snapshot v7, native ball/hinge/slider constraints and reciprocal motor ledgers. Drift, long-duration convergence, material binding, anatomical integration and general mechanisms remain open.

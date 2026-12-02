@@ -57,3 +57,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Sampled funded force/torque actuation, multipoint grips and reduced contact-admitted hinges in shared solver (experimental snapshot v6).
 
 - Actuated physical world v4 / observation v4 candidate with native actor-funded wrench transactions, grouped multipoint constraints and pivot observations.
+
+- Articulated world v1 experimental: contact-admitted ball/hinge/slider constraints, passive bounded limits, reciprocal funded motors and chain observations.
