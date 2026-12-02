@@ -178,7 +178,7 @@ function bodyExtent(b){return b[convexData]?.extent??(b.shape.kind==='sphere'?b.
 function isConvexPair(a,b){return !!(a[convexData]||b[convexData]);}
 function worldBody(b){const x=normalize(b);check(num(b.friction,0,2)&&num(b.restitution,0,1),'coefficients');return {...x,friction:b.friction,restitution:b.restitution};}
 export function createRigidWorld(config){return makeWorld(config,false);}
-function makeWorld(config,convex){check(config&&Array.isArray(config.bodies)&&config.bodies.length<=2048&&vec(config.gravityMps2,3,-100,100),'world');const bodies=Array.from(config.bodies,convex?convexWorldBody:worldBody);check(new Set(bodies.map(b=>b.id)).size===bodies.length,'duplicate');return {version:1,timeS:0,gravityMps2:config.gravityMps2.slice(),bodies};}
+function makeWorld(config,convex){check(config&&Array.isArray(config.bodies)&&config.bodies.length<=2048&&vec(config.gravityMps2,3,-100,100),'world');const bodies=Array.from(config.bodies,convex?convexWorldBody:worldBody);check(new Set(bodies.map(b=>b.id)).size===bodies.length,'duplicate');return {version:1,timeS:0,gravityMps2:config.gravityMps2.slice(),bodies,...(config.populationProfile==='multitudo-v1'?{populationProfile:config.populationProfile}:{})};}
 function totalEnergy(bs,g){return bs.reduce((s,b)=>s+energy(b)-(b.fixed?0:b.massKg*dot(g,b.positionM)),0);}
 // Signed separation lower bound: exact for spheres outside boxes; separating
 // projection gap for cuboids. A positive gap bounds Euclidean separation below.
@@ -473,6 +473,8 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   const js=jointRows(s.bodies,sweep?.joints,h,jointStats,charge,indices,sweep?.equilibrium);
   if(sweep?.jointWarmCache)warmJointRows(s.bodies,js,sweep.jointWarmCache,jointWarmStats,charge);
   const groups=sweep?.islands?constraintIslands(s.bodies,cs,gs,ars,js,charge):null;
+  if(groups&&sweep.islandIterationRequests){for(const g of groups){g.iterationBudget=Math.max(...g.bodies.map(i=>Object.hasOwn(sweep.islandIterationRequests,s.bodies[i].id)?sweep.islandIterationRequests[s.bodies[i].id]:iterations));}}
+  if(groups&&sweep.islandIterationRequests){const snapshot=groups.map(g=>({bodyIds:g.bodies.map(i=>s.bodies[i].id),iterations:g.iterationBudget}));islandStats.lastPartition=snapshot;islandStats.maxRequestedIterations=Math.max(islandStats.maxRequestedIterations??0,...snapshot.map(g=>g.iterations));islandStats.localSkippedPasses??=0;}
   if(groups){islandStats.islandsBuilt+=groups.length;for(const g of groups)islandStats.maxMobileBodies=Math.max(islandStats.maxMobileBodies,g.bodies.length);}
   mark('rowsMs');
   const contactPass=c=>{charge(1);let a=s.bodies[c.i],b=s.bodies[c.j];const {ra,rb,normal:n}=c;
@@ -496,6 +498,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   }else for(let iter=0;iter<iterations;iter++){
    if(!groups){pass([cs,gs,ars,js]);continue;}
    for(const g of groups){
+    if(g.iterationBudget!==undefined&&iter>=g.iterationBudget){islandStats.localSkippedPasses++;continue;}
     if(g.asleep){islandStats.skippedPasses++;continue;}
     islandStats.passes++;
     const canSleep=sweep.exactSleep&&!g.rows[1].length&&!g.rows[2].length;

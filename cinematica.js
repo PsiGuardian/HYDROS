@@ -31,7 +31,7 @@ export function compileCinematicaTopology(s){
 function resolveTopology(s,handle){if(handle===null)return null;const p=topologyPlans.get(handle);req(p&&p.signature===topologySignature(s),'stale or foreign topology plan');return p;}
 
 export function stepCinematica(s,{contractions=[],topology=null,...options}={}){
- validate(s);const plan=resolveTopology(s,topology);req(Array.isArray(contractions)&&contractions.length<=32&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
+ validate(s);const plan=resolveTopology(s,topology);req(Array.isArray(contractions)&&contractions.length<=(s.populationProfile==='multitudo-v1'?256:32)&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
  // Independent dimensionless activation of two opposing effort generators.
  // Coactivation is charged explicitly; it is not physiological reserve conversion.
  req(Array.isArray(options.wrenches??[]),'wrenches');

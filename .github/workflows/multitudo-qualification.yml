@@ -1,0 +1,27 @@
+name: MULTITUDO qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'multitudo.js'
+      - 'examples/multitudo-benchmark.js'
+      - 'examples/societas-fixture.js'
+      - 'tests/multitudo.test.js'
+      - '.github/workflows/multitudo-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualification:
+    strategy:
+      fail-fast: false
+      matrix:
+        count: [4, 8, 16, 32]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: matrix.count == 4
+        run: node --test tests/multitudo.test.js
+      - run: node examples/multitudo-benchmark.js ${{ matrix.count }} 4
