@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,regeneratioPort as reg,perfusioPort as prf,physicalObservationPortV5 as obs} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,regeneratioPort as reg,perfusioPort as prf,physicalObservationPortV5 as obs,vascularisPort as vas} from '../index.js';
 const z=[0,0,0],shape=g=>({kind:'box',halfM:[.05,.05+g*.00005,.05]});
 function createPulsatioFixture({workUJ=1000000,headPa=1000}={}){
  const reg=new HydrosMaterials();for(const [id,density] of [['matrix',2000],['water',1000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -123,4 +123,45 @@ test('DIF-08: underfunded or oversized restoration is atomically refused',()=>{
  const {s,law}=structuralFixture(79),snap=JSON.stringify(s),command=cmd(s,'restore-link','restore-structural-link',{actor:'agent',networkId:'ring',bodyId:'b',linkId:'tissue-link',areaM2:.002,thicknessM:.001,law});
  assert.throws(()=>pw.step(s,command),/local structural repair reserve/);assert.equal(JSON.stringify(s),snap);
  const rich=structuralFixture().s;assert.throws(()=>pw.step(rich,{...command,expectedRevision:rich.revision,areaM2:.004}),/repair cannot exceed prior capacity/);
+});
+
+const functionProfile={roles:['tissue','reservoir'],targetWorkUJ:[8000,2000],vitalRateUJPerS:[200,600]};
+test('DIF-09: functional specialization changes physical demand and pump head without minting work',()=>{
+ const s=differentiationFixture(),c=difSplit(s),snap=JSON.stringify(s),a=pw.step(s,c).state;
+ const specialized={...c,vascularPartition:{...c.vascularPartition,differentiation:functionProfile}};
+ const b=pw.step(s,specialized).state;
+ assert.equal(JSON.stringify(s),snap);
+ assert.equal(vas.observe(b,'ring').compartments.find(x=>x.bodyId==='child').role,'reservoir');
+ assert.equal(prf.observe(a,'ring').regionalRemainingUJ,prf.observe(b,'ring').regionalRemainingUJ);
+ const aa=tick(a,'plain').state,bb=tick(b,'specialized').state,regions=prf.observe(bb,'ring').regions.filter(x=>['b','child'].includes(x.bodyId));
+ assert.deepEqual(regions.map(x=>x.vitalDueUJ),[25,75]);assert.deepEqual(regions.map(x=>x.targetWorkUJ),[8000,2000]);
+ assert.equal(aa.matter.actors[0].workUJ,bb.matter.actors[0].workUJ);
+ assert.ok(vas.plan(bb,'ring').candidates.find(x=>x.edgeId==='ab').headPa>vas.plan(aa,'ring').candidates.find(x=>x.edgeId==='ab').headPa);
+ assert.deepEqual(pw.restore(pw.checkpoint(bb)),bb);
+ assert.throws(()=>pw.step(s,{...specialized,vascularPartition:{...specialized.vascularPartition,differentiation:{...functionProfile,vitalRateUJPerS:[200,601]}}}),/functional allocation conservation/);
+ assert.equal(JSON.stringify(s),snap);
+});
+test('DIF-10: 32 differentiated divisions and fusions, 64 active vascular samples and conservative regional histories',()=>{
+ const cfg=structuredClone(differentiationFixture().genesis);
+ cfg.vascularPolicy[0].pump.headPa=1;
+ cfg.vascularPolicy[0].compartments.forEach(c=>c.minG=24);
+ let s=pw.create(cfg);const initial=s.matter.actors[0].workUJ;
+ for(let i=0;i<32;i++){
+  const child='child-'+i,seam='seam-'+i,flow='flow-'+i,c=difSplit(s);
+  delete c.partitionRatio;
+  s=pw.step(s,{...c,id:'split-'+i,newBodyId:child,seamJointId:seam,vascularPartition:{...c.vascularPartition,seamEdgeId:flow,differentiation:functionProfile}}).state;
+  for(let j=0;j<2;j++){
+   s=tick(s,2*i+j).state;
+   assert.equal(vas.plan(s,'ring').selected,null);
+   s=pw.step(s,cmd(s,'sample-'+(2*i+j),'circulate-material',{networkId:'ring'})).state;
+  }
+  s=pw.step(s,cmd(s,'fuse-'+i,'merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:child,seamJointId:seam})).state;
+  assert.equal(prf.observe(s,'ring').regions.find(x=>x.bodyId==='b').vitalDueUJ,200*(i+1));
+  assert.equal(s.matter.actors[0].workUJ,initial-200*(i+1));
+  assert.deepEqual(pw.audit(s).constituentG,[8000,200]);
+ }
+ const v=vas.observe(s,'ring');assert.equal(v.ledger.samples,64);assert.equal(v.ledger.pumpSamples,32);assert.equal(v.ledger.retiredEdgeTransportG.length,32);
+ assert.equal(prf.observe(s,'ring').regions.find(x=>x.bodyId==='b').remainingUJ,3600);
+ assert.equal(reg.observe(s,'ring').regions.find(x=>x.bodyId==='b').damage,1000);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });

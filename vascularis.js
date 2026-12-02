@@ -1,5 +1,5 @@
 import {convexWorldManifold} from './rigid-contact.js';
-import {partitionFraction,partitionInteger} from './differentiatio.js';
+import {partitionFraction,partitionInteger,validateDifferentiation} from './differentiatio.js';
 import {exposureAt} from './perturbatio.js';
 import {vascularAttenuation} from './aeternitas.js';
 import {observePerfusio,perfusioHead,regionalFlowBudget,migratePerfusioPartition,auditPerfusio} from './perfusio.js';
@@ -163,7 +163,7 @@ export function reconfigureVascularEdges(s,c){
 function partitionedNetwork(s,n,q){
  req(s.genesis.perturbatioPolicy===undefined&&!s.genesis.aeternitasPolicy?.some(x=>x.networkId===n.id),'aeternitas or perturbation migration not implemented');
  const c=n.compartments.find(x=>x.bodyId===q.bodyId);
- req(keys(q,['networkId','bodyId','newBodyId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps','partitionRatio'])&&c&&id(q.newBodyId)&&!n.compartments.some(x=>x.bodyId===q.newBodyId)&&id(q.seamEdgeId)&&!n.edges.some(e=>e.id===q.seamEdgeId)&&Array.isArray(q.childEdgeIds)&&new Set(q.childEdgeIds).size===q.childEdgeIds.length&&q.childEdgeIds.every(id=>n.edges.some(e=>e.id===id&&(e.a===q.bodyId||e.b===q.bodyId)))&&num(q.conductanceGPerPaS,1e-9,1e3)&&num(q.maxRateGps,1e-6,1e6),'partition declaration');
+ req(keys(q,['networkId','bodyId','newBodyId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps','partitionRatio','differentiation','splitTimeS'])&&c&&id(q.newBodyId)&&!n.compartments.some(x=>x.bodyId===q.newBodyId)&&id(q.seamEdgeId)&&!n.edges.some(e=>e.id===q.seamEdgeId)&&Array.isArray(q.childEdgeIds)&&new Set(q.childEdgeIds).size===q.childEdgeIds.length&&q.childEdgeIds.every(id=>n.edges.some(e=>e.id===id&&(e.a===q.bodyId||e.b===q.bodyId)))&&num(q.conductanceGPerPaS,1e-9,1e3)&&num(q.maxRateGps,1e-6,1e6),'partition declaration');
  let left,right;
  if(q.partitionRatio===undefined){
   req([c.referenceG,c.minG,c.maxG].every(g=>g%2===0)&&c.stiffnessPaPerG<=5e5,'exact compartment pressure partition');
@@ -173,6 +173,12 @@ function partitionedNetwork(s,n,q){
   left={...c,referenceG:r0,minG:m0,maxG:x0,stiffnessPaPerG:c.stiffnessPaPerG/f};
   right={...c,bodyId:q.newBodyId,referenceG:r1,minG:m1,maxG:x1,stiffnessPaPerG:c.stiffnessPaPerG/(1-f)};
  }
+ if(q.differentiation!==undefined){
+  const base=s.genesis.perfusioPolicy?.find(p=>p.networkId===n.id)?.regions.find(r=>r.bodyId===q.bodyId);
+  const d=validateDifferentiation(q.differentiation,base);
+  req(num(q.splitTimeS,0,s.mechanics.timeS),'functional split clock');
+  left.role=d.roles[0];right.role=d.roles[1];
+ }else req(q.splitTimeS===undefined,'undeclared functional clock');
  const compartments=n.compartments.flatMap(x=>x.bodyId===q.bodyId?[left,right]:[x]);
  const edges=n.edges.map(e=>q.childEdgeIds.includes(e.id)?{...e,a:e.a===q.bodyId?q.newBodyId:e.a,b:e.b===q.bodyId?q.newBodyId:e.b}:e);
  let a=q.bodyId,b=q.newBodyId;
@@ -199,10 +205,10 @@ export function preparePassivePartition(s,c){
  if(c.vascularPartition===undefined)return null;
  auditVascularLedger(s);
  const q=c.vascularPartition;
- req(keys(q,['networkId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps']),'partition proposal');
+ req(keys(q,['networkId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps','differentiation']),'partition proposal');
  const n=declarations(s).find(n=>n.id===q.networkId),r=s.vascular.find(r=>r.networkId===q.networkId);
  req(n&&r&&n.actorId===c.actor&&!s.vascularPartitions?.some(p=>p.networkId===n.id)&&!s.vascularTopology?.some(p=>p.networkId===n.id)&&r.lastTimeS===s.mechanics.timeS,'partition requires base network sample boundary');
- const partition={...copy(q),bodyId:c.bodyId,newBodyId:c.newBodyId,...(c.partitionRatio!==undefined?{partitionRatio:copy(c.partitionRatio)}:{})};
+ const partition={...copy(q),bodyId:c.bodyId,newBodyId:c.newBodyId,...(c.partitionRatio!==undefined?{partitionRatio:copy(c.partitionRatio)}:{}),...(q.differentiation!==undefined?{splitTimeS:s.mechanics.timeS}:{})};
  req(!s.journal.some(j=>j.receipt.kind==='split-anatomical-body'&&j.receipt.result.vascularMigration?.partition?.networkId===n.id&&j.receipt.result.vascularMigration.partition.seamEdgeId===q.seamEdgeId),'fresh vascular seam identity');
  const next=partitionedNetwork(s,n,partition);
  return {partition,n,next,storageBeforeJ:passiveStorage(s,n),ledgerBefore:copy(r),pressureBeforePa:compartment(s,n,n.compartments.find(x=>x.bodyId===c.bodyId)).pressurePa};

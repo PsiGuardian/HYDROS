@@ -76,3 +76,17 @@ export function mergeRigidBoxMotion(a,b,centre){
  const p=scale(a.velocityMps,a.massKg),q=scale(b.velocityMps,b.massKg);
  return {velocityMps:scale(vadd(p,q),1/(a.massKg+b.massKg)),angularMomentum:vadd(vadd(a.angularMomentum,b.angularMomentum),vadd(cross3(vsub(a.positionM,centre),p),cross3(vsub(b.positionM,centre),q)))};
 }
+
+ // Functional allocation affects future demand, not the historical debit.
+export function validateDifferentiation(d,base){
+ const pair=(a,max,min)=>Array.isArray(a)&&a.length===2&&a.every(x=>Number.isSafeInteger(x)&&x>=min&&x<=max);
+ req(d&&typeof d==='object'&&Object.keys(d).length===3&&Array.isArray(d.roles)&&d.roles.length===2&&d.roles[0]!==d.roles[1]&&d.roles.every(r=>['intake','tissue','residue','reservoir'].includes(r))&&base&&pair(d.targetWorkUJ,1e15,1)&&pair(d.vitalRateUJPerS,1e9,0)&&d.targetWorkUJ[0]+d.targetWorkUJ[1]===base.targetWorkUJ&&d.vitalRateUJPerS[0]+d.vitalRateUJPerS[1]===base.vitalRateUJPerS,'functional allocation conservation');
+ return d;
+}
+export function differentiatedCumulative(total,atSplit,ratio,rates){
+ req(Number.isSafeInteger(total)&&Number.isSafeInteger(atSplit)&&total>=atSplit&&atSplit>=0&&rates.length===2&&rates.every(x=>Number.isSafeInteger(x)&&x>=0&&x<=1e9),'functional demand clock');
+ const h=partitionCumulative(atSplit,ratio),increment=total-atSplit,rate=rates[0]+rates[1];
+ req(rate>0||increment===0,'zero rate demand');
+ const left=rate?Number(BigInt(increment)*BigInt(rates[0])/BigInt(rate)):0;
+ return [h[0]+left,h[1]+increment-left];
+}

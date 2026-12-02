@@ -1,6 +1,6 @@
 // PERFUSIO: regional allocations of one native actor work reserve, in integer uJ.
 import {rhythmosContractionAmplitude} from './rhythmos.js';
-import {partitionRegionalRecord,mergeRegionalRecords,partitionCumulative,regionalPartitionRatio} from './differentiatio.js';
+import {partitionRegionalRecord,mergeRegionalRecords,partitionCumulative,regionalPartitionRatio,validateDifferentiation,differentiatedCumulative} from './differentiatio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS PERFUSIO: '+m)};
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
 const bounded=(x,max)=>nat(x)&&x<=max;
@@ -23,7 +23,12 @@ export function effectivePerfusioPolicy(s,networkId){
  const n=s.genesis?.perfusioPolicy?.find(x=>x.networkId===networkId);if(!n)return null;
  const q=s.vascularPartitions?.find(x=>x.networkId===networkId);if(!q)return n;
  req(n.regions.some(r=>r.bodyId===q.bodyId),'partition source policy');
- const regions=n.regions.flatMap(r=>r.bodyId===q.bodyId?partitionRegionalRecord(r,q,policyFields):[r]);
+ const regions=n.regions.flatMap(r=>{
+  if(r.bodyId!==q.bodyId)return [r];
+  if(!q.differentiation)return partitionRegionalRecord(r,q,policyFields);
+  const d=validateDifferentiation(q.differentiation,r);
+  return partitionRegionalRecord(r,q,['initialWorkUJ']).map((child,i)=>({...child,targetWorkUJ:d.targetWorkUJ[i],vitalRateUJPerS:d.vitalRateUJPerS[i]}));
+ });
  req(regions.every(r=>bounded(r.initialWorkUJ,1e15)&&bounded(r.targetWorkUJ,1e15)&&r.targetWorkUJ>0&&bounded(r.vitalRateUJPerS,1e9)),'partition region policy');
  return {...n,regions};
 }
@@ -31,7 +36,9 @@ function dueAt(s,n,d){
  const q=s.vascularPartitions?.find(x=>x.networkId===n.networkId&&(x.bodyId===d.bodyId||x.newBodyId===d.bodyId));
  if(!q)return Math.floor(s.mechanics.timeS*d.vitalRateUJPerS);
  const base=s.genesis.perfusioPolicy.find(x=>x.networkId===n.networkId).regions.find(r=>r.bodyId===q.bodyId);
- return partitionCumulative(Math.floor(s.mechanics.timeS*base.vitalRateUJPerS),regionalPartitionRatio(q))[d.bodyId===q.bodyId?0:1];
+ const total=Math.floor(s.mechanics.timeS*base.vitalRateUJPerS),ratio=regionalPartitionRatio(q),i=d.bodyId===q.bodyId?0:1;
+ if(q.differentiation)return differentiatedCumulative(total,Math.floor(q.splitTimeS*base.vitalRateUJPerS),ratio,q.differentiation.vitalRateUJPerS)[i];
+ return partitionCumulative(total,ratio)[i];
 }
 export function migratePerfusioPartition(s,q,merge=false){
  const l=s.perfusion?.find(n=>n.networkId===q.networkId);if(!l)return null;
