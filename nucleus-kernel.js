@@ -7,9 +7,23 @@ const ROW=43,LANES=16;
 const load=(a,i)=>V(a[i],a[i+1],a[i+2]),mat=(a,i,v)=>V(dot(load(a,i),v),dot(load(a,i+3),v),dot(load(a,i+6),v));
 // Compile 3x12 point Jacobian response J M^-1 J^T and angular 3x3 response.
 // The geometry and tensor are fixed only during the native iteration phase.
-export function packNativeConstraints(bodies,contacts,joints,inverseI){
+export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=null,mode=null){
  const n=bodies.length,m=contacts.length+joints.length;req(n>0&&n<=2048&&m<=100000,'packed capacity');
- const state=new Float64Array(n*LANES),rows=new Float64Array(m*ROW);
+ const sn=n*LANES,rn=m*ROW;
+ let state,rows,direct=null;
+ if(workspace){
+  const x=native.get(mode);
+  if(x){const start=Math.ceil(x.__heap_base.value/8)*8,rowStart=start+sn*8,end=rowStart+rn*8;
+   req(end<=128*1024*1024,'wasm memory cap');
+   if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
+   state=new Float64Array(x.memory.buffer,start,sn);rows=new Float64Array(x.memory.buffer,rowStart,rn);direct={x,start,rowStart};
+  }else{
+   if(!workspace.state||workspace.state.length<sn){workspace.state=new Float64Array(sn);workspace.allocations++;}
+   if(!workspace.rows||workspace.rows.length<rn){workspace.rows=new Float64Array(rn);workspace.allocations++;}
+   state=workspace.state.subarray(0,sn);rows=workspace.rows.subarray(0,rn);
+  }
+  workspace.samples++;if(direct)workspace.directBytes+=state.byteLength+rows.byteLength;
+ }else{state=new Float64Array(sn);rows=new Float64Array(rn);}
  const tensors=bodies.map((b,i)=>{
   const t=transpose(ax.map(x=>inverseI(b,x))),im=b.fixed?0:1/b.massKg;
   [ ...b.velocityMps,...b.angularMomentum,im,...t.flat()].forEach((x,k)=>state[k*n+i]=x);
@@ -24,7 +38,7 @@ export function packNativeConstraints(bodies,contacts,joints,inverseI){
  };
  contacts.forEach((c,k)=>compile(c,k,0));joints.forEach((c,k)=>compile(c,k+contacts.length,{ball:1,hinge:2,slider:3}[c.j.kind]));
  req(state.every(Number.isFinite)&&rows.every(Number.isFinite),'finite packed coefficients');
- return {n,m,state,rows};
+ return {n,m,state,rows,direct};
 }
 function solveJS(p,iterations,block=false){
  const {n,m,state:s,rows:r}=p,get=(i,k)=>V(s[k*n+i],s[(k+1)*n+i],s[(k+2)*n+i]),set=(i,k,a)=>{s[k*n+i]=a[0];s[(k+1)*n+i]=a[1];s[(k+2)*n+i]=a[2];},inv=(i,a)=>V(dot(get(i,7),a),dot(get(i,10),a),dot(get(i,13),a)),omega=i=>inv(i,get(i,3));
@@ -71,6 +85,7 @@ export function solvePackedConstraints(p,iterations,mode){
  let execution=null;
  if(mode==='nucleus-parallel'){req(parallel,'parallel backend not installed');execution=parallel(p,iterations);}
  else if(mode==='nucleus'||mode==='nucleus-block')solveJS(p,iterations,mode==='nucleus-block');
+ else if(p.direct){const {x,start,rowStart}=p.direct;req(native.get(mode)===x&&x.solve(start,p.n,rowStart,p.m,iterations)===0,'native kernel refused');}
  else{const x=native.get(mode);req(x,'trusted wasm kernel not installed');const start=Math.ceil(x.__heap_base.value/8)*8,rowStart=start+p.state.byteLength,end=rowStart+p.rows.byteLength;
   req(end<=128*1024*1024,'wasm memory cap');if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
   const s=new Float64Array(x.memory.buffer,start,p.state.length),r=new Float64Array(x.memory.buffer,rowStart,p.rows.length);s.set(p.state);r.set(p.rows);
