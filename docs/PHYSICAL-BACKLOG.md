@@ -244,3 +244,5 @@ EQU-08 follow-up confirmed: 454 native and 10 WASM tests pass; 247/256 achieved,
 PER-01–04: optional continuous stride and support feedback, predicted envelope recovery, native witnesses and hard caps retained. See PERPETUITAS-v1.md.
 
 PER-06: exact per-solve kinetic memoization in serial packed stabilization, native work witnesses unchanged.
+
+PER-07/08: dedicated endurance target jobs and synchronized isolated ensemble, native shared-world population control remains open. Targets are not achievements until measured.

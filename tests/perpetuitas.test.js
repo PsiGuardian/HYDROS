@@ -24,3 +24,13 @@ test('PER-05: physical relaxation on gait preserves budget and deterministic rep
  assert.deepEqual(a,b);assert.equal(a.receipt.workUJ,a.state.event.mechanics.actuators[0].spentUJ);assert.ok(Math.abs(a.receipt.solver.closureJ)<1e-8);
  assert.throws(()=>p.create(s.event.mechanics,s.event.profile,{...s.config,perpetuitas:{...config,supportMaxOffsetM:.02}}),/support correction range|support vs lift target/);
 });
+
+import {perpetuitasEnsemblePort as ensemble} from '../index.js';
+test('PER-08: ensemble shares a clock, reconciles member ledgers and refuses atomically',()=>{
+ const a=make(),b=make(),s=ensemble.create([{id:'a',state:a},{id:'b',state:b}]);
+ const before=JSON.stringify(s),o=ensemble.step(s,[opts,opts]);
+ assert.equal(JSON.stringify(s),before);assert.equal(o.state.tick,1);assert.equal(o.state.members[0].state.event.mechanics.timeS,o.state.members[1].state.event.mechanics.timeS);
+ assert.deepEqual(o.state.members[0].state,p.step(a,opts).state);assert.deepEqual(o.state.members[1].state,p.step(b,opts).state);
+ assert.equal(o.report.workUJ,o.state.members.reduce((n,m)=>n+m.state.event.mechanics.actuators[0].spentUJ,0));
+ assert.throws(()=>ensemble.step(s,[opts,{...opts,equilibrium:{relaxationS:0}}]),/equilibrium options/);assert.equal(JSON.stringify(s),before);
+});

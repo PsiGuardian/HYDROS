@@ -35,7 +35,8 @@
     "benchmark:nucleus": "node examples/nucleus-benchmark.js",
     "benchmark:accelerator": "node examples/accelerator-benchmark.js",
     "benchmark:continuum": "node examples/continuum-benchmark.js",
-    "benchmark:equilibrium": "node examples/equilibrium-benchmark.js"
+    "benchmark:equilibrium": "node examples/equilibrium-benchmark.js",
+    "benchmark:perpetuitas": "node examples/perpetuitas-benchmark.js"
   },
   "engines": {
     "node": ">=20"

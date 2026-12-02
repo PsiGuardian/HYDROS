@@ -1,0 +1,33 @@
+name: PERPETUITAS qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/perpetuitas-benchmark.js'
+      - 'perpetuitas-ensemble.js'
+      - 'locomotio-event.js'
+      - 'native/nucleus.c'
+      - 'nucleus-kernel.js'
+      - 'tests/perpetuitas.test.js'
+      - 'tests/nucleus-wasm.check.js'
+  workflow_dispatch:
+jobs:
+  qualification:
+    strategy:
+      fail-fast: false
+      matrix:
+        campaign: [short, '256', '1024', '4096']
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y clang lld
+      - run: npm run build:nucleus
+        env:
+          CLANG: /usr/bin/clang
+      - if: matrix.campaign == 'short'
+        run: npm run test:nucleus-wasm && node --test tests/perpetuitas.test.js
+      - run: npm run benchmark:perpetuitas -- ${{ matrix.campaign }}

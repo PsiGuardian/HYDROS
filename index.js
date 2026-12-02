@@ -97,3 +97,5 @@ export * from './efficientia.js';
 export * from './numeric-kernel.js';
 
 export {installNucleusWasm} from './nucleus-kernel.js';
+
+export * from './perpetuitas-ensemble.js';

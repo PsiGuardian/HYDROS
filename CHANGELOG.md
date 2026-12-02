@@ -127,3 +127,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - PERPETUITAS optional continuous bounded stride feedback, load-based support adjustment and predicted envelope recovery.
 
 - PERPETUITAS exact opt-in memoization of kinetic work in packed serial stabilization.
+
+- PERPETUITAS synchronized isolated ensemble and finite endurance campaign workflow.
