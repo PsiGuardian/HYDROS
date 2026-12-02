@@ -32,7 +32,8 @@
     "benchmark:rigid-compiler": "node examples/rigid-compiler-benchmark.js",
     "build:nucleus": "node tools/build-nucleus.mjs",
     "test:nucleus-wasm": "node --test tests/nucleus-wasm.check.js",
-    "benchmark:nucleus": "node examples/nucleus-benchmark.js"
+    "benchmark:nucleus": "node examples/nucleus-benchmark.js",
+    "benchmark:accelerator": "node examples/accelerator-benchmark.js"
   },
   "engines": {
     "node": ">=20"

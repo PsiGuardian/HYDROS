@@ -12,3 +12,6 @@ ACC-06: accelerator opt-in packs point grips and angular pivot constraints in na
 
 
 ACC-07: optional Node worker pool {mode:'nucleus',shared:true}, with accelerator:true/kernel:'nucleus-parallel', writes the native packed state/rows into shared typed buffers once per substep. Each task carries only disjoint row indices; mobile endpoints exclusively owned by one island, fixed bodies read-only. Atomics barrier before any main-thread output reads. No per-island data copy/merge in this mode. Serial fallback for one island. Worker errors/timeouts abort the private transaction and close pool. JS packed arithmetic only for shared execution; WASM workers still use isolated copies and grip-containing substeps fall back to native iteration. Metadata/row indices are still copied; no asynchronous browser support. Added copied/shared-byte counters and differential test with changed initial velocity.
+
+
+ACC-08 qualification: npm run benchmark:accelerator after optional WASM build. Interleaved same-initial-state comparisons for 1, 2, 4 and 8 chains, separate stage profiling, shared/copy worker comparisons, complete four-step gait with final snapshot equality and real-time ratio. Native limits unchanged pending qualification. No claim of mobile performance or real-time until measured.
