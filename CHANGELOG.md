@@ -83,3 +83,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - EFFICIENTIA v1 opt-in compiled topology handle and bounded endpoint step-doubling estimator; no persisted mutable solver cache.
 
 - STABILITAS execution-only optimization options and whole-gait differential benchmark, local browser/mobile harness.
+
+- COMPILATOR candidate: packed directional Jacobians, fixed-axis effective masses, scalar and WebAssembly f64 dot kernels, reusable fixed-point scratch.

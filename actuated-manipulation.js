@@ -44,8 +44,8 @@ export function attachActuatedConstraint(state,c){
 }
 export function releaseActuatedConstraint(state,group){validate(state);const s=copy(state),gs=s.grips.filter(g=>g.group===group&&g.status==='active');req(gs.length,'active constraint');for(const g of gs){g.status='released';g.reason='command';}return s;}
 export function stepActuatedWorld(state,options){return stepActuatedCore(state,options);}
-export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32,skinM=.0001,maxSteps=4096,wrenches=[],compiled=false,profile=false,islands=false,exactSleep=false}={},extension=null){
- const ids=validate(state);req(typeof compiled==='boolean'&&typeof profile==='boolean'&&typeof islands==='boolean'&&typeof exactSleep==='boolean'&&(!exactSleep||islands),'execution mode');req(num(durationS,1e-6,1)&&Number.isInteger(actuationSteps)&&actuationSteps>=1&&actuationSteps<=128&&durationS/actuationSteps>=1e-6&&num(skinM,1e-6,.001)&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'options');
+export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32,skinM=.0001,maxSteps=4096,wrenches=[],compiled=false,profile=false,islands=false,exactSleep=false,kernel='reference'}={},extension=null){
+ const ids=validate(state);req(typeof compiled==='boolean'&&typeof profile==='boolean'&&typeof islands==='boolean'&&typeof exactSleep==='boolean'&&(!exactSleep||islands)&&['reference','scalar','wasm'].includes(kernel),'execution mode');req(num(durationS,1e-6,1)&&Number.isInteger(actuationSteps)&&actuationSteps>=1&&actuationSteps<=128&&durationS/actuationSteps>=1e-6&&num(skinM,1e-6,.001)&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'options');
  req(Array.isArray(wrenches)&&wrenches.length<=128&&new Set(wrenches.map(x=>x.body)).size===wrenches.length,'wrenches');
  for(const c of wrenches){const a=state.actuators.find(a=>a.body===c.body);req(a&&ids.has(c.body)&&v(c.forceN)&&v(c.torqueNm)&&norm(c.forceN)<=a.maxForceN&&norm(c.torqueNm)<=a.maxTorqueNm,'wrench capacity');}
  let s=copy(state),work=0,workUJ=0,externalChangeJ=0,exportedWorkJ=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0,first=null,last=null;
@@ -59,14 +59,14 @@ export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32
    a.remainingUJ-=debit;a.spentUJ+=debit;workUJ+=debit;req(Number.isSafeInteger(workUJ),'work sum');change+=delta;exportedWorkJ+=Math.max(0,-delta);s.bodies[i]=next;
    receipts.push({substep:k,body:b.id,impulseNs:mul(c.forceN,h),angularImpulseKgM2ps:mul(c.torqueNm,h),kineticChangeJ:delta,workUJ:debit});
   }
-  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true,compiled,profile,islands,exactSleep,...(extension?{joints:extension.joints,bodyIndices:extension.bodyIndices,observeReactions:true}:{})});
-  if(compiled||profile||islands)execution.push({substep:k,actualSteps:o.report.actualSteps,work:o.report.work,...(compiled?{compilation:o.report.compilation}:{}),...(profile?{profile:o.report.profile}:{}),...(islands?{islands:o.report.islands}:{})});
+  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true,compiled,profile,islands,exactSleep,kernel,...(extension?{joints:extension.joints,bodyIndices:extension.bodyIndices,observeReactions:true}:{})});
+  if(compiled||profile||islands||kernel!=='reference')execution.push({substep:k,actualSteps:o.report.actualSteps,work:o.report.work,...(compiled||kernel!=='reference'?{compilation:o.report.compilation}:{}),...(profile?{profile:o.report.profile}:{}),...(islands?{islands:o.report.islands}:{})});
   if(first===null)first=o.report.beforeJ-change;last=o.report.afterJ;externalChangeJ+=change;
   work+=o.report.work;req(work<=20000000,'work cap');freeDriftJ+=o.report.freeDriftJ;impulseChangeJ+=o.report.impulseChangeJ;projectionChangeJ+=o.report.projectionChangeJ;
   constraints.push({substep:k,grips:o.report.grips,...(extension?{joints:o.report.joints,fixedContactReactions:o.report.fixedContactReactions}:{})});s={...o.state,version:6,actuators:s.actuators};
  }
  s.timeS=state.timeS+durationS;validate(s);
- return copy({state:s,report:{beforeJ:first,afterJ:last,externalChangeJ,workUJ,exportedWorkJ,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:last-first-externalChangeJ-freeDriftJ-impulseChangeJ-projectionChangeJ,work,receipts,constraints,...(compiled||profile||islands?{execution}:{})}});
+ return copy({state:s,report:{beforeJ:first,afterJ:last,externalChangeJ,workUJ,exportedWorkJ,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:last-first-externalChangeJ-freeDriftJ-impulseChangeJ-projectionChangeJ,work,receipts,constraints,...(compiled||profile||islands||kernel!=='reference'?{execution}:{})}});
 }
 export function observeActuatedConstraints(s){const ids=validate(s);return copy(s.grips.map(g=>{const a=ids.get(g.a),b=ids.get(g.b),pa=world(a,g.anchorALocalM),pb=world(b,g.anchorBLocalM);return {...g,anchorAWorldM:pa,anchorBWorldM:pb,anchorGapM:norm(sub(pa,pb)),...(g.axisALocal?{axisAWorld:rot(a.orientation,g.axisALocal),axisBWorld:rot(b.orientation,g.axisBLocal),axisErrorRad:Math.acos(Math.max(-1,Math.min(1,dot(rot(a.orientation,g.axisALocal),rot(b.orientation,g.axisBLocal)))))}:{})};}));}
 export const actuatedManipulationPort=Object.freeze({version:1,create:createActuatedWorld,attach:attachActuatedConstraint,release:releaseActuatedConstraint,step:stepActuatedWorld,observe:observeActuatedConstraints});

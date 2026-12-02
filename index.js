@@ -93,3 +93,5 @@ export * from './locomotio-event.js';
 export * from './terrain-support.js';
 
 export * from './efficientia.js';
+
+export * from './numeric-kernel.js';
