@@ -1,4 +1,4 @@
-import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight,packedGripAvailable} from './nucleus-kernel.js';
+import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight,packedGripAvailable,continuumBoxSat,continuumClipFace,continuumProjectPair} from './nucleus-kernel.js';
 import {scalarDot3,wasmDot3Kernel,packDirectionalJacobian} from './numeric-kernel.js';
 import {convexData,prepareConvex,convexInverseI,convexRadius,convexPair} from './convex-world-geometry.js';
 // CONTACT oriented primitives: independent SI rigid-body geometry and impulse port.
@@ -38,7 +38,7 @@ function primitiveFrame(b){
 function inverseI(b,v){if(b.fixed)return zero();if(b[convexData])return convexInverseI(b,v);const {ax,I}=primitiveFrame(b);if(numericScope){const p=dot(ax[0],v)/I[0],q=dot(ax[1],v)/I[1],t=dot(ax[2],v)/I[2];return [0,1,2].map(i=>((0+ax[0][i]*p)+ax[1][i]*q)+ax[2][i]*t);}return ax.reduce((s,a,i)=>add(s,mul(a,dot(a,v)/I[i])),zero());}
 function omega(b){return inverseI(b,b.angularMomentum);}
 function energy(b){return b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,omega(b));}
-function support(b,n){if(b.shape.kind==='sphere')return add(b.positionM,mul(n,b.shape.radiusM));return axes.map(a=>rotate(b.orientation,a)).reduce((p,a,i)=>{const s=dot(n,a);return add(p,mul(a,Math.abs(s)<1e-10?0:Math.sign(s)*b.shape.halfM[i]));},b.positionM.slice());}
+function support(b,n){if(b.shape.kind==='sphere')return add(b.positionM,mul(n,b.shape.radiusM));return bodyAxes(b).reduce((p,a,i)=>{const s=dot(n,a);return add(p,mul(a,Math.abs(s)<1e-10?0:Math.sign(s)*b.shape.halfM[i]));},b.positionM.slice());}
 function radius(b,n){if(b[convexData])return convexRadius(b,n);if(b.shape.kind==='sphere')return b.shape.radiusM;if(acceleratorScope){const a=bodyAxes(b),h=b.shape.halfM;return ((0+h[0]*Math.abs(dot(n,a[0])))+h[1]*Math.abs(dot(n,a[1])))+h[2]*Math.abs(dot(n,a[2]));}return axes.reduce((s,a,i)=>s+b.shape.halfM[i]*Math.abs(dot(n,rotate(b.orientation,a))),0);}
 function geometry(a,b){
  const d=sub(b.positionM,a.positionM);
@@ -51,6 +51,7 @@ function geometry(a,b){
  }
  const aa=bodyAxes(a),bb=bodyAxes(b);
  const candidates=[...aa,...bb,...aa.flatMap(x=>bb.map(y=>cross(x,y)))];let best=null;
+ if(acceleratorScope?.continuum){const q=continuumBoxSat(acceleratorScope.mode,d,aa,bb,a.shape.halfM,b.shape.halfM,candidates.filter(x=>norm(x)>=1e-10).map(unit),false);if(q){acceleratorScope.satCalls++;if(!q.hit)return null;best={normal:q.normal,depthM:q.value};return {...best,pointM:mul(add(support(a,best.normal),support(b,mul(best.normal,-1))),.5)};}}
  for(const x of candidates){if(norm(x)<1e-10)continue;let n=unit(x);if(dot(d,n)<0)n=mul(n,-1);const depth=radius(a,n)+radius(b,n)-dot(d,n);if(depth<0)return null;if(!best||depth<best.depthM)best={normal:n,depthM:depth};}
  check(best,'SAT axis');return {...best,pointM:mul(add(support(a,best.normal),support(b,mul(best.normal,-1))),.5)};
 }
@@ -135,6 +136,8 @@ function manifold(a,b){
  const centre=add(inc.positionM,mul(ia[l],-Math.sign(dot(ia[l],n))*inc.shape.halfM[l]));
  const u=(l+1)%3,v=(l+2)%3;
  let poly=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>add(centre,add(mul(ia[u],x*inc.shape.halfM[u]),mul(ia[v],y*inc.shape.halfM[v]))));
+ if(acceleratorScope?.continuum){const planes=[];for(let j=0;j<3;j++)if(j!==k)for(const sign of [-1,1]){const m=mul(ra[j],sign);planes.push([...m,dot(ref.positionM,m)+ref.shape.halfM[j]]);}
+  const q=continuumClipFace(acceleratorScope.mode,poly,planes,face,n);if(q){acceleratorScope.clipCalls++;const out=[];for(const p of q)if(!out.some(x=>norm(sub(x.pointM,p.pointM))<1e-9))out.push({normal:c.normal,...p});return out.length?out:[c];}}
  for(let j=0;j<3;j++)if(j!==k)for(const sign of [-1,1]){const m=mul(ra[j],sign);poly=clipPolygon(poly,m,dot(ref.positionM,m)+ref.shape.halfM[j]);}
  const out=[];for(const p of poly){const depth=-dot(sub(p,face),n);if(depth>=-1e-10){const pointM=add(p,mul(n,Math.max(0,depth)*.5));if(!out.some(x=>norm(sub(x.pointM,pointM))<1e-9))out.push({normal:c.normal,depthM:Math.max(0,depth),pointM});}}
  return out.length?out:[c];
@@ -165,6 +168,7 @@ function separationBound(a,b){
   return norm(q)-a.shape.radiusM;
  }
  const aa=bodyAxes(a),bb=bodyAxes(b);let gap=-Infinity;
+ if(acceleratorScope?.continuum){const q=continuumBoxSat(acceleratorScope.mode,d,aa,bb,a.shape.halfM,b.shape.halfM,[...aa,...bb,...aa.flatMap(v=>bb.map(w=>cross(v,w)))].filter(x=>norm(x)>=1e-10).map(unit),true);if(q){acceleratorScope.satCalls++;return q.value;}}
  for(const x of [...aa,...bb,...aa.flatMap(v=>bb.map(w=>cross(v,w)))]){
   const l=norm(x);if(l<1e-10)continue;const n=mul(x,1/l);gap=Math.max(gap,Math.abs(dot(d,n))-radius(a,n)-radius(b,n));
  }return gap;
@@ -353,8 +357,8 @@ function islandSnapshot(bs,g,buffer=null){
 function stepRigidWorldCore(state,options,persistent=null,sweep=null){
  if(!sweep?.compiled&&(!sweep?.kernel||sweep.kernel==='reference'))return stepRigidWorldKernel(state,options,persistent,sweep);
  const previous=inertiaScope,priorNumeric=numericScope,priorAccel=acceleratorScope,scope={frames:new WeakMap(),hits:0,misses:0};
- const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,compiledScans:0,compiledFlights:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
- try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,compiledFlights:a.compiledFlights,workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
+ const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,continuum:sweep.continuum,satCalls:0,clipCalls:0,projectionCalls:0,compiledScans:0,compiledFlights:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
+ try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,compiledFlights:a.compiledFlights,...(a.continuum?{continuum:{satCalls:a.satCalls,clipCalls:a.clipCalls,projectionCalls:a.projectionCalls}}:{}),workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
 }
 function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={},persistent=null,sweep=null){
  check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);const indices=sweep?.bodyIndices;if(indices)check(indices instanceof Map&&indices.size===s.bodies.length&&s.bodies.every((b,i)=>indices.get(b.id)===i),'compiled body indices');
@@ -459,7 +463,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   for(const c of cs){const a=s.bodies[c.i],b=s.bodies[c.j];const v=relative(a,b,c.ra,c.rb),vn=dot(v,c.normal),gap=vn-c.target,cap=c.mu*c.jn,jt=norm(c.jt);maxClosingMps=Math.max(maxClosingMps,-vn);maxNormalResidualMps=Math.max(maxNormalResidualMps,c.jn>1e-12?Math.abs(gap):Math.max(0,-gap));maxFrictionExcessNs=Math.max(maxFrictionExcessNs,Math.max(0,jt-cap));if(cap>1e-12&&jt<cap-1e-12)maxStickResidualMps=Math.max(maxStickResidualMps,norm(sub(v,mul(c.normal,vn))));}
   if(persistent){cache=cs.filter(c=>c.target===0&&c.jn>0).map(c=>({a:s.bodies[c.i].id,b:s.bodies[c.j].id,anchorA:c.anchorA,anchorB:c.anchorB,normal:c.normal,jn:c.jn,jt:c.jt}));check(cache.length<=100000,'contact cache cap');oldH=h;}
   mark('telemetryMs');const pe=totalEnergy(s.bodies,s.gravityMps2);
-  for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j],c=isConvexPair(a,b)?convexPair(a,b,charge).points.reduce((best,p)=>!best||p.depthM>best.depthM?p:best,null):geometry(a,b);if(!c)continue;const wa=a.fixed?0:1/a.massKg,wb=b.fixed?0:1/b.massKg,d=.8*Math.max(0,c.depthM-slopM)/(wa+wb);a.positionM=sub(a.positionM,mul(c.normal,d*wa));b.positionM=add(b.positionM,mul(c.normal,d*wb));}
+  for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j],c=isConvexPair(a,b)?convexPair(a,b,charge).points.reduce((best,p)=>!best||p.depthM>best.depthM?p:best,null):geometry(a,b);if(!c)continue;const wa=a.fixed?0:1/a.massKg,wb=b.fixed?0:1/b.massKg,q=acceleratorScope?.continuum?continuumProjectPair(acceleratorScope.mode,a.positionM,b.positionM,c.normal,wa,wb,c.depthM,slopM):null;if(q){acceleratorScope.projectionCalls++;[a.positionM,b.positionM]=q;}else{const d=.8*Math.max(0,c.depthM-slopM)/(wa+wb);a.positionM=sub(a.positionM,mul(c.normal,d*wa));b.positionM=add(b.positionM,mul(c.normal,d*wb));}}
   projectionChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-pe;
   if(grips){const ids=new Map(s.bodies.map(b=>[b.id,b]));for(const g of grips){if(g.status!=='active')continue;const a=ids.get(g.a),b=ids.get(g.b),gap=norm(sub(add(a.positionM,rotate(a.orientation,g.anchorALocalM)),add(b.positionM,rotate(b.orientation,g.anchorBLocalM))));const st=gripStats.get(g.id);st.peakGapM=Math.max(st.peakGapM,gap);if(gap>g.releaseDistanceM){g.status='lost';g.reason='anchor-separation';}}}
   if(sweep?.joints)jointRows(s.bodies,sweep.joints,h,jointStats,charge,indices);

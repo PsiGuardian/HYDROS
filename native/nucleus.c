@@ -81,3 +81,37 @@ __attribute__((export_name("flight_batch"))) void flight_batch(double *rows,int 
   r[6]=aw*bw-dot(a,b);store(r+7,add(add(mul(a,bw),mul(b,aw)),cross(a,b)));
  }
 }
+
+// CONTINUUM: axes are normalized in JS using the reference hypot operation.
+// Preserve candidate ordering, strict comparisons and radius arithmetic.
+static inline double box_radius(double *axes,double *half,V n){
+ return ((0+half[0]*absd(dot(n,load(axes))))+half[1]*absd(dot(n,load(axes+3))))+half[2]*absd(dot(n,load(axes+6)));
+}
+__attribute__((export_name("box_sat"))) int box_sat(double *data,int count,int separating){
+ V d=load(data),best=v(0,0,0);double *aa=data+3,*bb=data+12,*ha=data+21,*hb=data+24,*cs=data+27;
+ double value=separating?-1.7976931348623157e308:1.7976931348623157e308;
+ for(int i=0;i<count;i++){V n=load(cs+3*i);double p=dot(d,n);
+  if(separating){double gap=absd(p)-box_radius(aa,ha,n)-box_radius(bb,hb,n);if(gap>value)value=gap;}
+  else{if(p<0)n=mul(n,-1);double depth=box_radius(aa,ha,n)+box_radius(bb,hb,n)-dot(d,n);if(depth<0)return 0;if(depth<value){value=depth;best=n;}}
+ }
+ data[72]=value;store(data+73,best);return 1;
+}
+// Clip the ordered incident polygon against four supplied reference planes.
+// The final duplicate test remains native JS (hypot-based).
+__attribute__((export_name("clip_face"))) int clip_face(double *data){
+ V a[16],b[16];int count=4;for(int i=0;i<4;i++)a[i]=load(data+3*i);
+ for(int j=0;j<4;j++){V n=load(data+12+4*j);double d=data[15+4*j];int next=0;
+  for(int i=0;i<count;i++){V x=a[i],y=a[(i+1)%count];double da=dot(x,n)-d,db=dot(y,n)-d;
+   if(da<=0){if(next>=16)return -1;b[next++]=x;}
+   if((da<0&&db>0)||(da>0&&db<0)){if(next>=16)return -1;b[next++]=add(x,mul(sub(y,x),da/(da-db)));}
+  }
+  count=next;for(int i=0;i<count;i++)a[i]=b[i];
+ }
+ V face=load(data+28),n=load(data+31);int out=0;
+ for(int i=0;i<count;i++){double depth=-dot(sub(a[i],face),n);if(depth>=-1e-10){double positive=max(0,depth);store(data+34+4*out,add(a[i],mul(n,positive*.5)));data[37+4*out]=positive;out++;}}
+ return out;
+}
+__attribute__((export_name("project_pair"))) void project_pair(double *data,double wa,double wb,double depth,double slop){
+ V n=load(data+6);double d=.8*max(0,depth-slop)/(wa+wb);
+ store(data,sub(load(data),mul(n,d*wa)));store(data+3,add(load(data+3),mul(n,d*wb)));
+}

@@ -138,3 +138,31 @@ export function advanceNativeFlight(entries,h,g,mode){
  req(rows.every(Number.isFinite),'nonfinite flight');
  return entries.map((_,i)=>({positionM:Array.from(rows.subarray(14*i,14*i+3)),velocityMps:Array.from(rows.subarray(14*i+3,14*i+6)),orientation:Array.from(rows.subarray(14*i+6,14*i+10))}));
 }
+
+// Serial geometry scratch is used only before/after an iterative packed solve.
+function geometryScratch(mode,name,length){
+ const x=native.get(mode);if(typeof x?.[name]!=='function')return null;
+ const start=Math.ceil(x.__heap_base.value/8)*8,end=start+length*8;req(end<=128*1024*1024,'geometry memory cap');
+ if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
+ return {x,start,data:new Float64Array(x.memory.buffer,start,length)};
+}
+export function continuumBoxSat(mode,d,aa,bb,ha,hb,candidates,separating){
+ const q=geometryScratch(mode,'box_sat',76);if(!q)return null;
+ req(candidates.length>0&&candidates.length<=15,'SAT candidates');
+ q.data.set([...d,...aa.flat(),...bb.flat(),...ha,...hb,...candidates.flat()]);
+ const status=q.x.box_sat(q.start,candidates.length,separating?1:0);req(status===0||status===1,'SAT result');
+ if(!status)return {hit:false};
+ req(Number.isFinite(q.data[72]),'SAT finite');return {hit:true,value:q.data[72],normal:Array.from(q.data.subarray(73,76))};
+}
+export function continuumClipFace(mode,poly,planes,face,n){
+ const q=geometryScratch(mode,'clip_face',98);if(!q)return null;
+ q.data.set([...poly.flat(),...planes.flat(),...face,...n]);
+ const count=q.x.clip_face(q.start);req(Number.isInteger(count)&&count>=0&&count<=16,'clip capacity');
+ const out=[];for(let i=0;i<count;i++){const a=34+4*i,pointM=Array.from(q.data.subarray(a,a+3)),depthM=q.data[a+3];req(pointM.every(Number.isFinite)&&Number.isFinite(depthM)&&depthM>=0,'clip output');out.push({pointM,depthM});}
+ return out;
+}
+export function continuumProjectPair(mode,a,b,n,wa,wb,depth,slop){
+ const q=geometryScratch(mode,'project_pair',9);if(!q)return null;
+ q.data.set([...a,...b,...n]);q.x.project_pair(q.start,wa,wb,depth,slop);
+ req(q.data.every(Number.isFinite),'projection output');return [Array.from(q.data.subarray(0,3)),Array.from(q.data.subarray(3,6))];
+}

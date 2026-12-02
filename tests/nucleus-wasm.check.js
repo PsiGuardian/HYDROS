@@ -59,3 +59,12 @@ test('ACC-07: shared packed state uses disjoint row sets without island copies',
  const c=p.step(changed,{...o,kernel:'nucleus'}),d=p.step(changed,{...o,kernel:'nucleus-parallel'});assert.deepEqual(d.state,c.state);
  }finally{pool.close();}
 });
+
+test('CON-01/02/03: compiled primitive SAT, clipped face and projection preserve native fixtures',()=>{
+ for(const kernel of ['nucleus-wasm','nucleus-simd'])for(const n of [1,2,4]){
+  const {state,options}=createCompilerPopulation(n),o={...options,islands:false,exactSleep:false,kernel,accelerator:true};
+  const a=p.step(state,o),b=p.step(state,{...o,continuum:true});
+  assert.deepEqual(b.state,a.state);assert.deepEqual(b.report.constraints,a.report.constraints);assert.equal(b.report.work,a.report.work);assert.equal(b.report.workUJ,a.report.workUJ);
+  assert.ok(b.report.execution.some(x=>x.accelerator.continuum.satCalls>0&&x.accelerator.continuum.clipCalls>0&&x.accelerator.continuum.projectionCalls>0));
+ }
+});

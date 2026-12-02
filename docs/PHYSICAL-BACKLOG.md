@@ -218,3 +218,5 @@ ACC-07: Node shared-buffer indexed JS workers; WASM shared linear memory and bro
 ACC-08: reproducible same-run profile and real-time qualification benchmark; admission caps unchanged.
 
 ACC-01–08 measured qualification: [ACCELERATOR-VALIDATION.md](ACCELERATOR-VALIDATION.md). Same-run SIMD gait 1.760x speedup, still 1.8385x slower than real time; shared JS workers remove copies but not latency. Limits retained, no stable promotion.
+
+CON-01–03: compiled primitive cuboid SAT projections, clipping and correction, native convex/edge/CCD paths retained. See CONTINUUM-v1.md.
