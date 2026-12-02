@@ -18,3 +18,10 @@ test('IDE: bounded individual memory, separate morphology context',()=>{
  let m=null;for(let i=0;i<20;i++)m=id.remember(m,a);
  assert.equal(m.entries.length,16);assert.notEqual(a.context,b.context);assert.throws(()=>id.remember(m,b),/memory context/);
 });
+
+test('IDE: changing steering stride does not invalidate morphology memory',()=>{
+ const s=createArticulatioFixture(cfg),a=id.identify(s,opts);
+ s.event.profile.strideM=.026;s.event.profile.advanceThresholdM=.026*s.config.steering.advanceFraction;
+ const b=id.identify(s,opts);
+ assert.equal(a.context,b.context);assert.equal(id.remember(id.remember(null,a),b).entries.length,2);
+});

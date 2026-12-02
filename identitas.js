@@ -12,7 +12,7 @@ const vector=(m,ids)=>{
  const vel=[0,1,2].map(i=>bs.reduce((n,b)=>n+b.massKg*b.velocityMps[i],0)/mass);
  return [...frames.map(f=>f.measurement.rate),vel[0],vel[2]];
 };
-const contextKey=s=>JSON.stringify([s.event.mechanics.gravityMps2,s.event.mechanics.bodies.map(b=>[b.id,b.fixed,b.massKg,b.shape,b.friction,b.restitution]),s.event.mechanics.joints.map(j=>[j.id,j.a,j.b,j.kind,j.ownerBody,j.axisALocal,j.axisBLocal,j.anchorALocalM,j.anchorBLocalM,j.min,j.max,j.maxMotorEffort,j.maxForceN,j.maxTorqueNm]),s.event.mechanics.actuators.map(a=>[a.body,a.maxForceN,a.maxTorqueNm]),s.event.profile,s.config]);
+const contextKey=(s,settings)=>{const {strideM,advanceThresholdM,...profile}=s.event.profile;return JSON.stringify([s.event.mechanics.gravityMps2,s.event.mechanics.bodies.map(b=>[b.id,b.fixed,b.massKg,b.shape,b.friction,b.restitution]),s.event.mechanics.joints.map(j=>[j.id,j.a,j.b,j.kind,j.ownerBody,j.axisALocal,j.axisBLocal,j.anchorALocalM,j.anchorBLocalM,j.min,j.max,j.maxMotorEffort,j.maxForceN,j.maxTorqueNm]),s.event.mechanics.actuators.map(a=>[a.body,a.maxForceN,a.maxTorqueNm]),profile,s.config,settings]);};
 function adjusted(commands,ids,delta){
  const out=clone(commands);
  for(let i=0;i<ids.length;i++){
@@ -30,6 +30,7 @@ export function identifyStabilitas(s,{epsilon=.02,trust=.04,targetForwardMps=.2,
  req(ids.length===4&&new Set(ids).size===4,'motor tracks');
  const targetZ=-routeGain*observation.direction.lateralOffsetM;
  const opts={durationS:p.sampleS,actuationSteps:p.actuationSteps,iterations:p.iterations,skinM:p.skinM,compiled,equilibrium};
+ const context=contextKey(s,{epsilon,trust,targetForwardMps,routeGain,velocityScaleMps,energyWeight,compiled,equilibrium});
  let executions=0;
  const trial=delta=>{
   const contractions=adjusted(commands,ids,delta);if(!contractions)return {ok:false,reason:'activation bound'};
@@ -48,7 +49,7 @@ export function identifyStabilitas(s,{epsilon=.02,trust=.04,targetForwardMps=.2,
   }catch(e){if(String(e).includes('HYDROS IDENTITAS:'))throw e;return {ok:false,reason:String(e)};}
  };
  const zero=[0,0,0,0],baseline=trial(zero);
- if(!baseline.ok)return {version:1,context:contextKey(s),tick:s.event.tick,phase:s.event.phase,motorIds:ids,baseline,columns:[],jacobian:null,proposal:null,executions};
+ if(!baseline.ok)return {version:1,context,tick:s.event.tick,phase:s.event.phase,motorIds:ids,baseline,columns:[],jacobian:null,proposal:null,executions};
  const columns=ids.map((id,j)=>{
   const plus=zero.slice(),minus=zero.slice();plus[j]=epsilon;minus[j]=-epsilon;
   const a=trial(plus),b=trial(minus),same=a.ok&&b.ok&&JSON.stringify(a.support)===JSON.stringify(b.support)&&JSON.stringify(a.support)===JSON.stringify(baseline.support);
@@ -61,7 +62,7 @@ export function identifyStabilitas(s,{epsilon=.02,trust=.04,targetForwardMps=.2,
   const delta=g.map(v=>-trust*v/norm),candidate=trial(delta);
   proposal={delta,accepted:candidate.ok&&candidate.cost<baseline.cost&&JSON.stringify(candidate.support)===JSON.stringify(baseline.support),candidate};
  }
- return {version:1,context:contextKey(s),tick:s.event.tick,phase:s.event.phase,motorIds:ids,outputUnits:ids.map(id=>m.joints.find(j=>j.id===id).kind==='hinge'?'rad/s':'m/s').concat(['m/s','m/s']),inputUnit:'fraction of motor effort cap',epsilon,baseline,columns,jacobian,proposal,executions};
+ return {version:1,context,tick:s.event.tick,phase:s.event.phase,motorIds:ids,outputUnits:ids.map(id=>m.joints.find(j=>j.id===id).kind==='hinge'?'rad/s':'m/s').concat(['m/s','m/s']),inputUnit:'fraction of motor effort cap',epsilon,baseline,columns,jacobian,proposal,executions};
 }
 // Caller-owned bounded per-organism memory; no global or cross-world cache.
 export function rememberIdentification(memory,report){
