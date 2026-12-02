@@ -23,6 +23,3 @@ MORPHOS R1: GENESIS → CORPUS → IMAGO → FORM → FABRICA → EMERGENCE → 
 
 ## KINESIS — 1.0.6
 Port kinesisPort v1 : admission statique du volume des gestes et trajet à reculons limité. À poursuivre : contacts dynamiques, imitation apprise et animation de corps entier selon les responsabilités du moteur.
-
-## AETAS — prochain jalon 1.1.0
-Premier incrément candidat : dommages régionaux entiers, réparation financée, reçus conservatifs. Raccordement RHYTHMOS/VITALIS, comptabilité matérielle, stabilité et validation commune restent à réaliser. Voir `docs/AETAS.md`.
