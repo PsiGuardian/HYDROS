@@ -1,5 +1,5 @@
 // PHYSIOLOGIA: bounded sampled negative feedback, no parallel physical state.
-import {validateAdaptation} from './adaptatio.js';
+import {validateAdaptation} from './physiological-adaptation.js';
 const MAX=1000000,req=(x,m)=>{if(!x)throw RangeError('HYDROS PHYSIOLOGIA: '+m)};
 const ppm=x=>Number.isSafeInteger(x)&&x>=0&&x<=MAX;
 const clamp=x=>Math.max(0,Math.min(MAX,x));

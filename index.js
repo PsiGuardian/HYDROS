@@ -132,4 +132,4 @@ export {perturbatioPort,observePerturbatio} from './perturbatio.js';
 
 export * from './organogenesis.js';
 
-export {adaptationProposal} from './adaptatio.js';
+export {adaptationProposal} from './physiological-adaptation.js';

@@ -1,5 +1,5 @@
 import {convexWorldManifold} from './rigid-contact.js';
-import {adaptationState,adaptationProposal} from './adaptatio.js';
+import {adaptationState,adaptationProposal} from './physiological-adaptation.js';
 import {validateRegulation,observePressureRegulation,edgeRegulation} from './physiologia.js';
 import {pumpFocusDeclarations,pumpFocusPhase,pumpContractionCount,stronglyConnected} from './organogenesis-pump.js';
 import {partitionFraction,partitionInteger,validateDifferentiation,partitionFaceWithinRoundoff} from './differentiatio.js';
