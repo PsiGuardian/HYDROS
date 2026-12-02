@@ -375,6 +375,32 @@ function abradeSolid(s,c){
  return {bodyId:b.id,newBodyId:c.newBodyId,actorId:a.id,axis:history.axis,sign:history.sign,epoch:history.epoch,removedG,massGAfter:remainingG,shapeAfter:copy(fragments[0].shape),availableProxyUJ:history.availableProxyUJ,consumedProxyUJ,archivedProxyUJ,workUJ,momentumDeltaKgMps:dP,angularMomentumDeltaKgM2ps:dJ,mechanicalEnergyChangeJ,physicalTimeDeltaS:0,fragments:fragments.map(x=>({bodyId:x.id,massKg:x.massKg,shape:x.shape,positionM:x.positionM,velocityMps:x.velocityMps,angularMomentum:x.angularMomentum})),model:'reduced local-face slab shedding from observed friction proxy; rigid velocity field preserved; not microscopic fracture or exact dissipation'};
 }
 
+// Maintenance never erases historical damage or fabricates a fresh connector.
+function serviceInstrumentJoint(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','jointId','gripGroup','mode'].includes(k))&&['derate','dismantle'].includes(c.mode),'instrument maintenance declaration');
+ const a=actor(s,c.actor),owner=actorBody(s,a.id),j=s.mechanics.joints.find(j=>j.id===c.jointId),history=instrumentHistory(s).find(x=>x.jointId===c.jointId);
+ req(j&&history&&history.status==='active'&&history.damage>0&&j.ownerBody===owner.id&&j.maxMotorEffort===0,'damaged owned passive instrument joint required');
+ const connector=body(s,history.connectorBodyId),endpoints=[body(s,j.a),body(s,j.b)];
+ req(endpoints.some(b=>b.id===connector.id)&&endpoints.every(b=>mapped(s,b.id)&&!actorForBody(s,b.id))&&solidFreeStock(s,slot(s,connector.id)),'material connector required');
+ const grips=s.mechanics.grips.filter(g=>g.group===c.gripGroup);
+ req(grips.length&&grips.every(g=>g.status==='active'&&g.b===connector.id&&actorOwnsBody(s,a.id,g.a)),'held connector required');
+ access(a,...endpoints);
+ const initial=s.journal.find(x=>x.receipt.kind==='funded-attach-joint'&&x.receipt.result.jointId===j.id);
+ const original=JSON.parse(initial.command),before={maxForceN:j.maxForceN,maxTorqueNm:j.maxTorqueNm},mechanicalBefore=energy(s),balance=matter.audit(s.matter);
+ let after=null;
+ if(c.mode==='derate'){
+  // Explicit conservative linear policy on the reduced fatigue index, not a
+  // calibrated residual strength law. Reference the original installation.
+  const scale=1-history.damage;
+  after={maxForceN:Math.min(j.maxForceN,original.maxForceN*scale),maxTorqueNm:Math.min(j.maxTorqueNm,original.maxTorqueNm*scale)};
+  req(after.maxForceN<j.maxForceN||after.maxTorqueNm<j.maxTorqueNm,'no new maintenance derating');
+  Object.assign(j,after);
+ }else s.mechanics=cin.detachJoint(s.mechanics,j.id);
+ const workUJ=fabricationDebit(s,a,slot(s,connector.id).grams.flat().reduce((n,g)=>n+g,0));
+ req(energy(s)===mechanicalBefore&&JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(balance.constituentG),'instrument maintenance closure');
+ return {jointId:j.id,connectorBodyId:connector.id,actorId:a.id,mode:c.mode,damage:history.damage,before,after,workUJ,mechanicalEnergyChangeJ:0,physicalTimeDeltaS:0,model:'funded passive maintenance; linear derating of reduced fatigue index or conservative dismantling; no repair or fatigue reset'};
+}
+
 function remeshRestingBody(s,c){
  req(s.version===5,'cinematica world required');const a=actor(s,c.actor),b=body(s,c.body),x=slot(s,b.id);
  req(mapped(s,b.id)&&!actorForBody(s,b.id)&&zero(b.velocityMps)&&zero(b.angularMomentum)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id)&&!active(s,b.id),'resting unowned unconstrained stock required');access(a,b);
@@ -612,6 +638,7 @@ function stepWorld(state,command){
  else if(command.kind==='cut-solid-body')r=fabricationCut(s,command);
  else if(command.kind==='register-tool-wear')r=registerToolWear(s,command);
  else if(command.kind==='abrade-solid-body')r=abradeSolid(s,command);
+ else if(command.kind==='service-instrument-joint')r=serviceInstrumentJoint(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);

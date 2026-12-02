@@ -479,6 +479,19 @@ test('INS-02/03/04/05/06/08: actual joint loads accumulate reduced fatigue and r
  }
  assert.ok(previous>0);const h=fabrica.observeInstruments(world)[0];assert.equal(h.samples,64);assert.equal(h.damage,previous);assert.equal(h.status,'active');
  assert.deepEqual(v.audit(world).constituentG,base.constituentG);assert.deepEqual(v.restore(v.checkpoint(world)),world);
+ const saved=JSON.stringify(world),cmd={id:'ins-maintain',kind:'service-instrument-joint',expectedRevision:world.revision,actor:'agent',jointId:'ins-joint',gripGroup:'ins-grip',mode:'derate'};
+ const derated=v.step(world,cmd),d=derated.receipt.result;
+ assert.equal(d.damage,previous);assert.equal(d.after.maxForceN,90*(1-previous));assert.equal(d.after.maxTorqueNm,5*(1-previous));assert.equal(d.workUJ,20000);
+ assert.deepEqual(derated.state.mechanics.bodies,world.mechanics.bodies);assert.equal(fabrica.observeInstruments(derated.state)[0].damage,previous);
+ assert.throws(()=>v.step(derated.state,{...cmd,id:'ins-repeat-service',expectedRevision:derated.state.revision}),/no new maintenance derating/);
+ const maintained=tick(derated.state,16).state;assert.ok(fabrica.observeInstruments(maintained)[0].damage>=previous);
+ const plan={version:1,id:'ins-dismantle-plan',expectedRevision:maintained.revision,maxDurationS:0,budgets:[{actorId:'agent',maxWorkUJ:20000}],stages:[{command:{id:'ins-dismantle',kind:'service-instrument-joint',actor:'agent',jointId:'ins-joint',gripGroup:'ins-grip',mode:'dismantle'},witnesses:[{kind:'joint-absent',jointId:'ins-joint'},{kind:'grip-active',group:'ins-grip'}]}]};
+ const removed=composition.execute(maintained,plan);assert.equal(removed.receipt.workUJ,20000);
+ const end=fabrica.observeInstruments(removed.state)[0];assert.equal(end.status,'maintenance-dismantled');assert.equal(end.maintenance.length,2);assert.ok(end.damage>=previous);
+ assert.deepEqual(removed.state.mechanics.bodies,maintained.mechanics.bodies);
+ assert.deepEqual(v.audit(removed.state).constituentG,base.constituentG);assert.equal(v.audit(maintained).workRemainingUJ-v.audit(removed.state).workRemainingUJ,20000);
+ assert.deepEqual(v.restore(v.checkpoint(removed.state)),removed.state);assert.equal(JSON.stringify(world),saved);
+ assert.throws(()=>v.step(world,{...cmd,gripGroup:'missing'}),/held connector required/);assert.equal(JSON.stringify(world),saved);
  const fragile=make(1e-6),failed=tick(fragile,0);
  assert.equal(failed.receipt.result.instrumentLoads[0].failed,true);assert.ok(!failed.state.mechanics.joints.some(j=>j.id==='ins-joint'));
  assert.equal(fabrica.observeInstruments(failed.state)[0].status,'fatigue-released');

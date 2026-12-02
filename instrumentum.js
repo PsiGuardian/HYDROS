@@ -20,6 +20,10 @@ export function instrumentHistory(s){
     x.damage=d.damageAfter;x.samples+=d.samples;x.loadedSamples+=d.loadedSamples;x.exposureS+=d.durationS;x.peakForceN=Math.max(x.peakForceN,d.peakForceN);x.peakTorqueNm=Math.max(x.peakTorqueNm,d.peakTorqueNm);
     if(d.failed){x.status='fatigue-released';x.failureRevision=entry.receipt.revision;}
    }
+  }else if(entry.receipt.kind==='service-instrument-joint'){
+   const x=rows.get(r.jointId);req(x&&x.status==='active'&&r.damage===x.damage&&['derate','dismantle'].includes(r.mode),'maintenance history closure');
+   (x.maintenance??=[]).push({revision:entry.receipt.revision,mode:r.mode,damage:r.damage,workUJ:r.workUJ,before:copy(r.before),after:copy(r.after)});
+   if(r.mode==='dismantle')x.status='maintenance-dismantled';
   }else if(entry.receipt.kind==='detach-joint'&&rows.has(r.jointId))rows.get(r.jointId).status='detached';
  }
  for(const x of rows.values())if(x.status==='active'&&!s.mechanics.joints.some(j=>j.id===x.jointId))x.status='removed-by-native-transformation';
