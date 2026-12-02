@@ -14,3 +14,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Oriented multicorps candidate: clipped cuboid face contacts, free rotation, spatial broadphase, sequential contact constraints and overhang experiment.
 
 - Reduced spatial matter candidate: conservative local excavation, transfers, mixing/porosity, compaction, head-driven flow and latent budget with revisioned receipts. Not full TERRAIN/CONSTITUTIVE/HYDRAULICS/THERMOPHASE.
+
+- Reduced manipulation, axial link and ideal transmission primitives: admissible rest-to-rest carry, force/grip/work limits, impulse, spring force/fracture and virtual work. No dynamic grasp or full mechanisms claim.
