@@ -101,3 +101,17 @@ export function unpackNativeConstraints(p,bodies,contacts,joints){
   else{const c=joints[k-contacts.length];req(within(norm(lin)+(kind===3?Math.abs(stop):0),c.linCap)&&within(norm(ang)+(kind===2?Math.abs(stop):0),c.angCap),'joint impulse cap');c.lin=lin;c.ang=ang;c.stop=stop;}
  }
 }
+
+// Optional compiled scan; exact JS preparation and native lexicographic sort.
+// Memory is temporary and never overlaps live packed constraint views.
+export function scanNativeAabbs(items,bodies,mode,cap=100000){
+ const x=native.get(mode);if(!x||typeof x.sweep_pairs!=='function')return null;
+ const n=items.length,start=Math.ceil(x.__heap_base.value/8)*8,outStart=start+n*64,limit=Math.min(cap,n*(n-1)/2),workStart=outStart+limit*8,end=workStart+4;
+ req(end<=128*1024*1024,'wasm sweep memory cap');if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
+ const a=new Float64Array(x.memory.buffer,start,n*8);
+ for(let i=0;i<n;i++){const t=items[i];a.set([t.i,bodies[t.i].fixed?1:0,...t.lo,...t.hi],i*8);}
+ const count=x.sweep_pairs(start,n,outStart,limit,workStart);req(Number.isInteger(count)&&count>=0&&count<=limit,'pair cap');
+ const out=new Uint32Array(x.memory.buffer,outStart,count*2),pairs=[];
+ for(let i=0;i<count;i++){const a=out[2*i],b=out[2*i+1];req(a<b&&b<n,'sweep pair indices');pairs.push([a,b]);}
+ return {pairs:pairs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]),work:new Uint32Array(x.memory.buffer,workStart,1)[0]};
+}

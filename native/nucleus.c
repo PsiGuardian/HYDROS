@@ -50,3 +50,18 @@ __attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int
  }
  return 0;
 }
+
+// ACCELERATOR: ordered sweep over exact JS-prepared AABB endpoints.
+// Input rows: original index, fixed flag, lo[3], hi[3]. Output uint32 pairs.
+__attribute__((export_name("sweep_pairs"))) int sweep_pairs(double *a,int n,unsigned *out,int cap,unsigned *work){
+ int count=0;unsigned steps=0;
+ for(int i=0;i<n;i++)for(int j=i+1;j<n;j++){
+  steps++;double *x=a+8*i,*y=a+8*j;if(y[2]>x[5])break;
+  if(x[1]!=0&&y[1]!=0)continue;
+  if(x[3]<=y[6]&&y[3]<=x[6]&&x[4]<=y[7]&&y[4]<=x[7]){
+   if(count>=cap)return -1;
+   unsigned u=(unsigned)x[0],v=(unsigned)y[0];out[2*count]=u<v?u:v;out[2*count+1]=u<v?v:u;count++;
+  }
+ }
+ *work=steps;return count;
+}

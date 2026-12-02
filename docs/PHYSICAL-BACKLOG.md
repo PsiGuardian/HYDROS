@@ -206,3 +206,5 @@ NUC-07: optional Node worker pool on actual packed connected components, recipro
 NUC-01–08: [measured validation and remaining gates](NUCLEUS-VALIDATION.md). Serial WASM/SIMD benchmark and native 445 tests passed. 3.01x whole-gait gain vs COMPILATOR; still 3.20x slower than real time. No stable promotion.
 
 ACC-01/02/04/05 initial increment: native stage profile, private axes reuse, scratch retention and direct WASM memory, redundant drift calculation removed. See ACCELERATOR-v1.md.
+
+ACC-03: compiled swept/current broad-phase AABB scan, native narrow phase retained; differential WASM test.

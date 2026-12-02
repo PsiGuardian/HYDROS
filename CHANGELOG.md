@@ -97,3 +97,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - NUCLEUS optional Node worker pool for independent packed native constraint components, serial fallback for one component.
 
 - ACCELERATOR optional geometry-axis reuse, transaction-local packed workspace and direct serial WASM memory preparation, unused drift computation removed.
+
+- ACCELERATOR optional compiled exact AABB sweep scan for serial WASM/SIMD, old binary fallback.

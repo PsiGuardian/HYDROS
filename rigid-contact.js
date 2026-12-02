@@ -1,4 +1,4 @@
-import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints} from './nucleus-kernel.js';
+import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs} from './nucleus-kernel.js';
 import {scalarDot3,wasmDot3Kernel,packDirectionalJacobian} from './numeric-kernel.js';
 import {convexData,prepareConvex,convexInverseI,convexRadius,convexPair} from './convex-world-geometry.js';
 // CONTACT oriented primitives: independent SI rigid-body geometry and impulse port.
@@ -129,7 +129,7 @@ function manifold(a,b){
 }
 export function rigidManifold(a,b){a=normalize(a);b=normalize(b);check(a.id!==b.id,'duplicate');return manifold(a,b);}
 function aabb(b){const h=axes.map(n=>radius(b,n));return {lo:sub(b.positionM,h),hi:add(b.positionM,h)};}
-function worldPairs(bs,charge){const order=bs.map((b,i)=>({i,...aabb(b)})).sort((a,b)=>a.lo[0]-b.lo[0]||a.i-b.i);const out=[];
+function worldPairs(bs,charge){const order=bs.map((b,i)=>({i,...aabb(b)})).sort((a,b)=>a.lo[0]-b.lo[0]||a.i-b.i);const fast=acceleratorScope&&scanNativeAabbs(order,bs,acceleratorScope.mode);if(fast){charge(fast.work);acceleratorScope.compiledScans++;return fast.pairs;}const out=[];
  for(let i=0;i<order.length;i++)for(let j=i+1;j<order.length;j++){charge(1);const a=order[i],b=order[j];if(b.lo[0]>a.hi[0])break;if(bs[a.i].fixed&&bs[b.i].fixed)continue;if([1,2].every(k=>a.lo[k]<=b.hi[k]&&b.lo[k]<=a.hi[k])){check(out.length<100000,'pair cap');out.push([Math.min(a.i,b.i),Math.max(a.i,b.i)]);}}
  return out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);}
 function validateConvexBody(b){normalize({...b,shape:{kind:'sphere',radiusM:1}});}
@@ -164,6 +164,7 @@ function sweptCandidates(bs,motion,h,skin,charge){
   const lo=a.lo.map((x,k)=>x+Math.min(0,b.velocityMps[k]*h)-.5*Math.abs(m.acc[k])*h*h-pad);
   const hi=a.hi.map((x,k)=>x+Math.max(0,b.velocityMps[k]*h)+.5*Math.abs(m.acc[k])*h*h+pad);
   return {i,lo,hi};}).sort((a,b)=>a.lo[0]-b.lo[0]||a.i-b.i);
+ const fast=acceleratorScope&&scanNativeAabbs(items,bs,acceleratorScope.mode);if(fast){charge(fast.work);acceleratorScope.compiledScans++;return fast.pairs;}
  const out=[];for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){charge(1);const a=items[i],b=items[j];if(b.lo[0]>a.hi[0])break;if(bs[a.i].fixed&&bs[b.i].fixed)continue;if([1,2].every(k=>a.lo[k]<=b.hi[k]&&b.lo[k]<=a.hi[k]))out.push([Math.min(a.i,b.i),Math.max(a.i,b.i)]);}
  return out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
 }
@@ -340,8 +341,8 @@ function islandSnapshot(bs,g,buffer=null){
 function stepRigidWorldCore(state,options,persistent=null,sweep=null){
  if(!sweep?.compiled&&(!sweep?.kernel||sweep.kernel==='reference'))return stepRigidWorldKernel(state,options,persistent,sweep);
  const previous=inertiaScope,priorNumeric=numericScope,priorAccel=acceleratorScope,scope={frames:new WeakMap(),hits:0,misses:0};
- const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
- try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
+ const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,compiledScans:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
+ try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
 }
 function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={},persistent=null,sweep=null){
  check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);const indices=sweep?.bodyIndices;if(indices)check(indices instanceof Map&&indices.size===s.bodies.length&&s.bodies.every((b,i)=>indices.get(b.id)===i),'compiled body indices');
