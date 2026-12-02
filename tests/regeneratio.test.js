@@ -96,14 +96,14 @@ test('DIF-02/03: a nonintegral historic credit cannot silently round or mint wor
  assert.throws(()=>pw.step(s,difSplit(s)),/nonintegral homogeneous partition/);assert.equal(JSON.stringify(s),snap);
 });
 
-function structuralFixture(local=10000){
+function structuralFixture(local=10000,broken=true){
  const cfg=structuredClone(setup().genesis);
  cfg.matter.registry.entries=cfg.matter.registry.entries.map(e=>e.id==='matrix'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
  cfg.matter.slots.push({id:'repair-stock',kind:'bulk',positionM:[.1,.5,.05],grams:[[100,0,0],[0,0,0]],porosity:0,areaM2:1,capacityM3:1});
  cfg.perfusioPolicy[0].regions.find(x=>x.bodyId==='b').initialWorkUJ=local;
  let s=pw.create(cfg);const law={dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5};
  s=pw.step(s,cmd(s,'native-bond','bond',{actor:'agent',a:'b',b:'c',linkId:'tissue-link',materialSlot:'repair-stock',areaM2:.002,thicknessM:.001,law})).state;
- s=pw.step(s,cmd(s,'broken-bond','detach',{actor:'agent',linkId:'tissue-link'})).state;
+ if(broken)s=pw.step(s,cmd(s,'broken-bond','detach',{actor:'agent',linkId:'tissue-link'})).state;
  return {s,law};
 }
 test('DIF-08: financed structural restoration reactivates the actual native material-backed link',()=>{
@@ -303,4 +303,20 @@ test('PHY-06/07: bounded autonomous redistribution reserves surplus for subseque
  assert.equal(pw.audit(s).workRemainingUJ,base.workRemainingUJ-100);
  assert.deepEqual(pw.audit(s).constituentG,base.constituentG);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('ADA-06: paid remodel strengthens actual unloaded material-backed link, retaining its original constitutive law',()=>{
+ const {s,law}=structuralFixture(10000,false),snap=JSON.stringify(s),before=pw.audit(s),old=s.links[0];
+ const c=cmd(s,'ada-remodel','remodel-structural-link',{actor:'agent',networkId:'ring',bodyId:'b',linkId:'tissue-link',areaM2:.004,thicknessM:.001,law});
+ const a=pw.step(s,c),r=a.receipt.result;
+ assert.equal(r.mechanicalCapacityRemodeled,true);assert.equal(r.workUJ,160);assert.equal(r.reconditionedMaterialG,8);
+ assert.equal(a.state.links[0].stiffnessNpm,old.stiffnessNpm*2);assert.equal(a.state.links[0].breakForceN,old.breakForceN*2);
+ assert.equal(a.state.links[0].materialSlot,old.materialSlot);assert.equal(a.state.links[0].broken,false);
+ assert.equal(pw.audit(a.state).workRemainingUJ,before.workRemainingUJ-160);
+ assert.deepEqual(pw.audit(a.state).constituentG,before.constituentG);
+ assert.equal(reg.observe(a.state,'ring').regions.find(x=>x.bodyId==='b').structuralRepairSpentUJ,160);
+ assert.equal(JSON.stringify(s),snap);assert.ok(pw.step(a.state,c).retry);
+ assert.throws(()=>pw.step(s,{...c,law:{...law,dryFactor:.2}}),/original material law/);
+ const poor=structuralFixture(159,false).s;assert.throws(()=>pw.step(poor,{...c,expectedRevision:poor.revision}),/local structural repair reserve/);
+ assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
 });
