@@ -232,3 +232,5 @@ CON-01–08: [measured qualification](CONTINUUM-VALIDATION.md), 1.178x four-step
 EQU-01–04: experimental error-target stabilization and owner-ledger funding; native guard details. See EQUILIBRIUM-v1.md.
 
 EQU-05–07: closed loop test, batched independent box SAT and observation validation deduplication. No global convergence claim.
+
+EQU-08: 16/64/256-step targets, original and explicitly extended fixture, guard refusals and separate correction ledger reported. Qualification measured, not presumed.

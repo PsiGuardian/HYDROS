@@ -34,7 +34,8 @@
     "test:nucleus-wasm": "node --test tests/nucleus-wasm.check.js",
     "benchmark:nucleus": "node examples/nucleus-benchmark.js",
     "benchmark:accelerator": "node examples/accelerator-benchmark.js",
-    "benchmark:continuum": "node examples/continuum-benchmark.js"
+    "benchmark:continuum": "node examples/continuum-benchmark.js",
+    "benchmark:equilibrium": "node examples/equilibrium-benchmark.js"
   },
   "engines": {
     "node": ">=20"
