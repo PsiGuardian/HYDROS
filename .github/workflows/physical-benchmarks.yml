@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'examples/contact-benchmark.js'
+      - 'examples/convex-benchmark.js'
+      - 'convex-world-geometry.js'
+      - 'hybrid-world.js'
       - 'examples/physical-world-benchmark.js'
       - 'physical-world.js'
       - 'rigid-contact.js'
@@ -21,3 +24,5 @@ jobs:
           node-version: '22'
       - run: npm run benchmark:contact
       - run: npm run benchmark:physical-world
+
+      - run: npm run benchmark:convex

@@ -6,3 +6,5 @@ Polyhedron/polyhedron uses face normals and noncoplanar edge cross axes with int
 JSON state boundary canonicalizes negative zero to zero in v4 only. Initial native CI detected this exact round-trip mismatch after the supported stack test; physical assertions are unchanged. Added resumed-step equality and off-centre tetrahedral angular impulse test.
 
 Inclined face extension: clip incident coplanar face polygon against reference side planes and retain actual per-point depths; edge cases retain support-feature intersection or explicit refusal. Positional projection uses deepest point. Swept bounding sphere rejection avoids SAT for provably distant convex pairs for the selected interval. Added inclined face, three-body support/free fall and simultaneous independent wall impacts. No general simultaneous-impact or collapse guarantee.
+
+Validation extension: short-time tipping onset for an unsupported overhang; coupled symmetric inelastic sphere impacts. Dedicated convex benchmark compares sparse and supported layouts at 8, 32, 64 moving bodies; elapsed, CPU, RSS and work recorded without claiming general speedups.
