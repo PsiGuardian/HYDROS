@@ -233,3 +233,15 @@ test('CRE: conservative retirement archives inactive grips and preserves mechani
  assert.equal(a.state.actorBindings.length,0);assert.equal(a.state.mechanics.actuators.length,0);assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
  assert.equal(pw.step(a.state,cmd(s,'retire','retire-anatomy',{actor:'one',detachJointIds:['growth-j']})).retry,true);
 });
+
+test('CRE: isolated representation withdrawal preserves material, time and ledgers',()=>{
+ const cfg=structuredClone(fixture().genesis);
+ cfg.bodies=[{id:'stock',shape,orientation:[1,0,0,0],velocityMps:z,angularMomentum:z,friction:.5,restitution:0}];
+ const s=pw.create(cfg),c=cmd(s,'restitution','restitute-material',{actor:'three',body:'stock'}),a=pw.step(s,c);
+ assert.deepEqual(a.state.matter,s.matter);assert.equal(a.state.mechanics.bodies.length,s.mechanics.bodies.length-1);
+ assert.ok(!a.state.mappedIds.includes('stock'));assert.equal(a.receipt.result.massKg,2);assert.equal(a.receipt.result.mechanicalEnergyChangeJ,0);
+ assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ const o=obs.stepWorld(s,c,{includeContacts:false});assert.ok(o.delta.bodies.some(b=>b.id==='stock'&&b.after===null));assert.equal(obs.stepWorld(o.state,c,{includeContacts:false}).delta,null);
+ cfg.matter.gravityMps2=10;const g=pw.create(cfg);assert.throws(()=>pw.step(g,cmd(g,'r','restitute-material',{actor:'three',body:'stock'})),/zero gravity/);
+ const touching=growthFixture();assert.throws(()=>pw.step(touching,cmd(touching,'r','restitute-material',{actor:'one',body:'b'})),/separated stock/);
+});

@@ -172,6 +172,21 @@ function retireAnatomy(s,c){
  // This is disassembly and withdrawal of motor authority, not biological death.
  return {contractVersion:1,actorId:a.id,bodyIds:[...ids],detachedJoints:joints,archivedGrips:archived,controller,materialRetained:true,mechanicalBodiesRetained:true,actorAccountRetained:true,workUJ:0,mechanicalEnergyChangeJ:0};
 }
+// C07: dematerialization is forbidden; only the mechanical representation
+// of an isolated quiescent stock can be withdrawn. Its material slot remains.
+function restituteRestingMaterial(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','body'].includes(k)),'restitution declaration');
+ const a=actor(s,c.actor),b=body(s,c.body),x=slot(s,b.id);
+ req(mapped(s,b.id)&&!actorForBody(s,b.id)&&!b.fixed&&zero(b.velocityMps)&&zero(b.angularMomentum),'restitution requires unowned resting stock');
+ req(zero(s.mechanics.gravityMps2),'restitution requires zero gravity');
+ req(!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id||j.ownerBody===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id)&&!s.links.some(l=>l.a===b.id||l.b===b.id||l.materialSlot===b.id)&&!s.mechanics.actuators.some(v=>v.body===b.id),'restitution requires no mechanical references');
+ access(a,b);
+ req(s.mechanics.bodies.every(y=>y.id===b.id||!convexWorldManifold(b,y).length),'restitution requires separated stock');
+ const before=matter.audit(s.matter),energyBefore=energy(s),time=s.mechanics.timeS;
+ s.mechanics.bodies=s.mechanics.bodies.filter(y=>y.id!==b.id);s.mappedIds=s.mappedIds.filter(id=>id!==b.id);
+ req(JSON.stringify(matter.audit(s.matter))===JSON.stringify(before)&&energy(s)===energyBefore&&s.mechanics.timeS===time,'restitution conservation');
+ return {contractVersion:1,bodyId:b.id,materialSlotId:x.id,massKg:b.massKg,positionM:x.positionM.slice(),constituentsG:x.grams.map(g=>g.slice()),withdrawnBody:copy(b),materialRetained:true,mechanicalBodyRemoved:true,workUJ:0,momentumDeltaKgMps:[0,0,0],angularMomentumDeltaKgM2ps:[0,0,0],mechanicalEnergyChangeJ:0,physicalTimeDeltaS:0,model:'isolated stock representation withdrawal; not material destruction or transport'};
+}
 // Restricted remesh of a separated, resting unowned stock. No constitutive
 // transformation or manufacturing energy is claimed by this representation operation.
 function remeshRestingBody(s,c){
@@ -331,6 +346,7 @@ function stepWorld(state,command){
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);
  else if(command.kind==='retire-anatomy')r=retireAnatomy(s,command);
+ else if(command.kind==='restitute-material')r=restituteRestingMaterial(s,command);
  else if(command.kind==='bind-locomotion'){
   req(s.version===5,'cinematica world required');r=bindLocomotion(s,command);
  }else if(command.kind==='unbind-locomotion'){

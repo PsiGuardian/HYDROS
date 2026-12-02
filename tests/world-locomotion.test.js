@@ -4,7 +4,7 @@ import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPor
 import {createArticulatioFixture} from '../examples/articulatio-fixture.js';
 import {prepareWorldLocomotion,advanceNavigationFrame} from '../world-locomotion.js';
 const z=[0,0,0];
-function fixture(withObject=false,admission=false){
+function fixture(withObject=false,admission=false,growthStock=false){
  const f=createArticulatioFixture({aequilibrium:{stanceYawScale:.25}}),m=f.event.mechanics,reg=new HydrosMaterials(),mobile=m.bodies.filter(b=>!b.fixed);
  // Exact density for each integral-gram material segment.
  for(const b of mobile){const volume=8*b.shape.halfM.reduce((a,x)=>a*x,1);reg.registerSubstance({id:b.id,revision:1,properties:{density:{value:b.massKg/volume,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});}
@@ -12,7 +12,9 @@ function fixture(withObject=false,admission=false){
  const materials=mobile.map(b=>({ref:{id:b.id,revision:1},latentUJPerG:null}));
  const slots=mobile.map((b,i)=>({id:b.id,kind:'bulk',positionM:b.positionM,grams:mobile.map((_,j)=>i===j?[b.massKg*1000,0,0]:z),porosity:0,areaM2:1,capacityM3:1}));
  if(withObject){materials.push({ref:{id:'object',revision:1},latentUJPerG:null});for(const s of slots)s.grams.push(z);slots.push({id:'object',kind:'bulk',positionM:[.3,.875,0],grams:mobile.map(()=>z).concat([[2000,0,0]]),porosity:0,areaM2:1,capacityM3:1});}
+ if(growthStock){const pi=mobile.findIndex(b=>b.id==='pelvis');slots.push({id:'growth-stock',kind:'bulk',positionM:[.3,.875,0],grams:materials.map((_,j)=>j===pi?[200,0,0]:[0,0,0]),porosity:0,areaM2:1,capacityM3:1});}
  const cfg={matter:{registry:reg.snapshot(),materials,slots,actors:[{id:'agent',positionM:mobile.find(b=>b.id==='pelvis').positionM,reachM:2,forceN:400,gripN:200,gripFriction:1,torqueNm:100,workUJ:5e10}],heatUJ:1e13,gravityMps2:10,handlingUJPerG:10,excavationUJPerG:100,compactionPa:100},bodies:withObject?[...mobile,{id:'object',shape:{kind:'box',halfM:[.05,.05,.05]},velocityMps:z,angularMomentum:z,orientation:[1,0,0,0],friction:1,restitution:0}]:mobile,supports:m.bodies.filter(b=>b.fixed),actorBindings:[{actorId:'agent',bodyId:'pelvis'}],actorSegments:mobile.filter(b=>b.id!=='pelvis').map(b=>({actorId:'agent',bodyId:b.id}))};
+ if(growthStock)cfg.bodies.push({id:'growth-stock',shape:{kind:'box',halfM:[.05,.125,.1875]},velocityMps:z,angularMomentum:z,orientation:[1,0,0,0],friction:1,restitution:0});
  if(admission){cfg.bodies=cfg.bodies.filter(b=>!mobile.some(m=>m.id===b.id));cfg.actorBindings=[];cfg.actorSegments=[];}
  let s=pw.create(cfg);const command=(id,kind,rest)=>{s=pw.step(s,{id,kind,expectedRevision:s.revision,...rest}).state;};
  if(admission){command('admit-biped','admit-anatomy',{actor:'agent',primaryBodyId:'pelvis',segments:mobile.map(b=>({id:b.id,shape:b.shape,orientation:b.orientation,friction:b.friction,restitution:b.restitution})),joints:m.joints.map(j=>({id:j.id,a:j.a,b:j.b,kind:j.kind,contactIndex:'centroid',axisWorld:j.axisALocal,min:j.min,max:j.max,limitTolerance:j.limitTolerance,maxAxisErrorRad:j.maxAxisErrorRad,maxGapM:j.maxGapM,maxForceN:j.maxForceN,maxTorqueNm:j.maxTorqueNm,maxMotorEffort:j.maxMotorEffort})),controller:{profile:f.event.profile,config:f.config}});return {s,profile:f.event.profile,config:f.config};}
@@ -119,4 +121,22 @@ test('NAV: frame changes require completed supported steps, preserve cross-track
  const n=advanceNavigationFrame(f,i,d,true,true);assert.ok(n.headingRad<0);assert.equal(n.rebases,1);assert.ok(Math.abs(n.turnRad-.1)<1e-12);
  const normal=[-Math.sin(n.headingRad),0,Math.cos(n.headingRad)],offset=d.centreOfMassM.reduce((a,x,k)=>a+(x-n.originM[k])*normal[k],0);
  assert.ok(Math.abs(offset-.08)<1e-12);assert.deepEqual(advanceNavigationFrame(f,i,{...d,headingRad:-.15},true,true),f);
+});
+
+test('CRE: nine-body controller survives resting growth without a phase or intention reset',()=>{
+ let {s,profile,config}=fixture(false,false,true);
+ const op=(id,kind,args)=>{const cmd={id,kind,expectedRevision:s.revision,...args},r=pw.step(s,cmd);s=r.state;return r;};
+ op('cre-bind','bind-locomotion',{actor:'agent',profile,config});
+ op('cre-intent','set-locomotion-intent',{actor:'agent',intent:{kind:'move',directionXYZ:[1,0,.1],frameMode:'mobile',speedMps:.1}});
+ const before=structuredClone(s.locomotion[0]),mass=pw.audit(s).constituentG,initial=s.mechanics.timeS;
+ const i=s.matter.materials.findIndex(m=>m.ref.id==='pelvis');
+ const a=op('cre-grow','grow-articulated-anatomy',{actor:'agent',from:'growth-stock',to:'pelvis',constituent:i,grams:100,sourceShape:{kind:'box',halfM:[.025,.125,.1875]},targetShape:{kind:'box',halfM:[.2625,.125,.375]}});
+ const after=s.locomotion[0],r=a.receipt.result;
+ assert.equal(r.controllerMigration.controllerReset,false);assert.equal(r.controllerMigration.observationsInvalidated,true);
+ assert.equal(after.controller.event.tick,before.controller.event.tick);assert.equal(after.controller.event.phase,before.controller.event.phase);assert.equal(after.controller.event.completedSteps,before.controller.event.completedSteps);
+ assert.deepEqual(after.intention,before.intention);assert.deepEqual(after.frame,before.frame);
+ assert.equal(s.mechanics.timeS,initial);assert.equal(s.mechanics.joints.length,8);assert.deepEqual(pw.audit(s).constituentG,mass);assert.equal(s.mechanics.bodies.find(b=>b.id==='pelvis').massKg,2.1);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+ const next=op('cre-next','advance',{durationS:profile.sampleS,substeps:profile.actuationSteps,iterations:profile.iterations,skinM:profile.skinM,equilibrium:{gain:.1,maxLinearMps:.25,maxAngularRadps:2}});
+ assert.equal(s.locomotion[0].controller.event.tick,before.controller.event.tick+1);assert.equal(next.receipt.result.locomotion[0].intentId,'cre-intent');
 });
