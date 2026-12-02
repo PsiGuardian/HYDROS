@@ -17,3 +17,5 @@ The standalone repository now generates release.js from package.json with npm ru
 
 ## Remaining research
 The original 2.0.0 acceptance gates remain in PHYSICAL-MANIPULATION-ROADMAP.md and PHYSICAL-CANDIDATE-VALIDATION.md. No claim of robust CCD, persistent manifold, arbitrary stack safety, volumetric excavation, calibrated binder dynamics, resolved thermal-hydraulic coupling, general mechanisms or validated durable cross-framework integration. Do not deploy experimental ports as safety-critical simulation.
+
+Initial release verification at 576dab6 failed two historical tests that pinned the package version to 1.0.14. Correct the assertions to compare with the authoritative package manifest, retaining HYDROS_PORT_VERSION=1 and every physical assertion. The release workflow must pass again before publication.

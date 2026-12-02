@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'release.js'
+      - 'tests/matter.test.js'
+      - 'tests/legacy-matter-port.test.js'
       - '.github/workflows/release-1.1.0.yml'
   workflow_dispatch:
 permissions:
