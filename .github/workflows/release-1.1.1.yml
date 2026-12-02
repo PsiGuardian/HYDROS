@@ -1,10 +1,5 @@
 name: Release HYDROS 1.1.1
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'release.js'
-      - '.github/workflows/release-1.1.1.yml'
   workflow_dispatch:
 permissions:
   contents: read
