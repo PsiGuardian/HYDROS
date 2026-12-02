@@ -70,3 +70,38 @@ test('TRF: passive subdivided network transports native liquid through new compa
  assert.equal(vas.observe(r.state,'blood').ledger.transportedG,12);assert.deepEqual(pw.audit(r.state).constituentG,pw.audit(s).constituentG);
  assert.throws(()=>pw.step(r.state,merge(r.state)),/matching adjacent siblings/);assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
 });
+
+test('DIF-06: rational homogeneous 2/5 split and inverse fusion conserve native stock and anchors',()=>{
+ const s=joints(fixture()),before=JSON.stringify(s),a=pw.step(s,{...split(s),partitionRatio:{numerator:2,denominator:5}}),r=a.receipt.result;
+ assert.equal(a.state.matter.slots.find(x=>x.id==='b').grams[0][0],12500);
+ assert.equal(a.state.matter.slots.find(x=>x.id==='child-1').grams[0][0],18750);
+ assert.ok(Math.abs(a.state.mechanics.bodies.find(x=>x.id==='b').shape.halfM[0]-.05)<1e-12);
+ assert.ok(Math.abs(a.state.mechanics.bodies.find(x=>x.id==='child-1').shape.halfM[0]-.075)<1e-12);
+ assert.equal(r.massKg,31.25);assert.equal(r.workUJ,0);assert.equal(JSON.stringify(s),before);
+ assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);
+ assert.equal(pw.audit(a.state).workRemainingUJ,pw.audit(s).workRemainingUJ);
+ assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ const b=pw.step(a.state,merge(a.state));
+ assert.deepEqual(pw.audit(b.state).constituentG,pw.audit(s).constituentG);
+ assert.ok(Math.abs(b.state.mechanics.bodies.find(x=>x.id==='b').shape.halfM[0]-.125)<1e-12);
+ assert.equal(b.state.mechanics.bodies.length,s.mechanics.bodies.length);
+ assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+});
+test('DIF-06: fractional gram and unsupported active migration refuse atomically',()=>{
+ const s=joints(fixture()),before=JSON.stringify(s);
+ for(const partitionRatio of [{numerator:1,denominator:3},{numerator:0,denominator:5},{numerator:5,denominator:5}]){
+  assert.throws(()=>pw.step(s,{...split(s),partitionRatio}),/DIFFERENTIATIO/);assert.equal(JSON.stringify(s),before);
+ }
+ const v=vascularFixture(),snapshot=JSON.stringify(v);
+ assert.throws(()=>pw.step(v,{...vascularSplit(v),partitionRatio:{numerator:2,denominator:5}}),/rational vascular partition not implemented/);
+ assert.equal(JSON.stringify(v),snapshot);
+});
+test('DIF-06: 32 rational splits and inverse fusions retain accounts and deterministic replay',()=>{
+ let s=joints(fixture());const before=pw.audit(s);
+ for(let i=1;i<=32;i++){
+  s=pw.step(s,{...split(s,i,i%3),partitionRatio:{numerator:i%2?2:3,denominator:5}}).state;
+  s=pw.step(s,merge(s,i)).state;assert.deepEqual(pw.audit(s).constituentG,before.constituentG);
+ }
+ assert.equal(pw.audit(s).workRemainingUJ,before.workRemainingUJ);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});

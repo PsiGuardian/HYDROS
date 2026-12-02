@@ -1,5 +1,6 @@
 // Reduced conservative spatial material domain. No game-specific concepts.
 import {HydrosMaterials} from './materials.js';
+import {partitionFraction,partitionStock} from './differentiatio.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS SPATIAL: '+m)};
 const nat=(x,m=1e12)=>Number.isSafeInteger(x)&&x>=0&&x<=m;
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
@@ -73,7 +74,24 @@ export function stepSpatialMatter(state,command){
   const a=actor(s,command.actor),x=slot(s,command.slot),other=command.otherId;
   req(id(other)&&other!==x.id&&x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[2])&&total(x)>0,'bulk repartition');
   const midpoint=(p,q)=>p.map((v,i)=>(v+q[i])/2),same=(p,q)=>dist(p,q)<=1e-10;
-  if(op==='split-bulk'){
+  if(command.partitionRatio!==undefined){
+   const ratio=command.partitionRatio,f=partitionFraction(ratio),weighted=(p,q)=>p.map((v,i)=>v*f+q[i]*(1-f)),near=(a,b)=>Math.abs(a-b)<=1e-10*Math.max(1,Math.abs(a),Math.abs(b));
+   if(op==='split-bulk'){
+    req(!s.slots.some(y=>y.id===other)&&vec(command.positionM)&&vec(command.otherPositionM)&&same(weighted(command.positionM,command.otherPositionM),x.positionM)&&dist(command.positionM,command.otherPositionM)<=100,'asymmetric bulk partition');
+    access(a,x,{positionM:command.positionM},{positionM:command.otherPositionM});
+    const [left,right]=partitionStock(x.grams,ratio),area=x.areaM2,cap=x.capacityM3;
+    req(sum(left.flat())>0&&sum(right.flat())>0,'nonempty children');
+    x.grams=left;x.positionM=command.positionM.slice();x.areaM2=area*f;x.capacityM3=cap*f;
+    s.slots.push({...clone(x),id:other,positionM:command.otherPositionM.slice(),grams:right,areaM2:area-x.areaM2,capacityM3:cap-x.capacityM3});
+   }else{
+    const y=slot(s,other);
+    req(y.kind==='bulk'&&y.porosity===0&&y.grams.every(g=>!g[2])&&total(y)>0,'asymmetric bulk merge');
+    const grams=x.grams.map((g,i)=>g.map((n,j)=>n+y.grams[i][j])),[left,right]=partitionStock(grams,ratio),area=x.areaM2+y.areaM2,cap=x.capacityM3+y.capacityM3;
+    req(JSON.stringify(left)===JSON.stringify(x.grams)&&JSON.stringify(right)===JSON.stringify(y.grams)&&near(x.areaM2,area*f)&&near(x.capacityM3,cap*f),'homogeneous sibling stocks');
+    access(a,x,y);x.positionM=weighted(x.positionM,y.positionM);x.grams=grams;x.areaM2=area;x.capacityM3=cap;s.slots=s.slots.filter(q=>q.id!==other);
+   }
+   receipt={...receipt,slot:x.id,otherId:other,workUJ:0,partitionRatio:clone(ratio),model:'ideal conservative rational bulk repartition'};
+  }else if(op==='split-bulk'){
    req(!s.slots.some(y=>y.id===other)&&vec(command.positionM)&&vec(command.otherPositionM)&&same(midpoint(command.positionM,command.otherPositionM),x.positionM)&&dist(command.positionM,command.otherPositionM)<=100&&x.grams.every(g=>g.every(n=>n%2===0)),'equal bulk partition');
    access(a,x,{positionM:command.positionM},{positionM:command.otherPositionM});
    const half=x.grams.map(g=>g.map(n=>n/2));x.grams=half;x.positionM=command.positionM.slice();x.areaM2/=2;x.capacityM3/=2;
@@ -81,7 +99,7 @@ export function stepSpatialMatter(state,command){
   }else{
    const y=slot(s,other);req(y.kind==='bulk'&&y.porosity===0&&JSON.stringify(x.grams)===JSON.stringify(y.grams)&&x.areaM2===y.areaM2&&x.capacityM3===y.capacityM3,'equal bulk merge');access(a,x,y);x.positionM=midpoint(x.positionM,y.positionM);x.grams=x.grams.map(g=>g.map(n=>n*2));x.areaM2+=y.areaM2;x.capacityM3+=y.capacityM3;s.slots=s.slots.filter(q=>q.id!==other);
   }
-  receipt={...receipt,slot:x.id,otherId:other,workUJ:0,model:'ideal conservative equal bulk repartition'};
+  if(command.partitionRatio===undefined)receipt={...receipt,slot:x.id,otherId:other,workUJ:0,model:'ideal conservative equal bulk repartition'};
  }else if(op==='transfer'||op==='excavate'||op==='mix'||op==='deposit'||op==='separate'){
   const a=actor(s,command.actor),from=slot(s,command.from),to=slot(s,command.to);access(a,from,to);
   req(command.phase!=='vapour'&&to.kind!=='gas'&&from.kind!=='gas','condensed transfer');
