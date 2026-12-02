@@ -93,3 +93,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - NUCLEUS candidate: packed SoA iterative contact/joint kernel and projected 3x3 joint block corrections, opt-in and bounded.
 
 - NUCLEUS trusted optional full contact/joint iteration WASM build (scalar and SIMD), dedicated differential tests and population/gait benchmark.
+
+- NUCLEUS optional Node worker pool for independent packed native constraint components, serial fallback for one component.

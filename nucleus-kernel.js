@@ -57,7 +57,9 @@ function solveJS(p,iterations,block=false){
  }
 }
 // Explicitly installed trusted build from native/nucleus.c. Not downloaded by HYDROS.
-const native=new Map();
+const native=new Map();let parallel=null;
+// Trusted, explicitly installed execution backend; no browser dependency.
+export function registerNucleusParallel(run){req(typeof run==='function'&&!parallel,'parallel backend');parallel=run;return ()=>{if(parallel===run)parallel=null;};}
 export function installNucleusWasm(mode,bytes){
  req(['nucleus-wasm','nucleus-simd'].includes(mode)&&typeof WebAssembly!=='undefined','wasm mode');
  const x=new WebAssembly.Instance(new WebAssembly.Module(bytes),{}).exports;
@@ -66,13 +68,15 @@ export function installNucleusWasm(mode,bytes){
 }
 export function solvePackedConstraints(p,iterations,mode){
  req(Number.isInteger(iterations)&&iterations>=1&&iterations<=64,'iterations');
- if(mode==='nucleus'||mode==='nucleus-block')solveJS(p,iterations,mode==='nucleus-block');
+ let execution=null;
+ if(mode==='nucleus-parallel'){req(parallel,'parallel backend not installed');execution=parallel(p,iterations);}
+ else if(mode==='nucleus'||mode==='nucleus-block')solveJS(p,iterations,mode==='nucleus-block');
  else{const x=native.get(mode);req(x,'trusted wasm kernel not installed');const start=Math.ceil(x.__heap_base.value/8)*8,rowStart=start+p.state.byteLength,end=rowStart+p.rows.byteLength;
   req(end<=128*1024*1024,'wasm memory cap');if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
   const s=new Float64Array(x.memory.buffer,start,p.state.length),r=new Float64Array(x.memory.buffer,rowStart,p.rows.length);s.set(p.state);r.set(p.rows);
   req(x.solve(start,p.n,rowStart,p.m,iterations)===0,'native kernel refused');p.state.set(s);p.rows.set(r);
  }
- req(p.state.every(Number.isFinite)&&p.rows.every(Number.isFinite),'nonfinite kernel output');
+ req(p.state.every(Number.isFinite)&&p.rows.every(Number.isFinite),'nonfinite kernel output');return execution;
 }
 export function unpackNativeConstraints(p,bodies,contacts,joints){
  const {n,state:s,rows:r}=p;

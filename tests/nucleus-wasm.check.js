@@ -12,3 +12,11 @@ test('NUC-05/06: whole native iterative WASM kernels agree with packed JS',()=>{
   }
  }
 });
+
+import {createNucleusWorkerPool} from '../nucleus-node.js';
+test('NUC-07: worker islands preserve serial native state and do not share mobile endpoints',()=>{
+ const pool=createNucleusWorkerPool({workers:2,mode:'nucleus-wasm',wasmBytes:readFileSync(new URL('../.nucleus-build/scalar.wasm',import.meta.url))});
+ try{const {state,options}=createCompilerPopulation(2),o={...options,islands:false,exactSleep:false},a=p.step(state,{...o,kernel:'nucleus-wasm'}),b=p.step(state,{...o,kernel:'nucleus-parallel'});
+  assert.deepEqual(b.state,a.state);assert.equal(b.report.workUJ,a.report.workUJ);assert.ok(b.report.execution.some(e=>e.nucleus.workerBatches===2));assert.ok(b.report.execution.every(e=>e.nucleus.parallelIslands>=2));
+ }finally{pool.close();}
+});

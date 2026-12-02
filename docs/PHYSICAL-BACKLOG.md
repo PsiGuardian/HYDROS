@@ -200,3 +200,5 @@ CMP-01–08 measured results: [COMPILATOR-VALIDATION.md](COMPILATOR-VALIDATION.m
 NUC-01–04 initial candidate: private packed body/constraint state and 3x3 response blocks, optional projected block solve; native guards preserved. WASM/SIMD and population benchmarks pending. See NUCLEUS-v1.md.
 
 NUC-05/06: optional complete packed directional iteration in scalar and SIMD WebAssembly, reproducible C source/build and dedicated native validation workflow. NUC-08 population and gait benchmarks.
+
+NUC-07: optional Node worker pool on actual packed connected components, reciprocal native output and bounded synchronization; differential test and benchmark. Browser worker orchestration remains open.

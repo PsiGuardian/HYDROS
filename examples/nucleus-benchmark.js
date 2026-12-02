@@ -5,7 +5,9 @@ import {cinematicaPort as p,installNucleusWasm,compareEfficientiaStates,stabilit
 import {createCompilerPopulation} from './compiler-population-fixture.js';
 import {createStabilitasFixture} from './stabilitas-fixture.js';
 for(const [mode,file] of [['nucleus-wasm','scalar'],['nucleus-simd','simd']])installNucleusWasm(mode,readFileSync(new URL('../.nucleus-build/'+file+'.wasm',import.meta.url)));
-const modes=['scalar','nucleus','nucleus-block','nucleus-wasm','nucleus-simd'];
+import {createNucleusWorkerPool} from '../nucleus-node.js';
+const pool=createNucleusWorkerPool({workers:4,mode:'nucleus-wasm',wasmBytes:readFileSync(new URL('../.nucleus-build/scalar.wasm',import.meta.url))});
+const modes=['scalar','nucleus','nucleus-block','nucleus-wasm','nucleus-simd','nucleus-parallel'];
 console.log(JSON.stringify({node:process.version,cpu:cpus()[0]?.model,arch:process.arch,platform:process.platform}));
 for(const n of [1,2,4,8]){
  const {state,options}=createCompilerPopulation(n),opts={...options,islands:false,exactSleep:false};let ref=null;
@@ -23,3 +25,5 @@ for(const kernel of ['scalar','nucleus-wasm','nucleus-simd','nucleus-block']){
  const elapsed=performance.now()-start,c=process.cpuUsage(cpu);reference??=s;
  console.log(JSON.stringify({fixture:'gait',kernel,samples,steps:s.event.completedSteps,physicalS:s.event.mechanics.timeS,elapsedMs:elapsed,cpuMs:(c.user+c.system)/1000,mode:s.mode,reason:reason??s.reason,direction:st.observe(s).direction,workUJ:s.event.mechanics.actuators.reduce((n,a)=>n+a.spentUJ,0),error:compareEfficientiaStates(reference.event.mechanics,s.event.mechanics),rssBytes:process.memoryUsage().rss}));
 }
+
+pool.close();

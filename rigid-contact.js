@@ -354,7 +354,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
  const smallest=Math.min(...s.bodies.map(size));
  let actualSteps=0,linearQueries=0,boundedPairs=0,impactCandidates=0,minStepS=nominalH,sweepPairs=0;
  const islandStats={islandsBuilt:0,maxMobileBodies:0,passes:0,skippedPasses:0,fixedPointIslands:0};
- const packedStats={substeps:0,rows:0,packedBytes:0,iterations:0};
+ const packedStats={substeps:0,rows:0,packedBytes:0,iterations:0,parallelIslands:0,workerBatches:0};
  const jointWarmStats={accepted:0,rejected:0,energyChangeJ:0},residualStats={stoppedIslands:0,checks:0,maxAcceptedLinearMps:0,maxAcceptedAngularRadps:0,maxAcceptedFrictionImpulseNs:0};
  const profile=sweep?.profile?{scheduleMs:0,flightMs:0,contactsMs:0,warmStartMs:0,rowsMs:0,iterationsMs:0,telemetryMs:0,projectionMs:0}:null;let stamp=profile?performance.now():0;
  const mark=k=>{if(profile){const t=performance.now();profile[k]+=t-stamp;stamp=t;}};
@@ -416,7 +416,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   if(sweep?.kernel?.startsWith('nucleus')){
    check(!gs.length&&!ars.length,'NUCLEUS active grips unsupported');
    charge(16*s.bodies.length+64*(cs.length+js.length)+iterations*(cs.length+4*js.length));
-   const p=packNativeConstraints(s.bodies,cs,js,inverseI);solvePackedConstraints(p,iterations,sweep.kernel);unpackNativeConstraints(p,s.bodies,cs,js);
+   const p=packNativeConstraints(s.bodies,cs,js,inverseI),execution=solvePackedConstraints(p,iterations,sweep.kernel);if(execution){packedStats.parallelIslands+=execution.islands;packedStats.workerBatches+=execution.workerBatches;}unpackNativeConstraints(p,s.bodies,cs,js);
    packedStats.substeps++;packedStats.rows+=p.m;packedStats.packedBytes=Math.max(packedStats.packedBytes,p.state.byteLength+p.rows.byteLength);packedStats.iterations+=iterations;
   }else for(let iter=0;iter<iterations;iter++){
    if(!groups){pass([cs,gs,ars,js]);continue;}
