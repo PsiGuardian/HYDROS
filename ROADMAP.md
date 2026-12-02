@@ -23,3 +23,6 @@ MORPHOS R1: GENESIS → CORPUS → IMAGO → FORM → FABRICA → EMERGENCE → 
 
 ## KINESIS — 1.0.6
 Port kinesisPort v1 : admission statique du volume des gestes et trajet à reculons limité. À poursuivre : contacts dynamiques, imitation apprise et animation de corps entier selon les responsabilités du moteur.
+
+## Autonomous physical manipulation and material transformation
+See [audited programme and proposed release gates](docs/PHYSICAL-MANIPULATION-ROADMAP.md). This axis extends general physics independently of game milestones and preserves existing physiological work.

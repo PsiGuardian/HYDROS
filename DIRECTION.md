@@ -12,4 +12,7 @@ Autorité physique : matière, énergie, transport, mécanique, fluides, thermod
 Une autorité par état ; contrats publics versionnés ; tests reproductibles ; aucune dépendance circulaire ; pas de régression silencieuse. Les frameworks doivent rester réutilisables hors du jeu. Les résultats contrôlés et les émergences spontanées sont distingués. Toute rupture de contrat exige une version, une note de migration et une validation chez les consommateurs. Les seuils de simulation sont provisoires. VITA AETERNA relève de la physique fictive du jeu, pas de la biologie médicale.
 
 ## Collaboration
-Travailler sur une branche feature/fix, ouvrir une pull request, documenter les invariants et joindre les tests. Aucun secret ni ressource tierce non autorisée. Le code et la documentation originaux sont sous licence MIT (voir LICENSE). Les éléments tiers conservent leurs licences respectives ; vérifier leurs droits de redistribution avant inclusion.
+Publier directement sur main par incréments testés, sans branche intermédiaire ni réécriture de l’historique ; documenter les invariants et joindre les tests. Aucun secret ni ressource tierce non autorisée. Le code et la documentation originaux sont sous licence MIT (voir LICENSE). Les éléments tiers conservent leurs licences respectives ; vérifier leurs droits de redistribution avant inclusion.
+
+## Axe autonome : manipulation et transformation physique
+Voir [programme physique](docs/PHYSICAL-MANIPULATION-ROADMAP.md). Les jalons du jeu sont des cas de validation, pas des versions HYDROS. Les travaux physiologiques existants sont conservés.
