@@ -222,3 +222,5 @@ ACC-01–08 measured qualification: [ACCELERATOR-VALIDATION.md](ACCELERATOR-VALI
 CON-01–03: compiled primitive cuboid SAT projections, clipping and correction, native convex/edge/CCD paths retained. See CONTINUUM-v1.md.
 
 CON-04–06: private primitive cache across calls with exact per-coefficient invalidation, direct native validators replace discarded observations; convex and full transaction optimization remain open.
+
+CON-07: experimental Node shared WASM memory, indexed row solve and differential regression; browser orchestration open.

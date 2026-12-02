@@ -36,9 +36,9 @@ static inline double kinetic(double *s,int n,int i){double im=s[6*n+i];if(im==0)
 __attribute__((export_name("grip_abi"))) int grip_abi(void){return 1;}
 // row: endpoints, kind, arms, axis, target/mu, caps, limit rates,
 // accumulated normal/stop, linear/tangent, angular, two 3x3 response blocks.
-__attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int count,int iterations){
+static int solve_core(double *s,int n,double *rows,int count,int iterations,const unsigned *indices){
  for(int it=0;it<iterations;it++)for(int k=0;k<count;k++){
-  double *r=rows+43*k;int i=(int)r[0],j=(int)r[1],kind=(int)r[2];V a=load(r+3),b=load(r+6),u=load(r+9);double *K=r+25,*A=r+34;
+  double *r=rows+43*(indices?indices[k]:k);int i=(int)r[0],j=(int)r[1],kind=(int)r[2];V a=load(r+3),b=load(r+6),u=load(r+9);double *K=r+25,*A=r+34;
   V rel=relative(s,n,i,j,a,b),lin=load(r+19),ang=load(r+22);
   if(kind==0){double d=mass(K,u);if(!(d>0))return 1;double next=max(0,r[18]+(r[12]-dot(rel,u))/d);linear(s,n,i,j,a,b,mul(u,next-r[18]));r[18]=next;
    rel=relative(s,n,i,j,a,b);V t=sub(rel,mul(u,dot(rel,u)));double speed=norm(t);V jt=lin;if(speed>1e-14){V q=mul(t,1/speed);d=mass(K,q);if(!(d>0))return 2;jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[13]*next);linear(s,n,i,j,a,b,sub(jt,lin));store(r+19,jt);continue;}
@@ -55,6 +55,8 @@ __attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int
  return 0;
 }
 
+__attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int count,int iterations){return solve_core(s,n,rows,count,iterations,0);}
+__attribute__((export_name("solve_rows"))) int solve_rows(double *s,int n,double *rows,int count,int iterations,const unsigned *indices){return solve_core(s,n,rows,count,iterations,indices);}
 // ACCELERATOR: ordered sweep over exact JS-prepared AABB endpoints.
 // Input rows: original index, fixed flag, lo[3], hi[3]. Output uint32 pairs.
 __attribute__((export_name("sweep_pairs"))) int sweep_pairs(double *a,int n,unsigned *out,int cap,unsigned *work){

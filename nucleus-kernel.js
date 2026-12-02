@@ -11,7 +11,8 @@ export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=
  const n=bodies.length,m=contacts.length+grips.length+angularGrips.length+joints.length;req(n>0&&n<=2048&&m<=100000,'packed capacity');
  const sn=n*LANES,rn=m*ROW;
  let state,rows,direct=null;
- if(workspace){
+ if(workspace&&mode==='nucleus-parallel'&&parallelAllocator){({state,rows}=parallelAllocator(sn,rn));workspace.samples++;}
+ else if(workspace){
   const x=native.get(mode);
   if(x){const start=Math.ceil(x.__heap_base.value/8)*8,rowStart=start+sn*8,end=rowStart+rn*8;
    req(end<=128*1024*1024,'wasm memory cap');
@@ -79,9 +80,9 @@ function solveJS(p,iterations,block=false,indices=null){
 export function solveSharedNucleusRows(p,iterations,indices){
  req(p.state.buffer instanceof SharedArrayBuffer&&p.rows.buffer instanceof SharedArrayBuffer&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&Array.isArray(indices)&&new Set(indices).size===indices.length&&indices.every(i=>Number.isInteger(i)&&i>=0&&i<p.m),'shared row task');solveJS(p,iterations,false,indices);
 }
-const native=new Map();let parallel=null;
+const native=new Map();let parallel=null,parallelAllocator=null;
 // Trusted, explicitly installed execution backend; no browser dependency.
-export function registerNucleusParallel(run){req(typeof run==='function'&&!parallel,'parallel backend');parallel=run;return ()=>{if(parallel===run)parallel=null;};}
+export function registerNucleusParallel(run,allocator=null){req(typeof run==='function'&&!parallel&&(allocator===null||typeof allocator==='function'),'parallel backend');parallel=run;parallelAllocator=allocator;return ()=>{if(parallel===run){parallel=null;parallelAllocator=null;}};}
 export function installNucleusWasm(mode,bytes){
  req(['nucleus-wasm','nucleus-simd'].includes(mode)&&typeof WebAssembly!=='undefined','wasm mode');
  const x=new WebAssembly.Instance(new WebAssembly.Module(bytes),{}).exports;

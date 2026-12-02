@@ -74,3 +74,16 @@ test('CON-04/06: persistent context with compiled geometry preserves native repe
  const {state,options}=createCompilerPopulation(1),o={...options,islands:false,exactSleep:false,kernel:'nucleus-simd',accelerator:true,continuum:true},context=createContinuumContext();
  let a=state,b=structuredClone(state);for(let i=0;i<5;i++){a=p.step(a,o).state;b=p.step(b,{...o,continuumContext:context}).state;assert.deepEqual(a,b);}
 });
+
+import {createContinuumWasmPool} from '../continuum-node.js';
+test('CON-07: shared SIMD linear memory, disjoint rows and native serial equality',()=>{
+ const pool=createContinuumWasmPool({workers:2,wasmBytes:readFileSync(new URL('../.nucleus-build/shared.wasm',import.meta.url))});
+ try{const {state,options}=createCompilerPopulation(2),o={...options,islands:false,exactSleep:false,accelerator:true};
+ const a=p.step(state,{...o,kernel:'nucleus-simd'}),b=p.step(state,{...o,kernel:'nucleus-parallel'});
+ assert.deepEqual(b.state,a.state);assert.deepEqual(b.report.constraints,a.report.constraints);assert.equal(b.report.workUJ,a.report.workUJ);
+ assert.ok(b.report.execution.some(e=>e.nucleus.workerSharedBytes>0&&e.nucleus.workerBatches>0));
+ assert.ok(b.report.execution.every(e=>e.nucleus.workerCopiedBytes===0));
+ const s=structuredClone(state);s.bodies.find(b=>!b.fixed).velocityMps[0]=.01;
+ assert.deepEqual(p.step(s,{...o,kernel:'nucleus-parallel'}).state,p.step(s,{...o,kernel:'nucleus-simd'}).state);
+ }finally{pool.close();}
+});

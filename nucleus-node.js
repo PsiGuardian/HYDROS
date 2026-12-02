@@ -4,7 +4,7 @@ import {Worker} from 'node:worker_threads';
 import {registerNucleusParallel,solvePackedConstraints,installNucleusWasm} from './nucleus-kernel.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS NUCLEUS PARALLEL: '+m)};
 const ROW=43,LANES=16;
-function components(p){
+export function nucleusConstraintComponents(p){
  const parent=Array.from({length:p.n},(_,i)=>i),root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;},mobile=i=>p.state[6*p.n+i]>0;
  for(let k=0;k<p.m;k++){const a=p.rows[k*ROW],b=p.rows[k*ROW+1];req(mobile(a)||mobile(b),'fixed-only row');if(mobile(a)&&mobile(b)){const x=root(a),y=root(b);if(x!==y)parent[y]=x;}}
  const groups=new Map();
@@ -31,7 +31,7 @@ export function createNucleusWorkerPool({workers=2,mode='nucleus',wasmBytes=null
  try{
   for(let i=0;i<workers;i++){const w=new Worker(new URL('./nucleus-worker.js',import.meta.url),{workerData,execArgv:[]});w.on('error',()=>close());w.unref();pool.push(w);}
   unregister=registerNucleusParallel((p,iterations)=>{
-   req(!closed,'pool closed');const groups=components(p);
+   req(!closed,'pool closed');const groups=nucleusConstraintComponents(p);
    if(groups.length<2){solvePackedConstraints(p,iterations,mode);return {islands:groups.length,workerBatches:0,copiedBytes:0,sharedBytes:0};}
    // Fixed bodies may be replicated but never mutated; each mobile body is owned by one group.
    const direct=shared&&p.state.buffer instanceof SharedArrayBuffer&&p.rows.buffer instanceof SharedArrayBuffer;
