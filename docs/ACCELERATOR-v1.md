@@ -15,3 +15,6 @@ ACC-07: optional Node worker pool {mode:'nucleus',shared:true}, with accelerator
 
 
 ACC-08 qualification: npm run benchmark:accelerator after optional WASM build. Interleaved same-initial-state comparisons for 1, 2, 4 and 8 chains, separate stage profiling, shared/copy worker comparisons, complete four-step gait with final snapshot equality and real-time ratio. Native limits unchanged pending qualification. No claim of mobile performance or real-time until measured.
+
+
+[Measured qualification and remaining gates](ACCELERATOR-VALIDATION.md).
