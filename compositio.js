@@ -1,6 +1,6 @@
 // COMPOSITIO v1 — finite state-conditioned native operation interpreter.
 // No callbacks, arbitrary code, teleportation, or independent energy ledger.
-import {cinematicaPhysicalWorldPort as pw} from './physical-world.js';
+import {cinematicaPhysicalWorldPort as pw,minimumNativeLinkSubsteps} from './physical-world.js';
 import {physicalCompositionPort as native,observeCompositionCondition} from './exsecutio.js';
 import {convexWorldManifold} from './rigid-contact.js';
 import {physicalObservationPortV5 as observation} from './physical-observation.js';
@@ -17,6 +17,13 @@ const binding=(s,id)=>s.actorBindings.find(a=>a.actorId===id);
 const owned=(s,id,b)=>binding(s,id)?.bodyId===b||s.actorSegments.some(a=>a.actorId===id&&a.bodyId===b);
 const clamp=(v,cap)=>{const n=Math.hypot(...v);return n>cap?v.map(x=>x*cap/n):v;};
 function primitive(s,p){
+ if(p.kind==='stable-advance'){
+  req(keys(p,['kind','durationS','minSubsteps','maxSubsteps','iterations','skinM','wrenches','contractions','equilibrium','kernel'])&&num(p.durationS,1e-6,1)&&Number.isInteger(p.minSubsteps)&&Number.isInteger(p.maxSubsteps)&&p.minSubsteps>=1&&p.maxSubsteps>=p.minSubsteps&&p.maxSubsteps<=128,'stable advance primitive');
+  const substeps=Math.max(p.minSubsteps,minimumNativeLinkSubsteps(s,p.durationS));
+  req(substeps<=p.maxSubsteps,'stable advance exceeds declared substeps');
+  const {kind,minSubsteps,maxSubsteps,...execution}=p;
+  return {kind:'advance',...copy(execution),substeps};
+ }
  if(p.kind==='contact-grip'){
   req(keys(p,['kind','actor','manipulatorBody','body','group','points','preloadN','maxForceN','maxTorqueNm','releaseDistanceM'])&&token(p.actor)&&token(p.manipulatorBody)&&token(p.body)&&token(p.group)&&Number.isInteger(p.points)&&p.points>=1&&p.points<=4,'grip primitive');
   const a=actor(s,p.actor),hand=body(s,p.manipulatorBody),target=body(s,p.body);

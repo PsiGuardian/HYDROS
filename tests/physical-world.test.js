@@ -226,6 +226,13 @@ test('CMP-07/10: conditionally install two material-backed bonds and maintain th
  assert.ok(r.workUJ>139000);assert.equal(before.workRemainingUJ-v.audit(out.state).workRemainingUJ,r.workUJ);
  assert.ok(out.state.links.every(l=>!l.broken));assert.ok(out.state.mechanics.bodies.find(b=>b.id==='a').positionM[0]>s.mechanics.bodies.find(b=>b.id==='a').positionM[0]);
  assert.deepEqual(v.audit(out.state).constituentG,before.constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const adaptive=structuredClone(plan);adaptive.id='cmp-build-auto';
+ for(const n of adaptive.nodes.filter(n=>n.id.startsWith('tick'))){const {kind,substeps,...args}=n.command;n.kind='primitive';delete n.command;n.primitive={kind:'stable-advance',...args,minSubsteps:16,maxSubsteps:128};}
+ const auto=dynamic.execute(s,adaptive);
+ assert.deepEqual(auto.state.mechanics.bodies,out.state.mechanics.bodies);assert.equal(auto.receipt.workUJ,r.workUJ);
+ assert.ok(auto.receipt.stages.filter(x=>x.command.kind==='advance').every(x=>x.command.substeps>=16));
+ const coarse=structuredClone(adaptive);coarse.nodes.find(n=>n.id==='tick0').primitive.minSubsteps=1;coarse.nodes.find(n=>n.id==='tick0').primitive.maxSubsteps=1;
+ assert.throws(()=>dynamic.execute(s,coarse),/stable advance exceeds declared substeps/);
  const bad=structuredClone(plan);bad.nodes.find(n=>n.id==='stock2').condition.grams=1000;
  assert.throws(()=>dynamic.execute(s,bad),/finish condition unmet/);assert.equal(JSON.stringify(s),snap);
 });

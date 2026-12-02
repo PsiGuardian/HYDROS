@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,vascularisPort as vas,physicalCompositionPort as composition} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,vascularisPort as vas,physicalCompositionPort as composition,dynamicCompositionPort as dynamic} from '../index.js';
 const z=[0,0,0],shape={kind:'box',halfM:[.125,.125,.125]};
 function fixture({moving=false,reserved=false}={}){
  const reg=new HydrosMaterials();reg.registerSubstance({id:'matrix',revision:1,properties:{density:{value:2000,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -180,4 +180,18 @@ test('EXE-05: compose native anatomical subdivision and inverse fusion with topo
  const bad=structuredClone(plan);bad.stages[0].witnesses.push({kind:'body-displacement',bodyId:'b',minM:.001});
  assert.throws(()=>composition.execute(s,bad),/unmet physical witness/);assert.equal(JSON.stringify(s),snap);
  assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
+});
+
+test('CMP-08: transformed anatomical segment becomes an actual admissible manipulator',()=>{
+ const s=fixture(),snap=JSON.stringify(s),first=split(s);delete first.id;delete first.expectedRevision;
+ const plan={version:1,id:'cmp-transform',expectedRevision:s.revision,maxDurationS:0,maxCommands:2,maxTransitions:5,budgets:[{actorId:'agent',maxWorkUJ:0}],entry:'divide',nodes:[
+ {id:'divide',kind:'native',command:first,witnesses:[{kind:'body-present',bodyId:'child-1'}],next:'contact'},
+ {id:'contact',kind:'branch',condition:{kind:'contact',a:'child-1',b:'c',minPoints:1,maxDepthM:.0001},yes:'grip',no:'fail'},
+ {id:'grip',kind:'primitive',primitive:{kind:'contact-grip',actor:'agent',manipulatorBody:'child-1',body:'c',group:'child-hold',points:1,preloadN:10,maxForceN:10,maxTorqueNm:1,releaseDistanceM:.02},next:'done'},
+ {id:'done',kind:'finish',conditions:[{kind:'grip-active',group:'child-hold'}]},
+ {id:'fail',kind:'finish',conditions:[{kind:'body-present',bodyId:'never'}]}]};
+ const out=dynamic.execute(s,plan);assert.ok(out.state.actorSegments.some(x=>x.bodyId==='child-1'&&x.actorId==='agent'));
+ assert.equal(out.state.mechanics.grips.find(x=>x.group==='child-hold').a,'child-1');
+ assert.equal(out.receipt.workUJ,0);assert.deepEqual(pw.audit(out.state).constituentG,pw.audit(s).constituentG);
+ assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(s),snap);
 });

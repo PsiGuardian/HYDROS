@@ -416,10 +416,24 @@ function restoreStructuralLink(s,c,remodel=false){
 function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:.5*l.stiffnessNpm*(norm(sub(body(s,l.a).positionM,body(s,l.b).positionM))-l.restLengthM)**2),0);}
 function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,mixedRigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}
 function syncActuatorLedgers(s){if(s.version<4)return;for(const x of s.actorBindings){const a=actor(s,x.actorId),r=s.mechanics.actuators.find(y=>y.body===x.bodyId);req(r,'actuator binding');r.remainingUJ=a.workUJ;r.spentUJ=a.spentUJ;r.initialUJ=a.initialWorkUJ;}}
+function activeLinkRates(s){
+ const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+l.stiffnessNpm/b.massKg);}}
+ return [...rates.values()];
+}
+export function minimumNativeLinkSubsteps(s,durationS){
+ req(s.version===5&&num(durationS,1e-6,1),'stable advance options');
+ const rates=activeLinkRates(s);
+ const admissible=n=>rates.every(r=>durationS/n*Math.sqrt(2*r)<=.1);
+ let n=Math.max(1,Math.ceil(durationS*Math.sqrt(2*Math.max(0,...rates))/.1));
+ while(n<=L.substeps&&!admissible(n))n++;
+ req(Number.isSafeInteger(n)&&n<=L.substeps,'stable advance requires shorter duration');
+ while(n>1&&admissible(n-1))n--;
+ return n;
+}
 function advance(s,c){
  req(num(c.durationS,1e-6,1)&&Number.isInteger(c.substeps)&&c.substeps>=1&&c.substeps<=L.substeps&&Number.isInteger(c.iterations)&&c.iterations>=1&&c.iterations<=64,'advance options');
  const previousTimeS=s.mechanics.timeS,h=c.durationS/c.substeps,end=previousTimeS+c.durationS;
- const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+l.stiffnessNpm/b.massKg);}}req([...rates.values()].every(r=>h*Math.sqrt(2*r)<=.1),'aggregate link step guard');req(end>s.mechanics.timeS&&end<=1e9,'clock');
+ req(activeLinkRates(s).every(r=>h*Math.sqrt(2*r)<=.1),'aggregate link step guard');req(end>s.mechanics.timeS&&end<=1e9,'clock');
  // Only exact rest in zero gravity, no links and no broadphase candidates is admitted.
  if(s.version<3&&c.adaptive!==false&&zero(s.mechanics.gravityMps2)&&s.links.every(x=>x.broken)&&s.mechanics.bodies.every(b=>zero(b.velocityMps)&&zero(b.angularMomentum))){
   const p=(s.version>=2?mixedOrientedCandidates:orientedCandidates)(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
