@@ -86,11 +86,18 @@ function direction(s){
  const mobile=s.event.mechanics.bodies.filter(b=>!b.fixed),mass=mobile.reduce((n,b)=>n+b.massKg,0);
  const com=[0,1,2].map(i=>mobile.reduce((n,b)=>n+b.massKg*b.positionM[i],0)/mass);
  const lateralVelocityMps=mobile.reduce((n,b)=>n+b.massKg*b.velocityMps[2],0)/mass;
- return {centreOfMassM:com,lateralOffsetM:com[2]-s.originM[2],lateralVelocityMps,headingRad:Math.hypot(x,z)>1e-8?Math.atan2(z,x):null};
+ const headingRad=Math.hypot(x,z)>1e-8?Math.atan2(z,x):null;
+ if(s.navigationFrame){
+  const f=s.navigationFrame,a=f.headingRad,n=[-Math.sin(a),0,Math.cos(a)],v=mobile.reduce((n,b)=>n+b.massKg*b.velocityMps[0],0)/mass;
+  const relative=headingRad===null?null:Math.atan2(Math.sin(headingRad-a),Math.cos(headingRad-a));
+  return {centreOfMassM:com,lateralOffsetM:dot3(com.map((x,i)=>x-f.originM[i]),n),lateralVelocityMps:v*n[0]+lateralVelocityMps*n[2],headingRad:relative,worldHeadingRad:headingRad,worldLateralVelocityMps:lateralVelocityMps,forwardVelocityMps:v*Math.cos(a)+lateralVelocityMps*Math.sin(a)};
+ }
+ return {centreOfMassM:com,lateralOffsetM:com[2]-s.originM[2],lateralVelocityMps,headingRad};
 }
 function validateStabilitas(s){
  req(s?.version===3&&s.event?.version===2&&['gait','recovering','stalled'].includes(s.mode),'stabilitas state');
  const data=validate(s.event,s.config?.incline??null),p=s.event.profile,c=s.config;
+ if(s.navigationFrame){const f=s.navigationFrame;req(num(f.headingRad,-Math.PI,Math.PI)&&Array.isArray(f.originM)&&f.originM.length===3&&f.originM.every(Number.isFinite)&&c.homoeostasis&&!c.homoeostasis.directio&&!c.incline,'navigation frame');}
  req(c&&data.ids.has(c.headingBodyId)&&!data.ids.get(c.headingBodyId).fixed&&num(c.maxLateralM,.001,100)&&num(c.maxHeadingRad,.001,Math.PI)&&integer(c.lossSamples,1,2048)&&integer(c.recoveryHoldSamples,1,2048)&&integer(c.recoveryMaxSamples,c.recoveryHoldSamples,2048)&&integer(c.maxRecoveryAttempts,0,8),'stabilitas config');
  req(Array.isArray(s.originM)&&s.originM.length===3&&s.originM.every(x=>Number.isFinite(x))&&Array.isArray(s.contactLatch)&&s.contactLatch.length===2&&s.contactLatch.every(x=>['unknown','loaded','unloaded'].includes(x))&&Array.isArray(s.clearLatch)&&s.clearLatch.length===2&&s.clearLatch.every(x=>typeof x==='boolean'),'observations');
  req(integer(s.lossCount,0,s.event.tick)&&integer(s.recoverySamples,0,s.event.tick)&&integer(s.recoveryWitness,0,s.recoverySamples)&&integer(s.attempts,0,c.maxRecoveryAttempts)&&integer(s.recoveryTotal,s.attempts,s.event.tick),'counters');
@@ -147,7 +154,7 @@ const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 // it for the original geometric/force witnesses. No body state is modified.
 function continuousProfile(s){
  const p=s.event.profile,c=s.config,k=c.perpetuitas;
- if(c.homoeostasis?.directio?.decoupleStride)return p;
+ if(c.homoeostasis?.directio?.decoupleStride||s.navigationFrame)return p;
  if(!k||s.navigationHold||s.mode!=='gait'||!['unload','lift','advance'].includes(s.event.phase))return p;
  const d=direction(s);if(d.headingRad===null)return p;
  const g=c.steering,raw=g.headingGainMPerRad*(d.headingRad-(s.navigationHeadingRad??0))+g.lateralGain*(d.lateralOffsetM+k.anticipationS*d.lateralVelocityMps)+g.velocityGainS*d.lateralVelocityMps;
@@ -174,7 +181,7 @@ function aequilibriumSupport(s){
  const d=direction(s),floor=e.mechanics.bodies.find(x=>x.id===p.floorId),height=Math.max(.05,d.centreOfMassM[1]-floor.positionM[1]-floor.shape.halfM[1]);
  const mobile=e.mechanics.bodies.filter(x=>!x.fixed),mass=mobile.reduce((a,x)=>a+x.massKg,0);
  const vx=mobile.reduce((a,x)=>a+x.massKg*x.velocityMps[0],0)/mass,omega=Math.sqrt(-e.mechanics.gravityMps2[1]/height);
- const q=[d.centreOfMassM[0]+vx/omega,d.centreOfMassM[2]+d.lateralVelocityMps/omega],h=b.supportHullXZ;
+ const q=[d.centreOfMassM[0]+vx/omega,d.centreOfMassM[2]+(d.worldLateralVelocityMps??d.lateralVelocityMps)/omega],h=b.supportHullXZ;
  const margin=h.length<3?null:Math.min(...h.map((a,i)=>{const z=h[(i+1)%h.length],dx=z[0]-a[0],dz=z[1]-a[1];return (dx*(q[1]-a[1])-dz*(q[0]-a[0]))/Math.hypot(dx,dz);}));
  return {supportHullXZ:h,captureMarginM:margin,captureXZ:q};
 }
@@ -209,8 +216,9 @@ function homoeostasisTargets(s){
   const swing=active&&i===e.swing;
   let raw=swing?k.captureGain*capture:-k.transferGain*capture;
   if(a&&support.captureXZ&&support.supportHullXZ.length>=3&&!swing){
-   const zs=support.supportHullXZ.map(p=>p[1]),mid=(Math.min(...zs)+Math.max(...zs))/2;
-   raw=-k.transferGain*(support.captureXZ[1]-mid);
+   const project=s.navigationFrame?([x,z])=>-Math.sin(s.navigationFrame.headingRad)*x+Math.cos(s.navigationFrame.headingRad)*z:([x,z])=>z;
+   const zs=support.supportHullXZ.map(project),mid=(Math.min(...zs)+Math.max(...zs))/2;
+   raw=-k.transferGain*(project(support.captureXZ)-mid);
   }
   if(k.cohaerentia)raw-=k.cohaerentia.pathGain*capture;
   if(k.directio){const q=k.directio,L=directioObservation(s).angularMomentumKgM2ps;raw=swing?q.swingGain*capture:-q.stanceGain*capture+q.rollGain*L[0]*(k.concordia?.momentumWeight??1);}
@@ -330,7 +338,7 @@ export function finishStabilitasSample(s,plan,o,{collisionRecovery=false}={}){
    if(done){
     next.holdHipM=[0,1].map(k=>k===i?p.strideM:-p.strideM);next.attempts=0;
     // At completed-step boundaries only: adapt the next coordinate target, never a body pose.
-    if(c.steering&&!c.homoeostasis?.directio?.decoupleStride){const k=c.steering,raw=k.headingGainMPerRad*(d.headingRad-(s.navigationHeadingRad??0))+k.lateralGain*(d.lateralOffsetM+(c.perpetuitas?.anticipationS??0)*d.lateralVelocityMps)+k.velocityGainS*d.lateralVelocityMps,bias=Math.max(-k.maxBiasM,Math.min(k.maxBiasM,raw)),stride=k.nominalStrideM+(next.event.swing===0?1:-1)*bias;
+    if(c.steering&&!s.navigationFrame&&!c.homoeostasis?.directio?.decoupleStride){const k=c.steering,raw=k.headingGainMPerRad*(d.headingRad-(s.navigationHeadingRad??0))+k.lateralGain*(d.lateralOffsetM+(c.perpetuitas?.anticipationS??0)*d.lateralVelocityMps)+k.velocityGainS*d.lateralVelocityMps,bias=Math.max(-k.maxBiasM,Math.min(k.maxBiasM,raw)),stride=k.nominalStrideM+(next.event.swing===0?1:-1)*bias;
      next.event.profile={...p,strideM:stride,advanceThresholdM:stride*k.advanceFraction};
      transition.steering={requestedBiasM:raw,boundedBiasM:bias,nextStrideM:stride,headingRad:d.headingRad,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps};
     }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,observeMechanicalAnatomy} from '../index.js';
 import {createArticulatioFixture} from '../examples/articulatio-fixture.js';
-import {prepareWorldLocomotion} from '../world-locomotion.js';
+import {prepareWorldLocomotion,advanceNavigationFrame} from '../world-locomotion.js';
 const z=[0,0,0];
 function fixture(withObject=false,admission=false){
  const f=createArticulatioFixture({aequilibrium:{stanceYawScale:.25}}),m=f.event.mechanics,reg=new HydrosMaterials(),mobile=m.bodies.filter(b=>!b.fixed);
@@ -96,4 +96,27 @@ test('HM: stop at support boundary uses native sustentation and keeps the cycle 
  const held=structuredClone(s.locomotion[0].controller);
  op('hm-resume','set-locomotion-intent',{actor:'agent',intent:{kind:'move',directionXYZ:[1,0,0]}});
  assert.deepEqual(s.locomotion[0].controller,held);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('NAV: mobile target, measured speed feedback and atomic direction changes',()=>{
+ let {s,profile,config}=fixture();
+ const op=(id,kind,args)=>{const cmd={id,kind,expectedRevision:s.revision,...args},r=pw.step(s,cmd);s=r.state;return r;};
+ op('nav-bind','bind-locomotion',{actor:'agent',profile,config});
+ const controller=structuredClone(s.locomotion[0].controller),mechanics=structuredClone(s.mechanics);
+ op('nav-reverse','set-locomotion-intent',{actor:'agent',intent:{kind:'move',directionXYZ:[-1,0,0],frameMode:'mobile',speedMps:.1}});
+ assert.deepEqual(s.mechanics,mechanics);assert.deepEqual(s.locomotion[0].controller,controller);
+ assert.equal(s.locomotion[0].intention.version,2);assert.equal(s.locomotion[0].frame.rebases,0);
+ const opts={durationS:profile.sampleS,substeps:profile.actuationSteps,iterations:profile.iterations,skinM:profile.skinM,equilibrium:{gain:.1,maxLinearMps:.25,maxAngularRadps:2}};
+ const plan=prepareWorldLocomotion(s,opts).groups[0].plan;
+ assert.ok(plan.p.strideM>profile.strideM&&plan.p.strideM-profile.strideM<=.0020000001);
+ const r=op('nav-advance','advance',opts).receipt.result.locomotion[0];assert.equal(r.intentId,'nav-reverse');assert.equal(r.progress.requestedSpeedMps,.1);assert.ok(Number.isFinite(r.progress.worldHeadingRad));
+ assert.equal(obs.world(s,{includeContacts:false}).actors[0].locomotion.frame.rebases,0);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+test('NAV: frame changes require completed supported steps, preserve cross-track offset and wrap',()=>{
+ const f={version:1,headingRad:3.1,originM:[0,0,0],turnRad:0,rebases:0},i={kind:'move',requestedHeadingRad:-3},d={headingRad:.15,centreOfMassM:[1,1,1],lateralOffsetM:.08};
+ assert.deepEqual(advanceNavigationFrame(f,i,d,false,true),f);assert.deepEqual(advanceNavigationFrame(f,i,d,true,false),f);
+ const n=advanceNavigationFrame(f,i,d,true,true);assert.ok(n.headingRad<0);assert.equal(n.rebases,1);assert.ok(Math.abs(n.turnRad-.1)<1e-12);
+ const normal=[-Math.sin(n.headingRad),0,Math.cos(n.headingRad)],offset=d.centreOfMassM.reduce((a,x,k)=>a+(x-n.originM[k])*normal[k],0);
+ assert.ok(Math.abs(offset-.08)<1e-12);assert.deepEqual(advanceNavigationFrame(f,i,{...d,headingRad:-.15},true,true),f);
 });
