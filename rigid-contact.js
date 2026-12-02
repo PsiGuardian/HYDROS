@@ -153,7 +153,9 @@ function sweptStep(bs,g,limit,skin,query,charge){
   const a=bs[i],b=bs[j];if(a.fixed&&b.fixed)continue;charge(16);
   const x=motion[i],y=motion[j],v=norm(sub(b.velocityMps,a.velocityMps)),acc=norm(sub(y.acc,x.acc)),speed=v+x.rot+y.rot;
   const localSkin=Math.min(skin,.02*Math.min(size(a),size(b)));
-  const gap=isConvexPair(a,b)?convexPair(a,b,charge,false).gap:separationBound(a,b);
+  const convex=isConvexPair(a,b);
+  if(convex){const gapSphere=norm(sub(a.positionM,b.positionM))-bodyExtent(a)-bodyExtent(b);if(gapSphere>localSkin+speed*h+.5*acc*h*h){boundedPairs++;continue;}}
+  const gap=convex?convexPair(a,b,charge,false).gap:separationBound(a,b);
   // A fixed separating axis remains valid over the interval as long as
   // relative translation + rotational support motion does not close its gap.
   // For near/overlapping pairs limit incremental motion to the local skin.
@@ -227,7 +229,7 @@ function stepRigidWorldCore(state,{durationS,substeps=1,iterations=24,maxDepthFr
   for(const c of cs){const a=s.bodies[c.i],b=s.bodies[c.j];const v=relative(a,b,c.ra,c.rb),vn=dot(v,c.normal),gap=vn-c.target,cap=c.mu*c.jn,jt=norm(c.jt);maxClosingMps=Math.max(maxClosingMps,-vn);maxNormalResidualMps=Math.max(maxNormalResidualMps,c.jn>1e-12?Math.abs(gap):Math.max(0,-gap));maxFrictionExcessNs=Math.max(maxFrictionExcessNs,Math.max(0,jt-cap));if(cap>1e-12&&jt<cap-1e-12)maxStickResidualMps=Math.max(maxStickResidualMps,norm(sub(v,mul(c.normal,vn))));}
   if(persistent){cache=cs.filter(c=>c.target===0&&c.jn>0).map(c=>({a:s.bodies[c.i].id,b:s.bodies[c.j].id,anchorA:c.anchorA,anchorB:c.anchorB,normal:c.normal,jn:c.jn,jt:c.jt}));check(cache.length<=100000,'contact cache cap');oldH=h;}
   const pe=totalEnergy(s.bodies,s.gravityMps2);
-  for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j],c=isConvexPair(a,b)?convexPair(a,b,charge).points[0]:geometry(a,b);if(!c)continue;const wa=a.fixed?0:1/a.massKg,wb=b.fixed?0:1/b.massKg,d=.8*Math.max(0,c.depthM-slopM)/(wa+wb);a.positionM=sub(a.positionM,mul(c.normal,d*wa));b.positionM=add(b.positionM,mul(c.normal,d*wb));}
+  for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j],c=isConvexPair(a,b)?convexPair(a,b,charge).points.reduce((best,p)=>!best||p.depthM>best.depthM?p:best,null):geometry(a,b);if(!c)continue;const wa=a.fixed?0:1/a.massKg,wb=b.fixed?0:1/b.massKg,d=.8*Math.max(0,c.depthM-slopM)/(wa+wb);a.positionM=sub(a.positionM,mul(c.normal,d*wa));b.positionM=add(b.positionM,mul(c.normal,d*wb));}
   projectionChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-pe;s.bodies=s.bodies.map(b=>{if(b[convexData]){validateConvexBody(b);return b;}return worldBody(b);});
  }
  s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);if(sweep?.convex)s.bodies=s.bodies.map(b=>{const {[convexData]:data,...plain}=b;return plain;});return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,maxNormalResidualMps,maxFrictionExcessNs,maxStickResidualMps,points,work,...(persistent?{warmMatches,warmEnergyChangeJ}: {}),...(sweep?{actualSteps,linearQueries,boundedPairs,impactCandidates,minStepS}: {})},...(persistent?{cache,lastStepS:oldH}:{})};

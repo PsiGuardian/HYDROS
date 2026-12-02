@@ -33,6 +33,25 @@ function intersect(a,b,eps){const points=[...a.filter(p=>contains(p,b,eps)),...b
  for(const [p,q] of edges(a))for(const [r,s] of edges(b)){const u=sub(q,p),v=sub(s,r),w=sub(r,p),d=cross2(u,v);if(Math.abs(d)<=1e-12*norm(u)*norm(v))continue;const t=cross2(w,v)/d,k=cross2(w,u)/d;if(t>=-1e-9&&t<=1+1e-9&&k>=-1e-9&&k<=1+1e-9)points.push(add(p,mul(u,Math.max(0,Math.min(1,t)))));}
  return hull(points,eps);
 }
+// Clip the incident support face against the reference polygon's side planes.
+function clippedFace(A,B,n,ap,eps,origin,charge){
+ const alignment=Math.max(...A.normals.map(x=>dot(x,n)));if(alignment<1-1e-10)return [];
+ const u=unit(cross(n,axes.reduce((a,b)=>Math.abs(dot(n,a))<Math.abs(dot(n,b))?a:b))),v=cross(n,u);
+ const project=p=>[dot(p,u),dot(p,v)];
+ const reference=hull(A.v.filter(p=>Math.abs(dot(p,n)-ap)<=eps).map(project),eps);
+ if(reference.length<3)return [];
+ const k=B.normals.map(x=>dot(x,n)).reduce((best,x,i,all)=>x<all[best]?i:best,0),bn=B.normals[k],bp=dot(B.v[B.f[k][0]],bn);
+ const incident=B.v.filter(p=>Math.abs(dot(p,bn)-bp)<=eps);
+ const bu=unit(cross(bn,axes.reduce((a,b)=>Math.abs(dot(bn,a))<Math.abs(dot(bn,b))?a:b))),bv=cross(bn,bu);
+ const ring=hull(incident.map(p=>[dot(p,bu),dot(p,bv)]),eps);
+ let poly=ring.map(p=>add(add(mul(bu,p[0]),mul(bv,p[1])),mul(bn,bp)));
+ for(let i=0;i<reference.length;i++){
+  const a=reference[i],d=sub(reference[(i+1)%reference.length],a),side=p=>cross2(d,sub(project(p),a)),out=[];
+  for(let j=0;j<poly.length;j++){charge(1);const p=poly[j],q=poly[(j+1)%poly.length],x=side(p),y=side(q);if(x>=0)out.push(p);if((x<0&&y>0)||(x>0&&y<0))out.push(add(p,mul(sub(q,p),x/(x-y))));}poly=out;
+ }
+ const points=[];for(const p of poly){const depth=ap-dot(n,p);if(depth>=-eps){const pointM=add(origin,add(p,mul(n,Math.max(0,depth)*.5)));if(!points.some(c=>norm(sub(c.pointM,pointM))<=eps))points.push({normal:n.slice(),depthM:Math.max(0,depth),pointM,feature:'convex-clipped-face'});}}
+ return points;
+}
 function polyPair(a,b,charge,contacts){
  const origin=a.positionM,A=poly(a,origin),B=poly(b,origin),raw=[...A.unique,...B.unique,...A.directions.flatMap(x=>B.directions.map(y=>cross(x,y)))];let best=null;
  for(const x of raw){const l=norm(x);if(l<1e-10)continue;const n=mul(x,1/l);charge(A.v.length+B.v.length);const [lo,hi]=projection(A.v,n),[l2,h2]=projection(B.v,n),plus=hi-l2,minus=h2-lo;
@@ -44,6 +63,7 @@ function polyPair(a,b,charge,contacts){
  const u=unit(cross(n,axes.reduce((a,b)=>Math.abs(dot(n,a))<Math.abs(dot(n,b))?a:b))),v=cross(n,u);
  const project=p=>[dot(p,u),dot(p,v)];
  const ha=hull(A.v.filter(p=>Math.abs(dot(p,n)-ap)<=eps).map(project),eps),hb=hull(B.v.filter(p=>Math.abs(dot(p,n)-bp)<=eps).map(project),eps);
+ let clipped=clippedFace(A,B,n,ap,eps,origin,charge);if(!clipped.length)clipped=clippedFace(B,A,mul(n,-1),-bp,eps,origin,charge).map(c=>({...c,normal:n.slice()}));if(clipped.length)return {gap:-depth,points:clipped};
  const points=intersect(ha,hb,eps);req(points.length>0,'unresolved support-feature intersection');
  return {gap:-depth,points:points.map(p=>({normal:n.slice(),depthM:depth,pointM:add(origin,add(add(mul(u,p[0]),mul(v,p[1])),mul(n,(ap+bp)/2))),feature:'convex-support-intersection'}))};
 }

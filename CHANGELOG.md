@@ -41,3 +41,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Interoperability candidate: versioned detached physical observation facade, native transaction deltas, active axial components, geometric contacts and exact native regional transfer observations. No consumer dependency or fabricated tissue/textile simulation.
 
 - Convex hybrid v4 candidate: volumetric full tensor, SAT support-feature manifolds, sphere/mesh closest points, persistent impulses and motion-bounded stepping. GJK/EPA independent reference, no stable bump.
+
+- Convex contact consolidation: inclined face clipping, deepest-point projection, swept bounding-sphere rejection and extended mechanical fixtures.
