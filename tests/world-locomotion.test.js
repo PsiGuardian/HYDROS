@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,observeMechanicalAnatomy} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,observeMechanicalAnatomy,physicalCompositionPort as composition} from '../index.js';
 import {createArticulatioFixture} from '../examples/articulatio-fixture.js';
 import {prepareWorldLocomotion,advanceNavigationFrame} from '../world-locomotion.js';
 const z=[0,0,0];
@@ -166,4 +166,20 @@ test('DIF-05: active gait topology at a support boundary migrates native motor a
  const initial=JSON.parse(snap);
  assert.throws(()=>pw.step(initial,{id:'dif-foot',kind:'split-anatomical-body',expectedRevision:initial.revision,actor:'agent',bodyId:'foot0',newBodyId:'foot-child',seamJointId:'foot-seam',axis:0}),/locomotor contact or heading body/);
  assert.equal(JSON.stringify(initial),snap);
+});
+
+test('EXE-04: compose native locomotor intent, shared-world gait samples and stop without controller reset',()=>{
+ const {s,profile,config}=fixture();
+ const advance={kind:'advance',durationS:profile.sampleS,substeps:profile.actuationSteps,iterations:profile.iterations,skinM:profile.skinM,equilibrium:{gain:.1,maxLinearMps:.25,maxAngularRadps:2}};
+ const start=pw.step(s,{id:'exe-gait-bind',kind:'bind-locomotion',expectedRevision:s.revision,actor:'agent',profile,config}).state;
+ const plan={version:1,id:'exe-gait',expectedRevision:start.revision,maxDurationS:profile.sampleS*2,budgets:[{actorId:'agent',maxWorkUJ:start.matter.actors[0].workUJ}],stages:[
+ {command:{id:'exe-move',kind:'set-locomotion-intent',actor:'agent',intent:{kind:'move',directionXYZ:[1,0,0]}}},
+ {command:{...advance,id:'exe-tick-1'}},{command:{...advance,id:'exe-tick-2'}},
+ {command:{id:'exe-stop',kind:'set-locomotion-intent',actor:'agent',intent:{kind:'stop'}}}]};
+ const out=composition.execute(start,plan);assert.equal(out.state.locomotion[0].controller.event.tick,2);
+ assert.equal(out.receipt.stages[1].receipt.result.locomotion[0].intentId,'exe-move');
+ assert.equal(out.receipt.stages[2].receipt.result.locomotion[0].intentId,'exe-move');
+ assert.equal(out.state.locomotion[0].intention.kind,'stop');
+ assert.equal(out.receipt.workUJ,pw.audit(start).workRemainingUJ-pw.audit(out.state).workRemainingUJ);
+ assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
 });

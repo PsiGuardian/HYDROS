@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5,physicalCompositionPort as composition} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -113,4 +113,25 @@ test('CIN-04/07: one actor, two distinct material-backed hands and closed grip l
  const r=o.stepWorld(s,{id:'move',kind:'advance',expectedRevision:s.revision,durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-10,0,0],torqueNm:z}]});assert.ok(r.state.mechanics.bodies.find(x=>x.id==='c').velocityMps[0]<0);assert.deepEqual(v.audit(r.state).constituentG,[10000,10000,8000]);assert.deepEqual(v.restore(v.checkpoint(r.state)),r.state);
  const rel=o.stepWorld(r.state,{id:'release-hand',kind:'release-constraint',expectedRevision:r.state.revision,actor:'agent',group:'bc'});assert.equal(rel.observation.actors[0].activeGripIds.length,4);
  const bad=structuredClone(c);bad.actorSegments.push({actorId:'agent',bodyId:'a'});assert.throws(()=>v.create(bad),/duplicate actor segment/);
+});
+
+test('EXE-01/02/03: compose native grip, funded displacement and release with actual witnesses and rollback',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const plan={version:1,id:'compose',expectedRevision:s.revision,maxDurationS:.01,budgets:[{actorId:'agent',maxWorkUJ:100000}],stages:[
+  {command:{id:'compose-grip',kind:'constrain',actor:'agent',body:'b',group:'g',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},witnesses:[{kind:'grip-active',group:'g'}]},
+  {command:{id:'compose-motion',kind:'advance',durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,10,0],torqueNm:[0,.01,0]}]},witnesses:[{kind:'grip-active',group:'g'},{kind:'body-displacement',bodyId:'b',directionXYZ:[0,1,0],minM:1e-8}]},
+  {command:{id:'compose-release',kind:'release-constraint',actor:'agent',group:'g'},witnesses:[{kind:'grip-released',group:'g'}]}
+ ]};
+ const preview=composition.preview(s,plan);assert.equal(preview.committed,false);assert.equal(JSON.stringify(s),snap);
+ const out=composition.execute(s,plan);assert.deepEqual(out.receipt,preview.receipt);assert.equal(out.state.revision,3);assert.ok(out.receipt.workUJ>0);
+ assert.equal(v.audit(s).workRemainingUJ-v.audit(out.state).workRemainingUJ,out.receipt.workUJ);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);
+ assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ assert.throws(()=>composition.execute(s,{...plan,budgets:[{actorId:'agent',maxWorkUJ:0}]}),/stage 1.*actor work budget exceeded/);
+ const impossible=structuredClone(plan);impossible.stages[1].witnesses[1].minM=1;
+ assert.throws(()=>composition.execute(s,impossible),/stage 1.*unmet physical witness/);
+ assert.throws(()=>composition.execute(s,{...plan,maxDurationS:.001}),/duration budget/);
+ assert.throws(()=>composition.execute(out.state,plan),/stale revision/);
+ assert.equal(JSON.stringify(s),snap);
 });

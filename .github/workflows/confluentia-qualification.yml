@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'physical-world.js'
+      - 'exsecutio.js'
       - 'metabolismos.js'
       - 'vascularis.js'
       - 'perfusio.js'

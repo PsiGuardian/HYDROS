@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,vascularisPort as vas} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,vascularisPort as vas,physicalCompositionPort as composition} from '../index.js';
 const z=[0,0,0],shape={kind:'box',halfM:[.125,.125,.125]};
 function fixture({moving=false,reserved=false}={}){
  const reg=new HydrosMaterials();reg.registerSubstance({id:'matrix',revision:1,properties:{density:{value:2000,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -168,4 +168,16 @@ test('ORG-07: active native simple grip follows the represented surface without 
  assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
  const advance=pw.step(a.state,cmd(a.state,'org-grip-tick','advance',{durationS:.004,substeps:1,iterations:32,skinM:.001}));
  assert.equal(advance.state.mechanics.grips[0].status,'active');assert.deepEqual(pw.audit(advance.state).constituentG,balance.constituentG);
+});
+
+test('EXE-05: compose native anatomical subdivision and inverse fusion with topology witnesses',()=>{
+ const s=joints(fixture()),snap=JSON.stringify(s),first=split(s),last=merge(s);delete first.expectedRevision;delete last.expectedRevision;
+ const plan={version:1,id:'exe-anatomy',expectedRevision:s.revision,maxDurationS:0,budgets:[{actorId:'agent',maxWorkUJ:0}],stages:[
+ {command:first,witnesses:[{kind:'body-present',bodyId:'child-1'},{kind:'joint-present',jointId:'seam-1'}]},
+ {command:last,witnesses:[{kind:'body-absent',bodyId:'child-1'},{kind:'joint-absent',jointId:'seam-1'}]}]};
+ const out=composition.execute(s,plan);assert.equal(out.receipt.workUJ,0);assert.equal(out.receipt.physicalDurationS,0);
+ assert.deepEqual(out.state.mechanics.bodies,s.mechanics.bodies);assert.deepEqual(pw.audit(out.state).constituentG,pw.audit(s).constituentG);
+ const bad=structuredClone(plan);bad.stages[0].witnesses.push({kind:'body-displacement',bodyId:'b',minM:.001});
+ assert.throws(()=>composition.execute(s,bad),/unmet physical witness/);assert.equal(JSON.stringify(s),snap);
+ assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
 });
