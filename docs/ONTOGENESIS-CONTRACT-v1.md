@@ -1,0 +1,56 @@
+# ONTOGENESIS — mechanical lifecycle contract candidate, revision 1
+
+Status: proposed contract, not a released runtime API. Based on HYDROS 501b704870bca0b0f5fbac1bf0ac368bd76b4edf and MORPHOS feedback. CONFLUENTIA/HC qualification is queued at the time of writing. Keep the stable version and existing PHYSICAL WORLD v5 limits. Do not start a parallel material or locomotion world.
+
+## Authority and boundary
+
+HYDROS owns material stocks, physical bodies, geometry admission, mass/inertia, constraints, contacts, motor budgets, time, receipts and native replay. MORPHOS proposes topology/shape/region associations and projects admitted observations; a proposal is not permission to mutate a body. ZETA owns biological and cognitive decisions; a biological event alone cannot mint mechanical mass or energy. COUPLING submits native transactions against a known revision and projects only committed results. ARKHE consumes committed observations.
+
+Each lifecycle command is a single PHYSICAL WORLD transaction with id and expectedRevision, executed on a private candidate snapshot. A retry of the identical serialized command returns the original receipt and no new mutation; reuse of an id with different content or a stale revision is rejected. All material, mechanical, owner, controller and observation invariants must pass before publishing. Failed operations must leave state, journal, time and budgets unchanged. No hidden time advance during a topology transaction. Actual movement/transport must use the native advance and material handling operations; no teleportation. Cross-provider atomicity is not implied by the native transaction.
+
+## Contract registry
+
+| ID | Operation / semantics | Status |
+| --- | --- | --- |
+| ONT-C01 | admit-anatomy: map existing stationary nonporous solid stocks to bodies, attach native joints and optionally bind a supported controller | Implemented experimentally; tests queued |
+| ONT-C02 | create-actor: create identity and backed reserve within the same transaction, optionally admit anatomy | Reserved proposal, not accepted by current API |
+| ONT-C03 | assimilate-material: local transfer from an eligible source stock into a mapped anatomical stock | Reserved proposal |
+| ONT-C04 | grow-anatomy: atomic material transfer + geometry + inertia + joint remap | Reserved proposal |
+| ONT-C05 | reconfigure-anatomy: conservative changes of graph, controllers and attachment associations | Reserved proposal |
+| ONT-C06 | retire-anatomy: stop active control, settle/explicitly release grips, retire motor authority, preserve physical matter and bodies | Reserved proposal; current release-anatomy is only unbinding after explicit detach and absence of grip references |
+| ONT-C07 | restitute-material: explicit conservative body-to-stock conversion, with physical momentum/energy destinations and reference cleanup | Reserved proposal |
+
+Names C02–C07 are design identifiers, not runnable commands. No new unsupported commands are exported. Current remesh-resting-body is only a same-volume geometry operation on separated unowned resting primitive bodies.
+
+## Required proposal data (not an accepted DTO yet)
+
+All future mutations identify exact actor/body/slot/joint IDs, source and destination material references (id + revision), integer grams by constituent and phase, explicit authority for the debit, proposed shape/pose constraints, endpoint/attachment mapping, expected pre-state revision and controller handling. New IDs must be unique; a retired identity must not silently refer to a different organism. Tombstone policy and ID migration must be implemented before identity reuse. The transaction receipt must expose actual additions/changes/removals, stock deltas, momentum and energy exchange terms, motor debit, controller transition, native rejection or success, and committed revision. Observations must use the same revision; no fabricated delta on retry.
+
+## Conservation obligations
+
+For a closed material world and every constituent k, sum over all stocks M_k(after) - M_k(before) = 0 in exact integer grams. Chemical transformation/phase change requires its own admitted law and ledger; the initial simple assimilation is solid-to-solid transfer only. Each mapped body's mass is its stock total / 1000 kg. Geometry volume must match admitted solid volume. No double counting donor stock, body or actor. Capacity, reach, physical contact/transport witness, material ownership and native overlap checks apply.
+
+New actor reserve must be backed by an explicit funded transfer (or zero reserve), not a new independent initialWorkUJ supplied by the caller. A future transfer ledger must preserve the world aggregate of remaining + spent work across actors and retired accounts, synchronize primary actuator ledgers, and reconcile with genesis plus explicitly modeled imports. The current per-actor work invariant alone does not establish such a global genesis invariant for dynamically created actors. Keep reserve transfer separate from mechanical work debit and heat; no assumed conversion of biological micro-reserve points into joules.
+
+For a mass transfer between two represented moving bodies, define P=sum m*v and L_O=sum (r_cm cross m*v + L_cm) about the same inertial origin O. Account for donor and receiver linear/angular momentum, any transfer carrier, and explicit boundary impulse/torque. Do not preserve velocity blindly while adding mass or overwrite angular momentum. Unmapped stocks do not currently have complete mechanical momentum: a first growth experiment must use a supported, quiescent, locally contacted stock with an explicit admission/exchange model; otherwise reject. Existing admission reports introduced potential energy, not a unified material/mechanical energy certificate.
+
+Recompute inertia from native geometry and mass distribution; do not infer homogeneous density where the registered model is insufficient. Report changes of kinetic, gravitational, elastic and constitutive energy where modeled, plus external work, dissipation/export and residual. No increase in mechanical energy without an accounted source; no energy claim for unmodeled chemistry or deformation. Joint anchors and limits must be validated against the new geometry, constraint impulses must remain bounded. Topology changes invalidate native caches/handles and affected controller memories; rebuild explicitly rather than silently resetting poses or issuing extra energy. Moving remesh, live-tissue mass transfer and nonrigid deformation remain unsupported until these obligations have implementations.
+
+## Retirement semantics
+
+Stopping a controller is not deleting matter and is not biological death. Preserve bodies, mass, inertia, gravity, contact geometry and the applicable passive constraints. Release or transform active grips and ownership only through native transactions, preserving the ledger and accounting for stored constraint energy. Retained historical grip references currently block release-anatomy. Do not delete mapped material or discard residual momentum; restitution is separate and requires a physical destination. A native refusal remains a refusal of the entire transaction until fault isolation is qualified.
+
+## Morphology and controllers
+
+Admission is species-neutral but not a locomotion certificate. A connected graph with four branches does not demonstrate quadrupedal gait. Bilateral STABILITAS/HOMOEOSTASIS is the first reduced test controller. Other topologies may be admitted without a locomotion controller. A future quadruped contract must specify supported limbs and support geometry, phase/contact witnesses, actuation mapping, force/torque budgets, balance and recovery, and independent qualification. No substitution of visual poses or scripted translation for native motion.
+
+## Qualification order and exit gates
+
+1. Execute existing HC and CONFLUENTIA native recipes: admission, one-sample and four-sample locomotion/grasp, shared object and construction links, replay, packed/reference comparison and pinned MORPHOS/COUPLING projection. Record exact commits and test results, including refusals. Do not call four samples a gait cycle.
+2. Current admission contract: verify constituent/work/heat/latent ledgers and physical clock unchanged; retry and conflict; failure after attempted native joint admission leaves no partial state; generic four-branch graph admitted without a controller. New tests are in tests/confluentia.test.js, executed by existing qualification.
+3. Before enabling create-actor, prove funded reserve transfer, actor/actuator coverage, identity uniqueness, rollback/replay and observation deltas in native and cross-provider tests.
+4. Before enabling growth, qualify isolated resting material transfer, recomputed inertia, zero-motion conservation, collision and capacity refusal; then constrained topology changes and moving transfer with full momentum/energy witnesses. Repeated growth and replay must preserve totals.
+5. Before enabling retirement/restitution, demonstrate continued passive physics, cleanup of all live and historical references, conservative destination transfer and repeated checkpoint recovery.
+6. Only after these gates: bilateral carrying gait over complete cycles, multi-actor construction with motion, quadruped controller, long lifecycle and checkpoint campaigns. No claim of general animal movement or real-time populations.
+
+Existing native limits (128 bodies, 32 joints/contractions, 1024 world transactions, 8192 serialized command characters) remain; scalable journal compaction and population limits are separate qualification work. No stable version promotion until test evidence exists.

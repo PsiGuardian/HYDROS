@@ -68,3 +68,30 @@ test('CFL: new admissions projected through actual MORPHOS and COUPLING pins',{s
  const projected=hc.observe({worldId:'cfl',state:world.nativeState(),actorId:'one',expectedRevision:a.state.revision});
  assert.equal(projected.bodies.length,2);assert.equal(projected.joints.length,1);assert.equal(projected.physicalRevision,a.state.revision);
 });
+
+test('ONT-C01: admission preserves material and energy accounts, clock and retry identity',()=>{
+ const s=fixture(),before=pw.audit(s),a=admit(s,'one','a','b'),after=pw.audit(a.state);
+ for(const k of ['constituentG','workRemainingUJ','workSpentUJ','heatUJ','latentUJ','physicalTimeS'])assert.deepEqual(after[k],before[k],k);
+ assert.deepEqual(a.state.matter,s.matter);
+ assert.equal(a.state.mechanics.actuators[0].remainingUJ,s.matter.actors[0].workUJ);
+ const command=JSON.parse(a.state.journal.at(-1).command);
+ const r=pw.step(a.state,command);assert.equal(r.retry,true);assert.deepEqual(r.state,a.state);
+ assert.throws(()=>pw.step(a.state,{...command,primaryBodyId:'b'}),/transaction conflict/);
+ assert.equal(a.state.mechanics.timeS,s.mechanics.timeS);
+});
+test('ONT-C01: four-branch mechanical anatomy does not imply a quadruped controller',()=>{
+ const cfg=structuredClone(fixture().genesis),points=[['trunk',[0,.5,0]],['limb-a',[.1,.5,0]],['limb-b',[-.1,.5,0]],['limb-c',[0,.5,.1]],['limb-d',[0,.5,-.1]]];
+ cfg.matter.slots=points.map(([id,positionM])=>({id,kind:'bulk',positionM,grams:[[2000,0,0]],porosity:0,areaM2:1,capacityM3:1}));
+ cfg.matter.actors=cfg.matter.actors.slice(0,1);
+ const s=pw.create(cfg),command=cmd(s,'four-branch','admit-anatomy',{actor:'one',primaryBodyId:'trunk',segments:points.map(([id])=>({id,shape})),joints:points.slice(1).map(([id])=>({id:'j-'+id,a:'trunk',b:id,kind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:100,maxTorqueNm:10}))});
+ const a=pw.step(s,command),anatomy=observeMechanicalAnatomy(a.state,'one');
+ assert.equal(anatomy.bodyIds.length,5);assert.equal(anatomy.jointIds.length,4);assert.equal(a.receipt.result.massKg,10);
+ assert.equal(a.state.locomotion,undefined);assert.deepEqual(pw.audit(a.state).constituentG,[10000]);
+ assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+});
+test('ONT: late native joint refusal leaves no partial anatomy or spent budget',()=>{
+ const s=fixture(),before=JSON.stringify(s),a=pw.audit(s);
+ const c=cmd(s,'invalid-native-joint','admit-anatomy',{actor:'one',primaryBodyId:'a',segments:[{id:'a',shape},{id:'stock',shape}],joints:[{id:'j',a:'a',b:'stock',kind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:100,maxTorqueNm:10}]});
+ assert.throws(()=>pw.step(s,c),/confirmed contact required/);
+ assert.equal(JSON.stringify(s),before);assert.deepEqual(pw.audit(s),a);
+});
