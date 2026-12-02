@@ -125,3 +125,21 @@ __attribute__((export_name("project_pair"))) void project_pair(double *data,doub
 __attribute__((export_name("box_sat_batch"))) void box_sat_batch(double *data,int count){
  for(int i=0;i<count;i++){double *d=data+78*i;d[77]=box_sat(d,(int)d[76],0);}
 }
+
+// Exact per-solve kinetic-energy memoization. Reuse only after a row that
+// left the body's cached kinetic value valid, invalidate on every other row.
+__attribute__((export_name("solve_equilibrium_cached"))) int solve_equilibrium_cached(double *s,int n,double *rows,int count,int iterations,double *bias){
+ if(n<1||n>2048)return 6;
+ double cache[2048];unsigned char valid[2048];
+ for(int i=0;i<n;i++)valid[i]=0;
+ for(int it=0;it<iterations;it++)for(int k=0;k<count;k++){
+  double *r=rows+43*k;int kind=(int)r[2],i=(int)r[0],j=(int)r[1];double *b=kind>=1&&kind<=3?bias+8*k:0;
+  if(i<0||j<0||i>=n||j>=n)return 6;
+  double before=0;
+  if(b){if(!valid[i])cache[i]=kinetic(s,n,i);if(!valid[j])cache[j]=kinetic(s,n,j);before=cache[i]+cache[j];}
+  int status=solve_row(s,n,r,b);if(status)return status;
+  if(b){cache[i]=kinetic(s,n,i);cache[j]=kinetic(s,n,j);valid[i]=valid[j]=1;double d=cache[i]+cache[j]-before;b[6]+=max(0,d);b[7]+=d;}
+  else{valid[i]=valid[j]=0;}
+ }
+ return 0;
+}

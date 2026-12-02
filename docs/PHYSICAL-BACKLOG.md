@@ -242,3 +242,5 @@ EQU-01–08: [measured qualification](EQUILIBRIUM-VALIDATION.md). Historical axi
 EQU-08 follow-up confirmed: 454 native and 10 WASM tests pass; 247/256 achieved, one conservative tail repartition; final direction-envelope refusal at 0.250456211 m lateral offset against 0.25 m limit. Correct steering, retain guards; no real-time/stable promotion.
 
 PER-01–04: optional continuous stride and support feedback, predicted envelope recovery, native witnesses and hard caps retained. See PERPETUITAS-v1.md.
+
+PER-06: exact per-solve kinetic memoization in serial packed stabilization, native work witnesses unchanged.

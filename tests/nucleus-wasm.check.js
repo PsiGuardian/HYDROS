@@ -102,3 +102,10 @@ test('EQU-06: batched current box SAT preserves native result and sequential pro
  assert.ok(b.report.execution.some(x=>x.accelerator.continuum.batchCalls>0&&x.accelerator.continuum.batchPairs>0));
  }
 });
+
+test('PER-06: memoized joint kinetic work has exactly the same state and ledger as uncached solve',()=>{
+ for(const kernel of ['nucleus','nucleus-wasm','nucleus-simd'])for(const n of [1,2]){
+  const {state,options}=createCompilerPopulation(n),o={...options,islands:false,exactSleep:false,kernel,accelerator:true,continuum:true,equilibrium:{relaxationS:.012,maxLinearMps:.25,maxAngularRadps:2}};
+  let a=state,b=structuredClone(state);for(let i=0;i<4;i++){const x=p.step(a,o),y=p.step(b,{...o,equilibrium:{...o.equilibrium,cacheKinetic:true}});assert.deepEqual(y.state,x.state);assert.deepEqual(y.report.receipts,x.report.receipts);assert.deepEqual(y.report.constraints,x.report.constraints);a=x.state;b=y.state;}
+ }
+});

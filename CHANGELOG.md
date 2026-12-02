@@ -125,3 +125,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - EQUILIBRIUM physical relaxation-time option and conservative swept-tail repartition without changing minimum duration.
 
 - PERPETUITAS optional continuous bounded stride feedback, load-based support adjustment and predicted envelope recovery.
+
+- PERPETUITAS exact opt-in memoization of kinetic work in packed serial stabilization.

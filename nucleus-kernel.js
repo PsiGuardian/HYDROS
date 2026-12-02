@@ -41,7 +41,7 @@ export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=
  };
  contacts.forEach((c,k)=>compile(c,k,0));grips.forEach((c,k)=>compile(c,k+contacts.length,4));angularGrips.forEach((c,k)=>compile(c,k+contacts.length+grips.length,5));joints.forEach((c,k)=>compile(c,k+contacts.length+grips.length+angularGrips.length,{ball:1,hinge:2,slider:3}[c.j.kind]));
  req(state.every(Number.isFinite)&&rows.every(Number.isFinite),'finite packed coefficients');
- return {n,m,state,rows,direct,bias};
+ return {n,m,state,rows,direct,bias,cachedEnergy:!!equilibrium?.cacheKinetic};
 }
 function solveJS(p,iterations,block=false,indices=null){
  const {n,m,state:s,rows:r,bias}=p,get=(i,k)=>V(s[k*n+i],s[(k+1)*n+i],s[(k+2)*n+i]),set=(i,k,a)=>{s[k*n+i]=a[0];s[(k+1)*n+i]=a[1];s[(k+2)*n+i]=a[2];},inv=(i,a)=>V(dot(get(i,7),a),dot(get(i,10),a),dot(get(i,13),a)),omega=i=>inv(i,get(i,3));
@@ -77,7 +77,9 @@ function solveJS(p,iterations,block=false,indices=null){
   const rate=dot(kind===2?sub(omega(j),omega(i)):rel(i,j,a,b),u),target=Math.max(r[k+16],Math.min(r[k+17],rate)),d=mass(kind===2?A:K,u);
   if(d>0){const cap=Math.max(0,kind===2?r[k+15]-norm(ang):r[k+14]-norm(lin)),next=Math.max(-cap,Math.min(cap,r[k+18]+(target-rate)/d)),dj=mul(u,next-r[k+18]);if(kind===2)angular(i,j,dj);else linear(i,j,a,b,dj);r[k+18]=next;}
  }
- for(let it=0;it<iterations;it++)for(let q=0;q<(indices?.length??m);q++){const row=indices?indices[q]:q,k=row*ROW,kind=r[k+2],funded=bias&&kind>=1&&kind<=3,before=funded?energy(r[k])+energy(r[k+1]):0;solveRow(row);if(funded){const d=energy(r[k])+energy(r[k+1])-before;bias[row*8+6]+=Math.max(0,d);bias[row*8+7]+=d;}}
+ const cache=p.cachedEnergy?new Float64Array(n):null,valid=cache?new Uint8Array(n):null;
+ const cached=i=>{if(!valid[i]){cache[i]=energy(i);valid[i]=1;}return cache[i];};
+ for(let it=0;it<iterations;it++)for(let q=0;q<(indices?.length??m);q++){const row=indices?indices[q]:q,k=row*ROW,kind=r[k+2],i=r[k],j=r[k+1],funded=bias&&kind>=1&&kind<=3,before=funded?(cache?cached(i)+cached(j):energy(i)+energy(j)):0;solveRow(row);if(cache)valid[i]=valid[j]=0;if(funded){const d=(cache?cached(i)+cached(j):energy(i)+energy(j))-before;bias[row*8+6]+=Math.max(0,d);bias[row*8+7]+=d;}}
 }
 // Explicitly installed trusted build from native/nucleus.c. Not downloaded by HYDROS.
 // Worker entry: caller owns disjoint row/mobile sets; no concurrent full-buffer scan.
@@ -93,16 +95,17 @@ export function installNucleusWasm(mode,bytes){
  req(x.memory instanceof WebAssembly.Memory&&typeof x.solve==='function'&&Number.isInteger(x.__heap_base?.value),'wasm ABI');
  native.set(mode,x);
 }
+function equilibriumEntry(x,p){const f=p.cachedEnergy?x.solve_equilibrium_cached:x.solve_equilibrium;req(typeof f==='function','equilibrium ABI');return f;}
 export function solvePackedConstraints(p,iterations,mode){
  req(Number.isInteger(iterations)&&iterations>=1&&iterations<=64,'iterations');
  let execution=null;
  if(mode==='nucleus-parallel'){req(parallel,'parallel backend not installed');execution=parallel(p,iterations);}
  else if(mode==='nucleus'||mode==='nucleus-block')solveJS(p,iterations,mode==='nucleus-block');
- else if(p.direct){const {x,start,rowStart}=p.direct;req(native.get(mode)===x&&(p.bias?(typeof x.solve_equilibrium==='function'&&x.solve_equilibrium(start,p.n,rowStart,p.m,iterations,p.direct.biasStart)===0):x.solve(start,p.n,rowStart,p.m,iterations)===0),'native kernel refused');}
+ else if(p.direct){const {x,start,rowStart}=p.direct;req(native.get(mode)===x&&(p.bias?(equilibriumEntry(x,p)(start,p.n,rowStart,p.m,iterations,p.direct.biasStart)===0):x.solve(start,p.n,rowStart,p.m,iterations)===0),'native kernel refused');}
  else{const x=native.get(mode);req(x,'trusted wasm kernel not installed');const start=Math.ceil(x.__heap_base.value/8)*8,rowStart=start+p.state.byteLength,biasStart=rowStart+p.rows.byteLength,end=biasStart+(p.bias?.byteLength??0);
   req(end<=128*1024*1024,'wasm memory cap');if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
   const s=new Float64Array(x.memory.buffer,start,p.state.length),r=new Float64Array(x.memory.buffer,rowStart,p.rows.length);s.set(p.state);r.set(p.rows);
-  if(p.bias){const bias=new Float64Array(x.memory.buffer,biasStart,p.bias.length);bias.set(p.bias);req(typeof x.solve_equilibrium==='function'&&x.solve_equilibrium(start,p.n,rowStart,p.m,iterations,biasStart)===0,'equilibrium kernel refused');p.bias.set(bias);}else req(x.solve(start,p.n,rowStart,p.m,iterations)===0,'native kernel refused');p.state.set(s);p.rows.set(r);
+  if(p.bias){const bias=new Float64Array(x.memory.buffer,biasStart,p.bias.length);bias.set(p.bias);req(equilibriumEntry(x,p)(start,p.n,rowStart,p.m,iterations,biasStart)===0,'equilibrium kernel refused');p.bias.set(bias);}else req(x.solve(start,p.n,rowStart,p.m,iterations)===0,'native kernel refused');p.state.set(s);p.rows.set(r);
  }
  req(p.state.every(Number.isFinite)&&p.rows.every(Number.isFinite)&&(!p.bias||p.bias.every(Number.isFinite)),'nonfinite kernel output');return execution;
 }
