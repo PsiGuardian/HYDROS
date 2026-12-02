@@ -8,3 +8,6 @@ EFF-02: reusable process-local topology handle via cinematicaPort.compileTopolog
 
 
 EFF-07/08: stabilitasPort.step(snapshot, execution) accepts only native optimization/profiling flags and topology handle; controller owns timing and commands, no external wrench or pose override. Native benchmark compares entire four-step gait with identical initial snapshot and final JSON state, records wall/CPU/RSS/peak RSS and skipped passes. Local browser/mobile harness: serve repository root (npm run serve), open /examples/efficientia-mobile.html, run benchmark and save JSON. Measures synchronous elapsed time and optional browser heap estimate; no CPU time, process peak memory or actual mobile hardware results asserted. No network submission. Browser harness is provided, not device-validated.
+
+
+[Measured validation and remaining gates](EFFICIENTIA-VALIDATION.md).

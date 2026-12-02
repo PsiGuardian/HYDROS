@@ -186,3 +186,5 @@ EFF-04/05/07: native constraint islands plus exact intra-sample fixed-point skip
 EFF-02/06: reusable topology index handle, validated against native topology on every step; optional bounded step-doubling endpoint estimator with explicit tolerances and atomic rejection. Full chain compilation, rigorous error bounds and adaptive speedup remain open.
 
 EFF-07/08: opt-in native optimization flags wired to STABILITAS; complete-gait differential benchmark and browser/mobile measurement harness. Actual mobile results remain pending.
+
+EFF-01–08 measured results and residual gates: [EFFICIENTIA-VALIDATION.md](EFFICIENTIA-VALIDATION.md). Whole gait final-state equality, 1.78x measured elapsed gain; still 9.42x slower than real time. No stable promotion.
