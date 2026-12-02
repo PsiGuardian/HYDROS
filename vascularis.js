@@ -1,3 +1,4 @@
+import {exposureAt} from './perturbatio.js';
 import {vascularAttenuation} from './aeternitas.js';
 import {observePerfusio,perfusioHead,regionalFlowBudget} from './perfusio.js';
 // VASCULARIS v1: pressure-law-driven quasi-static transfers of native stocks.
@@ -66,12 +67,17 @@ export function observeVascularNetwork(s,networkId){
  const volumePerG=1/(1000*s.matter.materials[n.constituent].density);
  const perfusion=s.genesis.perfusioPolicy?.some(p=>p.networkId===networkId)?observePerfusio(s,networkId):null;
  const aeternitas=vascularAttenuation(s,networkId);
+ const exposure=s.perturbations?compartments.map(c=>({bodyId:c.bodyId,...exposureAt(s,s.mechanics.bodies.find(b=>b.id===c.bodyId).positionM)})):null;
+ const pumpSource=n.pump?n.edges.find(e=>e.id===n.pump.edgeId).a:null,delay=exposure?.find(x=>x.bodyId===pumpSource)?.phaseDelaySamples??0;
+ const period=n.pump?n.pump.contractSamples+n.pump.relaxSamples:1,phaseIndex=((ledger.samples-delay)%period+period)%period;
  const complianceEnergyJ=compartments.reduce((sum,c)=>sum+volumePerG*.5*c.stiffnessPaPerG*(c.liquidG-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2,0);
  const edges=n.edges.map(e=>{
-  const factorPPM=aeternitas?Math.min(...aeternitas.regions.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.vascularPPM)):1000000;
-  return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*(factorPPM/1000000),effectiveMaxRateGps:e.maxRateGps*(factorPPM/1000000)}:{})};
+  const basePPM=aeternitas?Math.min(...aeternitas.regions.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.vascularPPM)):1000000;
+  const exposurePPM=exposure?Math.max(...exposure.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.exposurePPM)):0;
+  const factorPPM=Math.floor(basePPM*(1000000-exposurePPM)/1000000);
+  return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas||exposure?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*(factorPPM/1000000),effectiveMaxRateGps:e.maxRateGps*(factorPPM/1000000)}:{})};
  });
- return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:ledger.samples%(n.pump.contractSamples+n.pump.relaxSamples)<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
+ return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
 export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
@@ -92,7 +98,7 @@ export function planVascularSample(s,networkId){
   // Discard credit on reversal, blocked capacity, or subgram equilibrium.
   const demand=cap>=1&&factorPPM>0?Math.min(cap,rateGps*durationS+carryBefore):0;
   const requestedG=Math.max(0,Math.floor(demand)),budget=view.perfusion?regionalFlowBudget(view,from,to,headPa,requestedG):null,grams=budget?budget.grams:requestedG,carryAfter=budget?.localFundingLimited?0:demand-requestedG;
-  const result={edgeId:e.id,from:from.bodyId,to:to.bodyId,pressureDifferencePa:dp,rateGps,grams,carryBeforeG:carryBefore,carryAfterG:carryAfter,...(budget?{...budget,requestedG,rhythm}: {}),...(view.aeternitas?{vascularFactorPPM:factorPPM,nominalHeadPa}: {})};
+  const result={edgeId:e.id,from:from.bodyId,to:to.bodyId,pressureDifferencePa:dp,rateGps,grams,carryBeforeG:carryBefore,carryAfterG:carryAfter,...(budget?{...budget,requestedG,rhythm}: {}),...(view.aeternitas||view.perturbation?{vascularFactorPPM:factorPPM,nominalHeadPa}: {})};
   if(view.pump){
    const complianceDeltaJ=view.volumePerG*((to.pressurePa-from.pressurePa)*grams+.5*(from.stiffnessPaPerG+to.stiffnessPaPerG)*grams**2);
    const pumpWorkUJ=Math.ceil(headPa*view.volumePerG*grams*1e6);
@@ -105,7 +111,7 @@ export function planVascularSample(s,networkId){
  // One native remesh per network sample; stable ordering for ties.
  const ordered=view.pump?candidates.map((_,i)=>candidates[(i+view.ledger.samples)%candidates.length]):candidates;
  const selected=view.pump?(ordered.find(c=>c.grams>0)??null):ordered.reduce((best,c)=>c.grams>0&&(!best||c.grams>best.grams)?c:best,null);
- return {version:1,networkId,actorId:view.actorId,constituent:view.constituentIndex,physicalTimeS:view.physicalTimeS,elapsedS:dt,durationS,...(view.pump?{phase:view.phase,complianceEnergyBeforeJ:view.complianceEnergyJ,pumpWorkUJ:selected?.pumpWorkUJ??0}:{}),...(view.perfusion?{regionalFundingLimited:candidates.some(c=>c.localFundingLimited),perfusionStatus:selected?'flow':candidates.some(c=>c.localFundingLimited)?'local-reserve-limited':'no-admissible-flow'}:{}),candidates,selected,unservedEdges:candidates.filter(c=>c.grams>0&&c!==selected).map(c=>c.edgeId)};
+ return {version:1,networkId,actorId:view.actorId,constituent:view.constituentIndex,physicalTimeS:view.physicalTimeS,elapsedS:dt,durationS,...(view.perturbation?{perturbation:view.perturbation}:{}),...(view.pump?{phase:view.phase,complianceEnergyBeforeJ:view.complianceEnergyJ,pumpWorkUJ:selected?.pumpWorkUJ??0}:{}),...(view.perfusion?{regionalFundingLimited:candidates.some(c=>c.localFundingLimited),perfusionStatus:selected?'flow':candidates.some(c=>c.localFundingLimited)?'local-reserve-limited':'no-admissible-flow'}:{}),candidates,selected,unservedEdges:candidates.filter(c=>c.grams>0&&c!==selected).map(c=>c.edgeId)};
 }
 export function commitVascularSample(s,plan,transfer){
  const r=s.vascular.find(x=>x.networkId===plan.networkId);

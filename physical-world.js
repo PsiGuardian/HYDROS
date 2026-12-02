@@ -1,4 +1,5 @@
 import {cinematicaPort as cin} from './cinematica.js';
+import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
 import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair} from './regeneratio.js';
 import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork} from './perfusio.js';
@@ -40,8 +41,8 @@ function audit(s){
  req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=8192&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  const m=matter.audit(s.matter);
  req(s.genesis?.materialModel===undefined||condensed(s),'material model');
- if(s.version===5){auditMetabolicLedger(s);auditVascularLedger(s);auditPerfusio(s);auditRegeneratio(s);auditAeternitas(s);}
- else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined&&s.genesis?.regeneratioPolicy===undefined&&s.regeneration===undefined&&s.genesis?.aeternitasPolicy===undefined,'metabolism requires v5');
+ if(s.version===5){auditMetabolicLedger(s);auditVascularLedger(s);auditPerfusio(s);auditRegeneratio(s);auditAeternitas(s);auditPerturbatio(s);}
+ else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined&&s.genesis?.regeneratioPolicy===undefined&&s.regeneration===undefined&&s.genesis?.aeternitasPolicy===undefined&&s.genesis?.perturbatioPolicy===undefined&&s.perturbations===undefined,'metabolism requires v5');
  // Closed aggregate work ledger: reallocation changes individual initial
  // allocations, never the total issued at genesis. No implicit energy imports.
  if(s.version===5){
@@ -70,6 +71,7 @@ function createWorld(config,version){
  req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version>=2?128:L.bodies),'config');
  req(config.materialModel===undefined||version===5&&config.materialModel==='condensed-rigid-v1','material model');
  req(config.metabolicPolicy===undefined||version===5,'metabolic policy requires v5');
+ req(config.perturbatioPolicy===undefined||version===5&&Array.isArray(config.vascularPolicy),'perturbatio requires vascular v5');
  req(config.aeternitasPolicy===undefined||version===5&&Array.isArray(config.regeneratioPolicy),'aeternitas requires regeneration v5');
  req(config.regeneratioPolicy===undefined||version===5&&Array.isArray(config.perfusioPolicy),'regeneration requires perfusio v5');
  req(config.perfusioPolicy===undefined||version===5&&Array.isArray(config.vascularPolicy),'perfusio requires vascular v5');
@@ -89,7 +91,7 @@ function createWorld(config,version){
  const supports=Array.from(config.supports,d=>{req(!m.slots.some(x=>x.id===d.id),'support identity');return {...d,fixed:true};});
  if(version>=3){req(Array.isArray(config.actorBindings),'actor bindings required');s.actorBindings=copy(config.actorBindings);if(version===5)s.actorSegments=copy(config.actorSegments??[]);}
  const actuators=version>=4?s.actorBindings.map(x=>{const a=actor(s,x.actorId);return {body:x.bodyId,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:a.workUJ};}):undefined;
- s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});if(config.metabolicPolicy!==undefined)s.metabolism=createMetabolicLedger(config.metabolicPolicy,s.matter.actors);if(config.fuelPolicy!==undefined)s.fuelLedger=createFuelLedger(s);if(config.vascularPolicy!==undefined)s.vascular=createVascularLedger(s);if(config.perfusioPolicy!==undefined)s.perfusion=createPerfusio(s);if(config.regeneratioPolicy!==undefined)s.regeneration=createRegeneratio(s);audit(s);return s;
+ s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});if(config.metabolicPolicy!==undefined)s.metabolism=createMetabolicLedger(config.metabolicPolicy,s.matter.actors);if(config.fuelPolicy!==undefined)s.fuelLedger=createFuelLedger(s);if(config.vascularPolicy!==undefined)s.vascular=createVascularLedger(s);if(config.perfusioPolicy!==undefined)s.perfusion=createPerfusio(s);if(config.regeneratioPolicy!==undefined)s.regeneration=createRegeneratio(s);if(config.perturbatioPolicy!==undefined)s.perturbations=createPerturbatio(s);audit(s);return s;
 }
 // ONT-C02: funded actor registration. All changes remain in the private
 // PHYSICAL WORLD transaction candidate until final audit succeeds.
@@ -412,6 +414,7 @@ function stepWorld(state,command){
   const transfer=growRestingAnatomy(s,{...transferCommand,kind:'transfer-body-material',phase:'solid',purpose},true,true);
   r=settleRepair(s,command,plan,transfer);
  }
+ else if(command.kind==='emit-psi-pulse')r=issuePerturbation(s,command);
  else if(command.kind==='allocate-regional-work')r=allocateRegionalWork(s,command);
  else if(command.kind==='circulate-material')r=circulateMaterial(s,command);
  else if(command.kind==='transfer-body-material')r=convertIntakeLot(s,command,growRestingAnatomy(s,command,true,true));

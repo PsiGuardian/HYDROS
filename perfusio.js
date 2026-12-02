@@ -60,7 +60,7 @@ export function observePerfusio(s,networkId){
 // amplitude is explicitly calibrated by the PULSATIO policy, never by points.
 export function perfusioHead(view,edge,from,to){
  const r=view.perfusion;if(!r||view.phase!=='contraction'||edge.id!==view.pump.edgeId)return null;
- const phaseIndex=view.ledger.samples%(view.pump.contractSamples+view.pump.relaxSamples);
+ const phaseIndex=view.perturbation?.effectivePhaseIndex??view.ledger.samples%(view.pump.contractSamples+view.pump.relaxSamples);
  const phase=Math.floor(256*(phaseIndex+.5)/view.pump.contractSamples);
  const amplitude=rhythmosContractionAmplitude(phase)/128;
  const dest=r.regions.find(x=>x.bodyId===to.bodyId);

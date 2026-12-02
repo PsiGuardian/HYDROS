@@ -9,6 +9,8 @@ on:
       - 'perfusio.js'
       - 'regeneratio.js'
       - 'aeternitas.js'
+      - 'perturbatio.js'
+      - 'tests/perturbatio.test.js'
       - 'tests/aeternitas.test.js'
       - 'tests/regeneratio.test.js'
       - 'rhythmos.js'
@@ -33,7 +35,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/physical-world.test.js tests/world-locomotion.test.js tests/confluentia.test.js tests/parallelis.test.js tests/metabolismos.test.js tests/vascularis.test.js tests/pulsatio.test.js tests/perfusio.test.js tests/regeneratio.test.js tests/aeternitas.test.js
+      - run: node --test tests/physical-world.test.js tests/world-locomotion.test.js tests/confluentia.test.js tests/parallelis.test.js tests/metabolismos.test.js tests/vascularis.test.js tests/pulsatio.test.js tests/perfusio.test.js tests/regeneratio.test.js tests/aeternitas.test.js tests/perturbatio.test.js
   cross-provider:
     runs-on: ubuntu-latest
     timeout-minutes: 30
