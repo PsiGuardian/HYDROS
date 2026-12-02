@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {rigidContactPort as p} from '../index.js';
+const near=(x,y,t=1e-8)=>assert.ok(Math.abs(x-y)<=t*Math.max(1,Math.abs(y)),x+' != '+y);
+const b=(id,x,extra={})=>({id,fixed:false,massKg:3,positionM:x,velocityMps:[0,0,0],angularMomentum:[0,0,0],orientation:[1,0,0,0],shape:{kind:'box',halfM:[1,2,3]},...extra});
+const q=[Math.SQRT1_2,0,0,Math.SQRT1_2];
+test('RIGID: cuboid principal and rotated world tensor',()=>{const r=p.inertia(b('a',[0,0,0],{orientation:q}));[13,10,5].forEach((v,i)=>near(r.principalKgM2[i],v));near(r.worldKgM2[0][0],10);near(r.worldKgM2[1][1],13);near(r.worldKgM2[0][1],0);});
+test('RIGID: rotated SAT separates and admits boxes',()=>{const a=b('a',[0,0,0],{orientation:q});assert.equal(p.geometry(a,b('b',[3.1,0,0])),null);const c=p.geometry(a,b('b',[2.9,0,0]));near(c.depthM,.1);near(c.normal[0],1);});
+test('RIGID: oriented sphere-box closest point',()=>{const a=b('a',[2.4,0,0],{shape:{kind:'sphere',radiusM:.5}});const c=p.geometry(a,b('b',[0,0,0],{orientation:q}));near(c.depthM,.1);near(c.normal[0],-1);});
+test('RIGID: off-axis normal impact transfers angular momentum and energy',()=>{const a=b('a',[0,0,0],{velocityMps:[1,0,0],shape:{kind:'sphere',radiusM:.5}}),z=b('b',[1.5,.7,0]);const o=p.impact(a,z,{restitution:1,maxDepthM:.001});assert.ok(o.accepted);assert.ok(Math.abs(o.bodies[1].angularMomentum[2])>0);near(o.kineticBeforeJ,o.kineticAfterJ);near(o.bodies[0].velocityMps[0]+o.bodies[1].velocityMps[0],1);const total=o.bodies.reduce((s,x)=>s+x.angularMomentum[2]+3*(x.positionM[0]*x.velocityMps[1]-x.positionM[1]*x.velocityMps[0]),0);near(total,0);});
+test('RIGID: quaternion free rotation preserves momentum; principal-axis energy',()=>{let a=b('a',[0,0,0],{angularMomentum:[0,0,5]});for(let i=0;i<100;i++){const o=p.freeStep(a,.01);near(o.rotationalEnergyDriftJ,0);a=o.body;}near(a.orientation[0],Math.cos(.5));near(a.orientation[3],Math.sin(.5));assert.deepEqual(a.angularMomentum,[0,0,5]);});
+test('RIGID: asymmetric free rotation refinement',()=>{const a=b('a',[0,0,0],{angularMomentum:[2,3,4]});const run=n=>{let s=a,drift=0;for(let i=0;i<n;i++){const r=p.freeStep(s,.2/n);s=r.body;drift+=r.rotationalEnergyDriftJ;}return Math.abs(drift)};assert.ok(run(80)<run(20));});
+test('RIGID: bad input and no mutation',()=>{const a=b('a',[0,0,0]),z=b('b',[2,0,0]);const s=JSON.stringify([a,z]);p.geometry(a,z);assert.equal(JSON.stringify([a,z]),s);assert.throws(()=>p.inertia({...a,orientation:[2,0,0,0]}),/quaternion/);assert.throws(()=>p.freeStep({...a,angularMomentum:[0,0,5]},1),/guard/);});
