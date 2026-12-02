@@ -412,6 +412,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
  let cache=persistent?.cache??[],oldH=persistent?.lastStepS??0;
  const grips=sweep?.grips?JSON.parse(JSON.stringify(sweep.grips)):null,gripStats=new Map((grips??[]).map(g=>[g.id,{id:g.id,solvedSteps:0,saturatedSteps:0,peakGapM:0,peakForceN:0,peakTorqueNm:0,lastRelativeSpeedMps:0,impulseOnANs:zero(),impulseOnBNs:zero(),angularImpulseOnAKgM2ps:zero(),angularImpulseOnBKgM2ps:zero(),impulseEnergyChangeJ:0}]));
  const fixedContactReactions=new Map(),mobileContactReactions=new Map(),equilibriumStats=new Map();
+ if(sweep?.islandIterationRequests!=null){const requests=sweep.islandIterationRequests,ids=new Set(s.bodies.filter(b=>!b.fixed).map(b=>b.id));check(sweep.islands&&typeof requests==='object'&&!Array.isArray(requests)&&Object.entries(requests).every(([id,n])=>ids.has(id)&&Number.isInteger(n)&&n>=1&&n<=iterations),'island iteration requests');}
  const jointStats=new Map((sweep?.joints??[]).map(j=>[j.id,{id:j.id,steps:0,peakGapM:0,peakAxisErrorRad:0,impulseOnANs:zero(),impulseOnBNs:zero(),angularImpulseOnAKgM2ps:zero(),angularImpulseOnBKgM2ps:zero(),peakForceN:0,peakTorqueNm:0,limitImpulseAbs:0}]));
  const charge=n=>{work+=n;check(work<=20000000,'work cap');};
  const before=totalEnergy(s.bodies,s.gravityMps2),size=bodySize;

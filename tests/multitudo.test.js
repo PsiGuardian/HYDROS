@@ -18,6 +18,7 @@ test('MUL: native islands merge on contact and separate when no longer constrain
  const body=(id,x,v)=>({id,positionM:[x,0,0],shape:{kind:'sphere',radiusM:.125},massKg:1,fixed:false,velocityMps:[v,0,0],angularMomentum:[0,0,0],orientation:[1,0,0,0],friction:0,restitution:1});
  let w=cin.create({populationProfile:mu.profile,gravityMps2:[0,0,0],bodies:[body('a',-.125,1),body('b',.125,-1)],actuators:[]});
  const g=[{id:'a',bodyIds:['a'],contractions:[]},{id:'b',bodyIds:['b'],contractions:[]}],opts={durationS:.004,actuationSteps:1,iterations:32,skinM:.001,islands:true,islandIterationRequests:{a:16,b:32},observeMobileReactions:true};
+ assert.throws(()=>aut.stepShared(w,g,{...opts,islandIterationRequests:{a:33}}),/island iteration requests/);
  const a=aut.stepShared(w,g,opts);
  assert.ok(a.report.solver.execution.some(e=>e.islands.maxMobileBodies===2));
  assert.ok(Math.hypot(...a.report.momentumResidualKgMps)<1e-8);
