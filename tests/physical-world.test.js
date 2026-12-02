@@ -496,3 +496,20 @@ test('INS-02/03/04/05/06/08: actual joint loads accumulate reduced fatigue and r
  assert.equal(fabrica.observeInstruments(fragile)[0].damage,0);
 
 });
+
+test('INS-02/04: native tool-to-workpiece impulses and geometric patch observations without inferred peak pressure',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});c.bodies.push(b('blank'));
+ const v=cinematicaPhysicalWorldPort,s=v.create(c);
+ const hold=v.step(s,{id:'ins-contact-hold',kind:'funded-constrain',expectedRevision:0,actor:'agent',body:'b',group:'ins-contact',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}).state;
+ const command={id:'ins-contact-tick',kind:'advance',expectedRevision:hold.revision,durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,-10,0],torqueNm:z}],toolLoadPairs:[{toolBodyId:'b',workpieceBodyId:'blank'}]};
+ const out=v.step(hold,command),loads=out.receipt.result.toolContactLoads;
+ assert.equal(loads.length,4);assert.ok(loads.some(x=>x.impulseMagnitudeSumNs>0));
+ assert.ok(Math.abs(loads[0].geometryBefore.faceAreaM2-.01)<1e-10);
+ for(const x of loads){
+  assert.ok(x.impulseOnToolNs.every((n,i)=>n===-x.impulseOnWorkpieceNs[i]));
+  assert.equal(x.averageMagnitudeForceN,x.impulseMagnitudeSumNs/x.durationS);
+  if(x.geometryBefore.faceAreaM2!==null)assert.equal(x.initialPatchTractionProxyPa,x.averageMagnitudeForceN/x.geometryBefore.faceAreaM2);
+ }
+ const plain={...command};delete plain.toolLoadPairs;assert.deepEqual(v.step(hold,plain).state.mechanics,out.state.mechanics);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(hold).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+});

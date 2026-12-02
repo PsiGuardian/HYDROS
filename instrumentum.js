@@ -1,4 +1,5 @@
 // INSTRUMENTUM: receipt-derived reduced fatigue on passive material connectors.
+import {convexWorldManifold} from './rigid-contact.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS INSTRUMENTUM: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
@@ -44,5 +45,25 @@ export function sampledInstrumentLoads(s,gripReports,substepS){
    stresses.push({outerSubstep:sample.outerSubstep,peakForceN:r.peakForceN,peakTorqueNm:r.peakTorqueNm,tractionPa,torqueProxyPa,stressProxyPa,elasticStrainProxy:strainProxy,utilization,impulseOnANs:copy(r.impulseOnANs),impulseOnBNs:copy(r.impulseOnBNs),damageIncrement:increment});
   }
   return {jointId:x.jointId,damageBefore:x.damage,damageAfter:damage,samples:stresses.length,loadedSamples,durationS:stresses.length*substepS,peakForceN,peakTorqueNm,stresses,failed:damage===1,model:'peak-load exposure proxy on original face; no stress field, cycle counting, strain state or fracture energy'};
+ });
+}
+
+export function observeInstrumentContactGeometry(s,pairs){
+ const body=id=>s.mechanics.bodies.find(b=>b.id===id),sub=(a,b)=>a.map((x,i)=>x-b[i]),dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ return pairs.map(p=>{
+  const pts=convexWorldManifold(body(p.toolBodyId),body(p.workpieceBodyId));
+  const center=pts.length?[0,1,2].map(i=>pts.reduce((n,p)=>n+p.pointM[i],0)/pts.length):null;
+  const area=pts.length>=3?Math.abs(pts.reduce((n,p,i)=>n+dot(cross(sub(p.pointM,center),sub(pts[(i+1)%pts.length].pointM,center)),pts[0].normal),0))*.5:0;
+  return {...p,points:pts.length,faceAreaM2:area>1e-10?area:null,centreM:center};
+ });
+}
+export function instrumentContactLoads(pairs,before,after,report,h,outerSubstep){
+ return pairs.map((p,i)=>{
+  const rows=report.constraints.flatMap(x=>x.mobileContactReactions??[]).filter(r=>r.a===p.toolBodyId&&r.b===p.workpieceBodyId||r.b===p.toolBodyId&&r.a===p.workpieceBodyId);
+  const impulse=rows.reduce((n,r)=>n.map((x,i)=>x+(r.b===p.toolBodyId?1:-1)*r.impulseOnBNs[i]),[0,0,0]);
+  const magnitude=rows.reduce((n,r)=>n+r.impulseMagnitudeSumNs,0);
+  req(num(magnitude,0,1e15)&&impulse.every(Number.isFinite),'mobile contact impulse');
+  const area=before[i].faceAreaM2,averageMagnitudeForceN=magnitude/h;
+  return {...p,outerSubstep,durationS:h,impulseOnToolNs:impulse,impulseOnWorkpieceNs:impulse.map(x=>-x),impulseMagnitudeSumNs:magnitude,averageMagnitudeForceN,geometryBefore:before[i],geometryAfter:after[i],initialPatchTractionProxyPa:area===null?null:averageMagnitudeForceN/area,model:'sum of native contact impulse magnitudes divided by outer-step duration; initial patch area proxy only, not a local pressure or peak force'};
  });
 }
