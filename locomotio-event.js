@@ -4,6 +4,7 @@ import {cinematicaPort as cin} from './cinematica.js';
 import {mixedRigidEnvelope,mixedRigidProjection} from './rigid-contact.js';
 import {advanceLocomotioSample} from './locomotio.js';
 import {adaptResponse,validateAdaptResponse} from './adaptatio.js';
+import {optimumStep,validateOptimum} from './optimum.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS LOCOMOTIO EVENT: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
 const integer=(x,l,h)=>Number.isInteger(x)&&x>=l&&x<=h;
@@ -120,6 +121,9 @@ function validateStabilitas(s){
    const ids=k.legs.flatMap(l=>[l.lateral.jointId,l.yaw.jointId]);
    req(s.adaptatio===undefined||Array.isArray(s.adaptatio)&&s.adaptatio.length===ids.length&&s.adaptatio.every((r,i)=>r.jointId===ids[i]&&validateAdaptResponse(r,q)&&integer(r.swing,0,1)&&phases.includes(r.phase)&&['gait','recovering','stalled'].includes(r.mode)&&typeof r.contact==='string'),'adaptatio snapshot');
   }
+  if(k.optimum){const q=k.optimum;req(k.concordia&&!k.adaptatio&&Array.isArray(q.scales)&&q.scales.length>=1&&q.scales.length<=8&&q.scales[0]===1&&new Set(q.scales).size===q.scales.length&&q.scales.every(x=>num(x,.5,1))&&num(q.driftWeight,0,1e4)&&num(q.maxDriftFraction,.1,.9)&&num(q.minForwardM,.001,.1)&&integer(q.trialsPerCandidate,1,8),'optimum config');
+   req(s.optimum===undefined||validateOptimum(s.optimum,q),'optimum snapshot');
+  }
   const used=new Set(p.legs.flatMap(l=>[l.advance.jointId,l.lift.jointId]));
   for(const l of k.legs)for(const kind of ['lateral','yaw']){
    const t=l?.[kind],j=data.obs.joints.find(j=>j.id===t?.jointId),bound=kind==='lateral'?k.maxLateralTargetM:k.maxYawRad;
@@ -232,7 +236,7 @@ function stabilitasTargets(s){
 function concordiaCommands(s,t){
  const q=s.config.homoeostasis?.concordia,m=s.event.mechanics;
  const a=s.config.homoeostasis?.adaptatio;
- const f=cin.feedbackBatch(m,q?t.map(x=>{const scale=a?(s.adaptatio?.find(r=>r.jointId===x.jointId)?.scale??1):1;return {...x,kp:x.kp*scale,kd:x.kd*Math.sqrt(scale),coactivation:(x.coactivation??0)*q.coactivationScale};}):t).map((x,i)=>({...x,target:t[i].target}));
+ const f=cin.feedbackBatch(m,q?t.map(x=>{const scale=a?(s.adaptatio?.find(r=>r.jointId===x.jointId)?.scale??1):s.config.homoeostasis?.optimum&&s.config.homoeostasis.legs.some(l=>[l.lateral.jointId,l.yaw.jointId].includes(x.jointId))?s.config.homoeostasis.optimum.scales[s.optimum?.active??0]:1;return {...x,kp:x.kp*scale,kd:x.kd*Math.sqrt(scale),coactivation:(x.coactivation??0)*q.coactivationScale};}):t).map((x,i)=>({...x,target:t[i].target}));
  if(!q)return f;
  for(const owner of m.actuators)for(const kind of ['slider','hinge']){
   const rows=f.filter(x=>{const j=m.joints.find(j=>j.id===x.command.jointId);return j.ownerBody===owner.body&&j.kind===kind;});
@@ -296,8 +300,13 @@ export function stepStabilitas(s,execution={}){
   }else if(next.lossCount>=c.lossSamples)beginRecovery('swing-clearance-lost');
   else if(next.event.phaseSamples>=p.maxPhaseSamples)beginRecovery('phase-timeout');
  }
+ if(c.homoeostasis?.optimum){
+  const k=c.homoeostasis,q=k.optimum,ids=k.legs.flatMap(l=>[l.lateral.jointId,l.yaw.jointId]);
+  const tracks=ids.map(id=>{const f=commands.find(x=>x.command.jointId===id),j=e.mechanics.joints.find(x=>x.id===id);const rows=o.receipt.solver.receipts.filter(r=>r.jointId===id&&Number.isFinite(r.effort));return {rate:f.measurement.rate,effort:rows.reduce((n,r)=>n+r.effort,0)/(p.actuationSteps*j.maxMotorEffort)};});
+  next.optimum=optimumStep(s.optimum,q,{forwardM:o.receipt.displacementM[0],workUJ:o.receipt.workUJ,driftFraction:Math.abs(d.lateralOffsetM)/c.maxLateralM,completed:next.event.completedSteps,unsafe:next.mode!=='gait'||s.mode!=='gait',phase:e.phase+':'+e.swing+':'+s.contactLatch.join('/'),tracks});
+ }
  validateStabilitas(next);
- return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements,e.swing)}:{}),...(h?{cohaerentia:{iterations,severity}}:{}),...(c.homoeostasis?.directio?{directio:{...directioObservation(next),pressure:directioPressure(next,o.receipt)}}:{}),...(c.homoeostasis?.adaptatio?{adaptatio:next.adaptatio}:{})}});
+ return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements,e.swing)}:{}),...(h?{cohaerentia:{iterations,severity}}:{}),...(c.homoeostasis?.directio?{directio:{...directioObservation(next),pressure:directioPressure(next,o.receipt)}}:{}),...(c.homoeostasis?.adaptatio?{adaptatio:next.adaptatio}:{}),...(c.homoeostasis?.optimum?{optimum:next.optimum}:{})}});
 }
 export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventCore(s.event,s.config.incline??null),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,supportModel:s.config.incline?'longitudinal-planar-ramp':'horizontal-plane',direction:direction(s)});}
 export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});

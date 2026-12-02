@@ -2,7 +2,7 @@
 import {cinematicaPort as cin,stabilitasPort as st} from '../index.js';
 import {createStabilitasFixture} from './stabilitas-fixture.js';
 const body=(id,y,z,half,mass,fixed=false)=>({id,positionM:[0,y,z],shape:{kind:'box',halfM:half},massKg:mass,fixed,velocityMps:[0,0,0],angularMomentum:[0,0,0],orientation:[1,0,0,0],friction:1,restitution:0});
-export function createArticulatioFixture({sampleS=.004,workUJ=5e10,captureGain=.5,transferGain=.2,headingGain=.5,perturbationMps=0,aequilibrium=null,cohaerentia=null,directio=null,concordia=null,adaptatio=null,massScale=1,floorFriction=1,iterations=48}={}){
+export function createArticulatioFixture({sampleS=.004,workUJ=5e10,captureGain=.5,transferGain=.2,headingGain=.5,perturbationMps=0,aequilibrium=null,cohaerentia=null,directio=null,concordia=null,adaptatio=null,optimum=null,massScale=1,floorFriction=1,iterations=48}={}){
  const b=createStabilitasFixture({sampleS,steering:true,workUJ});
  const bodies=[body('floor',-.125,0,[100,.125,100],1,true),body('pelvis',.875,0,[.25,.125,.375],2)];
  for(const [i,z] of [-.1875,.1875].entries()){
@@ -19,5 +19,5 @@ export function createArticulatioFixture({sampleS=.004,workUJ=5e10,captureGain=.
   attach('leg'+i,'yaw'+i,'foot'+i,'slider',[0,1,0],-.08,0,80);
   legs.push({lateral:{jointId:'side'+i,kp:500,kd:30,activationCostW:.1},yaw:{jointId:'turn'+i,kp:20,kd:4,activationCostW:.1}});
  }
- return st.create(m,{...b.event.profile,iterations},{...b.config,homoeostasis:{legs,captureGain,transferGain,headingGain,maxLateralTargetM:.03,maxYawRad:.1,...(aequilibrium?{aequilibrium}:{}),...(cohaerentia?{cohaerentia}:{}),...(directio?{directio}:{}),...(concordia?{concordia}:{}),...(adaptatio?{adaptatio}:{})}});
+ return st.create(m,{...b.event.profile,iterations},{...b.config,homoeostasis:{legs,captureGain,transferGain,headingGain,maxLateralTargetM:.03,maxYawRad:.1,...(aequilibrium?{aequilibrium}:{}),...(cohaerentia?{cohaerentia}:{}),...(directio?{directio}:{}),...(concordia?{concordia}:{}),...(adaptatio?{adaptatio}:{}),...(optimum?{optimum}:{})}});
 }
