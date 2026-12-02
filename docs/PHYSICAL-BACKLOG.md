@@ -196,3 +196,5 @@ CMP-04/06: optional bounded joint warm guesses within public step, energy noninc
 CMP-08: population scaling and whole-gait differential benchmark; bounded eight-chain fixture, independent funding; exact and approximate modes separated.
 
 CMP-01–08 measured results: [COMPILATOR-VALIDATION.md](COMPILATOR-VALIDATION.md). Exact arithmetic mode equivalence on measured fixtures; 1.61x whole-gait gain; active-chain warm/residual optimization negative result. No stable promotion.
+
+NUC-01–04 initial candidate: private packed body/constraint state and 3x3 response blocks, optional projected block solve; native guards preserved. WASM/SIMD and population benchmarks pending. See NUCLEUS-v1.md.

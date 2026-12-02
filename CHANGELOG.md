@@ -89,3 +89,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Optional joint warm guesses and local constraint residual stopping; separate historical and rigid compiler benchmarks.
 
 - COMPILATOR population and complete-gait differential benchmarks, independent actuator funding regression.
+
+- NUCLEUS candidate: packed SoA iterative contact/joint kernel and projected 3x3 joint block corrections, opt-in and bounded.

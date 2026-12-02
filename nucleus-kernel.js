@@ -1,0 +1,84 @@
+// Private, transaction-local numerical representation; native snapshots remain authoritative.
+const req=(x,m)=>{if(!x)throw RangeError('HYDROS NUCLEUS: '+m)};
+const V=(x=0,y=0,z=0)=>[x,y,z],add=(a,b)=>V(a[0]+b[0],a[1]+b[1],a[2]+b[2]),sub=(a,b)=>V(a[0]-b[0],a[1]-b[1],a[2]-b[2]),mul=(a,k)=>V(a[0]*k,a[1]*k,a[2]*k),dot=(a,b)=>(a[0]*b[0]+a[1]*b[1])+a[2]*b[2],cross=(a,b)=>V(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
+const norm=a=>Math.sqrt(dot(a,a)),clamp=(a,c)=>{const l=norm(a);return l>c?mul(a,c/l):a;};
+const ax=[V(1,0,0),V(0,1,0),V(0,0,1)],transpose=a=>ax.map((_,i)=>a.map(v=>v[i]));
+const ROW=43,LANES=16;
+const load=(a,i)=>V(a[i],a[i+1],a[i+2]),mat=(a,i,v)=>V(dot(load(a,i),v),dot(load(a,i+3),v),dot(load(a,i+6),v));
+// Compile 3x12 point Jacobian response J M^-1 J^T and angular 3x3 response.
+// The geometry and tensor are fixed only during the native iteration phase.
+export function packNativeConstraints(bodies,contacts,joints,inverseI){
+ const n=bodies.length,m=contacts.length+joints.length;req(n>0&&n<=2048&&m<=100000,'packed capacity');
+ const state=new Float64Array(n*LANES),rows=new Float64Array(m*ROW);
+ const tensors=bodies.map((b,i)=>{
+  const t=transpose(ax.map(x=>inverseI(b,x))),im=b.fixed?0:1/b.massKg;
+  [ ...b.velocityMps,...b.angularMomentum,im,...t.flat()].forEach((x,k)=>state[k*n+i]=x);
+  return t;
+ });
+ const applyI=(i,x)=>tensors[i].map(a=>dot(a,x));
+ const compile=(c,k,kind)=>{
+  const i=c.i,j=kind===0?c.j:c.k,base=k*ROW,norm=c.normal??c.n??V(),a=c.ra,b=c.rb;
+  const K=transpose(ax.map(u=>add(mul(u,state[6*n+i]+state[6*n+j]),add(cross(applyI(i,cross(a,u)),a),cross(applyI(j,cross(b,u)),b)))));
+  const A=tensors[i].map((r,l)=>add(r,tensors[j][l]));
+  rows.set([i,j,kind,...a,...b,...norm,c.target??0,c.mu??0,c.linCap??0,c.angCap??0,kind>1?Math.min(0,(c.j.min-c.q)/c.h):0,kind>1?Math.max(0,(c.j.max-c.q)/c.h):0,kind===0?c.jn:c.stop,...(kind===0?c.jt:c.lin),...(c.ang??V()),...K.flat(),...A.flat()],base);
+ };
+ contacts.forEach((c,k)=>compile(c,k,0));joints.forEach((c,k)=>compile(c,k+contacts.length,{ball:1,hinge:2,slider:3}[c.j.kind]));
+ req(state.every(Number.isFinite)&&rows.every(Number.isFinite),'finite packed coefficients');
+ return {n,m,state,rows};
+}
+function solveJS(p,iterations,block=false){
+ const {n,m,state:s,rows:r}=p,get=(i,k)=>V(s[k*n+i],s[(k+1)*n+i],s[(k+2)*n+i]),set=(i,k,a)=>{s[k*n+i]=a[0];s[(k+1)*n+i]=a[1];s[(k+2)*n+i]=a[2];},inv=(i,a)=>V(dot(get(i,7),a),dot(get(i,10),a),dot(get(i,13),a)),omega=i=>inv(i,get(i,3));
+ const rel=(i,j,a,b)=>sub(add(get(j,0),cross(omega(j),b)),add(get(i,0),cross(omega(i),a)));
+ const impulse=(i,a,x)=>{const im=s[6*n+i];if(im){set(i,0,add(get(i,0),mul(x,im)));set(i,3,add(get(i,3),cross(a,x)));}};
+ const linear=(i,j,a,b,x)=>{impulse(i,a,mul(x,-1));impulse(j,b,x);},angular=(i,j,x)=>{if(s[6*n+i])set(i,3,sub(get(i,3),x));if(s[6*n+j])set(j,3,add(get(j,3),x));};
+ const mass=(k,u)=>dot(u,mat(r,k,u));
+ // Small SPD projected block solve by conjugate gradients in the constrained
+ // subspace (dimension at most 3). Falls back on directional iteration if ill-conditioned.
+ function correction(k,v,n){
+  const proj=x=>n?sub(x,mul(n,dot(x,n))):x;
+  if(block){let x=V(),res=proj(v),d=res,rr=dot(res,res),initial=rr,valid=true;
+   for(let j=0;j<3&&rr>initial*1e-24;j++){const q=proj(mat(r,k,d)),den=dot(d,q);if(!(den>0)){valid=false;break;}const alpha=rr/den;x=add(x,mul(d,alpha));res=sub(res,mul(q,alpha));const next=dot(res,res);d=add(res,mul(d,next/rr));rr=next;}
+   if(valid&&rr<=initial*1e-12&&x.every(Number.isFinite))return x;
+  }
+  const speed=norm(v),u=mul(v,1/speed),den=mass(k,u);req(den>0,'positive effective mass');return mul(u,speed/den);
+ }
+ for(let it=0;it<iterations;it++)for(let row=0;row<m;row++){
+  const k=row*ROW,i=r[k],j=r[k+1],kind=r[k+2],a=load(r,k+3),b=load(r,k+6),u=load(r,k+9),K=k+25,A=k+34;
+  let v=rel(i,j,a,b),lin=load(r,k+19),ang=load(r,k+22);
+  if(kind===0){const d=mass(K,u);req(d>0,'positive normal mass');const next=Math.max(0,r[k+18]+(r[k+12]-dot(v,u))/d);linear(i,j,a,b,mul(u,next-r[k+18]));r[k+18]=next;
+   v=rel(i,j,a,b);const t=sub(v,mul(u,dot(v,u))),speed=norm(t);let jt=lin;if(speed>1e-14){const q=mul(t,1/speed),d=mass(K,q);req(d>0,'positive tangent mass');jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[k+13]*next);linear(i,j,a,b,sub(jt,lin));r.set(jt,k+19);continue;}
+  if(kind===3)v=sub(v,mul(u,dot(v,u)));
+  if(norm(v)>1e-14){const next=clamp(sub(lin,correction(K,v,kind===3?u:null)),Math.max(0,r[k+14]-(kind===3?Math.abs(r[k+18]):0)));linear(i,j,a,b,sub(next,lin));lin=next;r.set(lin,k+19);}
+  if(kind===1)continue;
+  let w=sub(omega(j),omega(i));if(kind===2)w=sub(w,mul(u,dot(w,u)));
+  if(norm(w)>1e-14){const next=clamp(sub(ang,correction(A,w,kind===2?u:null)),Math.max(0,r[k+15]-(kind===2?Math.abs(r[k+18]):0)));angular(i,j,sub(next,ang));ang=next;r.set(ang,k+22);}
+  const rate=dot(kind===2?sub(omega(j),omega(i)):rel(i,j,a,b),u),target=Math.max(r[k+16],Math.min(r[k+17],rate)),d=mass(kind===2?A:K,u);
+  if(d>0){const cap=Math.max(0,kind===2?r[k+15]-norm(ang):r[k+14]-norm(lin)),next=Math.max(-cap,Math.min(cap,r[k+18]+(target-rate)/d)),dj=mul(u,next-r[k+18]);if(kind===2)angular(i,j,dj);else linear(i,j,a,b,dj);r[k+18]=next;}
+ }
+}
+// Explicitly installed trusted build from native/nucleus.c. Not downloaded by HYDROS.
+const native=new Map();
+export function installNucleusWasm(mode,bytes){
+ req(['nucleus-wasm','nucleus-simd'].includes(mode)&&typeof WebAssembly!=='undefined','wasm mode');
+ const x=new WebAssembly.Instance(new WebAssembly.Module(bytes),{}).exports;
+ req(x.memory instanceof WebAssembly.Memory&&typeof x.solve==='function'&&Number.isInteger(x.__heap_base?.value),'wasm ABI');
+ native.set(mode,x);
+}
+export function solvePackedConstraints(p,iterations,mode){
+ req(Number.isInteger(iterations)&&iterations>=1&&iterations<=64,'iterations');
+ if(mode==='nucleus'||mode==='nucleus-block')solveJS(p,iterations,mode==='nucleus-block');
+ else{const x=native.get(mode);req(x,'trusted wasm kernel not installed');const start=Math.ceil(x.__heap_base.value/8)*8,rowStart=start+p.state.byteLength,end=rowStart+p.rows.byteLength;
+  req(end<=128*1024*1024,'wasm memory cap');if(end>x.memory.buffer.byteLength)x.memory.grow(Math.ceil((end-x.memory.buffer.byteLength)/65536));
+  const s=new Float64Array(x.memory.buffer,start,p.state.length),r=new Float64Array(x.memory.buffer,rowStart,p.rows.length);s.set(p.state);r.set(p.rows);
+  req(x.solve(start,p.n,rowStart,p.m,iterations)===0,'native kernel refused');p.state.set(s);p.rows.set(r);
+ }
+ req(p.state.every(Number.isFinite)&&p.rows.every(Number.isFinite),'nonfinite kernel output');
+}
+export function unpackNativeConstraints(p,bodies,contacts,joints){
+ const {n,state:s,rows:r}=p;
+ for(let i=0;i<n;i++)if(!bodies[i].fixed)bodies[i]={...bodies[i],velocityMps:[s[i],s[n+i],s[2*n+i]],angularMomentum:[s[3*n+i],s[4*n+i],s[5*n+i]]};
+ for(let k=0;k<p.m;k++){const base=k*ROW,kind=r[base+2],lin=load(r,base+19),ang=load(r,base+22),stop=r[base+18],within=(v,c)=>v<=c+1e-10*Math.max(1,c);
+  if(kind===0){const c=contacts[k];req(stop>=0&&within(norm(lin),c.mu*stop),'contact impulse cap');c.jn=stop;c.jt=lin;}
+  else{const c=joints[k-contacts.length];req(within(norm(lin)+(kind===3?Math.abs(stop):0),c.linCap)&&within(norm(ang)+(kind===2?Math.abs(stop):0),c.angCap),'joint impulse cap');c.lin=lin;c.ang=ang;c.stop=stop;}
+ }
+}
