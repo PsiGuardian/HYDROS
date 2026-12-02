@@ -88,3 +88,47 @@ test('ORG-04: powered ring, diagonal point contact and duplicate edge are refuse
  assert.throws(()=>pw.step(s,{...c,edge:{...c.edge,a:'a',b:'b'}}),/new passive edge law/);
  assert.equal(JSON.stringify(s),snap);
 });
+
+function multifocusFixture(regional=false){
+ const cfg=structuredClone(createPulsatioFixture().genesis);
+ cfg.vascularPolicy[0].pump.additionalFoci=[{edgeId:'cd',headPa:1000,phaseOffsetSamples:2}];
+ if(regional)cfg.perfusioPolicy=[{networkId:'ring',regions:['a','b','c','d'].map(bodyId=>({bodyId,initialWorkUJ:200000,targetWorkUJ:200000,vitalRateUJPerS:0}))}];
+ return pw.create(cfg);
+}
+test('ORG-05/10: phase-shifted foci share the native pump budget over 64 circulating samples',()=>{
+ for(const regional of [false,true]){
+  let s=multifocusFixture(regional),before=pw.audit(s),transfers=0;
+  for(let i=0;i<64;i++){
+   const {a,p,c}=sample(s,i);
+   assert.equal(p.pumpFoci[0].phase,i%4<2?'contraction':'relaxation');
+   assert.equal(p.pumpFoci[1].phase,i%4<2?'relaxation':'contraction');
+   if(p.selected)transfers+=p.selected.grams;
+   s=pw.step(a,c).state;
+   assert.deepEqual(pw.audit(s).constituentG,before.constituentG);
+  }
+  const v=vas.observe(s,'ring'),f=v.ledger.focusLedger;
+  assert.ok(transfers>0);assert.equal(v.ledger.transportedG,transfers);
+  assert.deepEqual(f.map(x=>x.contractionSamples),[32,32]);
+  assert.ok(f.every(x=>x.workUJ>0&&x.fundedTransfers>0));
+  assert.equal(f.reduce((n,x)=>n+x.workUJ,0),v.ledger.pumpWorkUJ);
+  assert.equal(before.workRemainingUJ-pw.audit(s).workRemainingUJ,v.ledger.pumpWorkUJ+v.ledger.handlingWorkUJ);
+  assert.deepEqual(org.observe(s,'agent').functionalGroups[0].focusLedger,f);
+  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+ }
+});
+test('ORG-04/05: opt-in powered graph admits strongly connected branching and rejects one-way disconnected return',()=>{
+ const cfg=structuredClone(createPulsatioFixture().genesis),n=cfg.vascularPolicy[0];
+ const rows=[['a',[0,.5,0]],['b',[.1,.5,0]],['c',[.2,.5,0]],['d',[0,.5,.1]],['e',[.1,.5,.1]],['f',[.2,.5,.1]]];
+ cfg.matter.slots=rows.map(([id,positionM])=>({...structuredClone(cfg.matter.slots[0]),id,positionM}));
+ cfg.bodies=rows.map(([id])=>({...structuredClone(cfg.bodies[0]),id}));cfg.actorSegments=rows.slice(1).map(([bodyId])=>({actorId:'agent',bodyId}));
+ n.compartments=rows.map(([bodyId])=>({...n.compartments[0],bodyId}));
+ n.edges=[['ab','a','b'],['be','b','e'],['ed','e','d'],['da','d','a'],['ef','e','f'],['fc','f','c'],['cb','c','b']].map(([id,a,b])=>({id,a,b,conductanceGPerPaS:.1,maxRateGps:100}));
+ n.pump.topologyMode='strongly-connected-v1';
+ n.pump.additionalFoci=[{edgeId:'ef',headPa:1000,phaseOffsetSamples:2}];
+ let s=pw.create(cfg);assert.equal(vas.observe(s,'ring').edges.length,7);
+ for(let i=0;i<16;i++){const {a,c}=sample(s,i);s=pw.step(a,c).state;}
+ const v=vas.observe(s,'ring');assert.ok(v.ledger.transportedG>0);assert.ok(v.ledger.focusLedger.every(f=>f.workUJ>0));
+ assert.deepEqual(pw.audit(s).constituentG,[12000,300]);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+ const bad=structuredClone(cfg);bad.vascularPolicy[0].edges=bad.vascularPolicy[0].edges.filter(e=>e.id!=='cb');
+ assert.throws(()=>pw.create(bad),/strongly connected directed graph/);
+});

@@ -101,14 +101,15 @@ export function observePerfusio(s,networkId){
 // Reuse only RHYTHMOS' dimensionless triangular waveform. The pressure
 // amplitude is explicitly calibrated by the PULSATIO policy, never by points.
 export function perfusioHead(view,edge,from,to){
- const r=view.perfusion;if(!r||view.phase!=='contraction'||edge.id!==view.pump.edgeId)return null;
- const phaseIndex=view.perturbation?.effectivePhaseIndex??view.ledger.samples%(view.pump.contractSamples+view.pump.relaxSamples);
+ const r=view.perfusion,focus=view.pumpFoci?.find(f=>f.edgeId===edge.id);
+ if(!r||(view.pumpFoci?focus?.phase!=='contraction':view.phase!=='contraction'||edge.id!==view.pump.edgeId))return null;
+ const phaseIndex=focus?.phaseIndex??view.perturbation?.effectivePhaseIndex??view.ledger.samples%(view.pump.contractSamples+view.pump.relaxSamples);
  const phase=Math.floor(256*(phaseIndex+.5)/view.pump.contractSamples);
  const amplitude=rhythmosContractionAmplitude(phase)/128;
  const dest=r.regions.find(x=>x.bodyId===to.bodyId);
  const deficit=Math.max(dest.deficitUJ/dest.targetWorkUJ,to.deficitG/Math.max(1,to.minG));
  const gain=.5+.5*Math.min(1,deficit);
- return {phase,amplitude,deficitGain:gain,headPa:view.pump.headPa*amplitude*gain};
+ return {phase,amplitude,deficitGain:gain,headPa:(focus?.headPa??view.pump.headPa)*amplitude*gain};
 }
 export function regionalFlowBudget(view,from,to,headPa,grams){
  const src=view.perfusion.regions.find(r=>r.bodyId===from.bodyId);

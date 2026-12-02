@@ -1,4 +1,5 @@
 import {convexWorldManifold} from './rigid-contact.js';
+import {pumpFocusDeclarations,pumpFocusPhase,pumpContractionCount,stronglyConnected} from './organogenesis-pump.js';
 import {partitionFraction,partitionInteger,validateDifferentiation} from './differentiatio.js';
 import {exposureAt} from './perturbatio.js';
 import {vascularAttenuation} from './aeternitas.js';
@@ -50,16 +51,23 @@ function declarations(s){
   req(seen.size===ids.size,'disconnected network');
   if(n.pump!==undefined){
    const p=n.pump;
-   req(keys(p,['edgeId','headPa','sampleS','contractSamples','relaxSamples'])&&n.edges.some(e=>e.id===p.edgeId)&&num(p.headPa,1,1e6)&&num(p.sampleS,.001,.25)&&nat(p.contractSamples,64)&&p.contractSamples>0&&nat(p.relaxSamples,64)&&p.relaxSamples>0,'pump policy');
-   // A reduced closed directed ring, one inlet and outlet per compartment.
-   req(ids.size>=3&&n.edges.length===ids.size&&[...ids].every(id=>n.edges.filter(e=>e.a===id).length===1&&n.edges.filter(e=>e.b===id).length===1),'pump requires directed closed ring');
+   req(keys(p,['edgeId','headPa','sampleS','contractSamples','relaxSamples','topologyMode','additionalFoci'])&&n.edges.some(e=>e.id===p.edgeId)&&num(p.headPa,1,1e6)&&num(p.sampleS,.001,.25)&&nat(p.contractSamples,64)&&p.contractSamples>0&&nat(p.relaxSamples,64)&&p.relaxSamples>0,'pump policy');
+   // Legacy ring stays unchanged; the opt-in graph must be strongly connected.
+   req(p.topologyMode===undefined||p.topologyMode==='strongly-connected-v1','pump topology mode');
+   if(p.topologyMode===undefined)req(ids.size>=3&&n.edges.length===ids.size&&[...ids].every(id=>n.edges.filter(e=>e.a===id).length===1&&n.edges.filter(e=>e.b===id).length===1),'pump requires directed closed ring');
+   else req(ids.size>=3&&stronglyConnected([...ids],n.edges),'pump requires strongly connected directed graph');
+   if(p.additionalFoci!==undefined){
+    req(Array.isArray(p.additionalFoci)&&p.additionalFoci.length>=1&&p.additionalFoci.length<=7&&!s.genesis.perturbatioPolicy&&!s.genesis.aeternitasPolicy?.some(x=>x.networkId===n.id),'multifocus perturbation/attenuation or declaration unsupported');
+    const foci=pumpFocusDeclarations(p);
+    req(new Set(foci.map(f=>f.edgeId)).size===foci.length&&p.additionalFoci.every(f=>keys(f,['edgeId','headPa','phaseOffsetSamples'])&&n.edges.some(e=>e.id===f.edgeId)&&num(f.headPa,1,1e6)&&nat(f.phaseOffsetSamples,p.contractSamples+p.relaxSamples-1)),'pump focus declaration');
+   }
   }
  }
  return p;
 }
 // Resolve the effective (journal-backed) network, not the immutable genesis declaration.
 export function effectiveVascularPolicy(s,networkId){const n=declarations(s).find(x=>x.id===networkId);req(n,'network identity');return n;}
-export function createVascularLedger(s){return declarations(s).map(n=>({networkId:n.id,lastTimeS:s.mechanics.timeS,samples:0,transportedG:0,handlingWorkUJ:0,fractions:n.edges.map(e=>({edgeId:e.id,from:null,carryG:0})),...(n.pump?{pumpWorkUJ:0,hydraulicLossJ:0,complianceDeltaJ:0,pumpSamples:0,edgeTransportG:n.edges.map(e=>({edgeId:e.id,grams:0})),zeroFlowSamples:0}: {})}));}
+export function createVascularLedger(s){return declarations(s).map(n=>({networkId:n.id,lastTimeS:s.mechanics.timeS,samples:0,transportedG:0,handlingWorkUJ:0,fractions:n.edges.map(e=>({edgeId:e.id,from:null,carryG:0})),...(n.pump?{pumpWorkUJ:0,hydraulicLossJ:0,complianceDeltaJ:0,pumpSamples:0,edgeTransportG:n.edges.map(e=>({edgeId:e.id,grams:0})),zeroFlowSamples:0,...(n.pump.additionalFoci?{focusLedger:pumpFocusDeclarations(n.pump).map(f=>({edgeId:f.edgeId,contractionSamples:0,workUJ:0,fundedTransfers:0,transportedG:0}))}:{})}: {})}));}
 export function auditVascularLedger(s){
  if(s.genesis?.vascularPolicy===undefined){req(s.vascular===undefined&&s.vascularTopology===undefined&&s.vascularPartitions===undefined,'undeclared vascular state');return;}
  const p=declarations(s);
@@ -70,6 +78,10 @@ export function auditVascularLedger(s){
   if(p[i].pump){
    const retired=r.retiredEdgeTransportG??[],activeIds=new Set(p[i].edges.map(e=>e.id));
    req(Array.isArray(retired)&&retired.length<=1024&&new Set(retired.map(e=>e.edgeId)).size===retired.length&&retired.every(e=>keys(e,['edgeId','grams'])&&id(e.edgeId)&&!activeIds.has(e.edgeId)&&nat(e.grams)),'retired pump edge history');
+   if(p[i].pump.additionalFoci){
+    const foci=pumpFocusDeclarations(p[i].pump),fl=r.focusLedger;
+    req(Array.isArray(fl)&&fl.length===foci.length&&fl.every((f,k)=>keys(f,['edgeId','contractionSamples','workUJ','fundedTransfers','transportedG'])&&f.edgeId===foci[k].edgeId&&f.contractionSamples===pumpContractionCount(p[i].pump,foci[k],r.samples)&&nat(f.workUJ,a.spentUJ)&&nat(f.fundedTransfers,f.contractionSamples)&&nat(f.transportedG,r.edgeTransportG.find(e=>e.edgeId===f.edgeId)?.grams)&&f.fundedTransfers<=f.transportedG)&&fl.reduce((n,f)=>n+f.workUJ,0)===r.pumpWorkUJ,'multifocus work and clock ledger');
+   }else req(r.focusLedger===undefined,'undeclared pump foci');
    req(nat(r.pumpWorkUJ,a.spentUJ)&&num(r.hydraulicLossJ,0,1e15)&&num(r.complianceDeltaJ,-1e15,1e15)&&nat(r.pumpSamples,r.samples)&&nat(r.zeroFlowSamples,r.samples)&&Array.isArray(r.edgeTransportG)&&r.edgeTransportG.length===p[i].edges.length&&r.edgeTransportG.every((e,k)=>e.edgeId===p[i].edges[k].id&&nat(e.grams))&&r.edgeTransportG.reduce((n,e)=>n+e.grams,0)+retired.reduce((n,e)=>n+e.grams,0)===r.transportedG&&Math.abs(r.pumpWorkUJ/1e6-r.complianceDeltaJ-r.hydraulicLossJ)<=1e-8*Math.max(1,r.pumpWorkUJ/1e6,r.hydraulicLossJ,Math.abs(r.complianceDeltaJ)),'pump ledger');
   }else req(r.retiredEdgeTransportG===undefined,'undeclared pump history');
  }
@@ -93,6 +105,7 @@ export function observeVascularNetwork(s,networkId){
  const exposure=s.perturbations?compartments.map(c=>({bodyId:c.bodyId,...exposureAt(s,s.mechanics.bodies.find(b=>b.id===c.bodyId).positionM)})):null;
  const pumpSource=n.pump?n.edges.find(e=>e.id===n.pump.edgeId).a:null,delay=exposure?.find(x=>x.bodyId===pumpSource)?.phaseDelaySamples??0;
  const period=n.pump?n.pump.contractSamples+n.pump.relaxSamples:1,phaseIndex=((ledger.samples-delay)%period+period)%period;
+ const pumpFoci=n.pump?.additionalFoci?pumpFocusDeclarations(n.pump).map(f=>pumpFocusPhase(n.pump,f,ledger.samples)):null;
  const complianceEnergyJ=compartments.reduce((sum,c)=>sum+volumePerG*.5*c.stiffnessPaPerG*(c.liquidG-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2,0);
  const edges=n.edges.map(e=>{
   const basePPM=aeternitas?Math.min(...aeternitas.regions.filter(r=>r.bodyId===e.a||r.bodyId===e.b).map(r=>r.vascularPPM)):1000000;
@@ -100,7 +113,7 @@ export function observeVascularNetwork(s,networkId){
   const factorPPM=Math.floor(basePPM*(1000000-exposurePPM)/1000000);
   return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas||exposure?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*(factorPPM/1000000),effectiveMaxRateGps:e.maxRateGps*(factorPPM/1000000)}:{})};
  });
- return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,...(topology?{topologyRevision:topology.topologyRevision}:{}),...(partition?{compartmentPartition:copy(partition)}:{}),elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
+ return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,...(topology?{topologyRevision:topology.topologyRevision}:{}),...(partition?{compartmentPartition:copy(partition)}:{}),elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(pumpFoci?{pumpFoci}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
 export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
@@ -109,7 +122,7 @@ export function planVascularSample(s,networkId){
  if(view.pump&&dt!==0)req(Math.abs(dt-view.pump.sampleS)<=1e-9,'pump sample cadence');
  const candidates=view.edges.map((e,i)=>{
   const forward=view.pump||e.pressureDifferencePa>=0,from=map.get(forward?e.a:e.b),to=map.get(forward?e.b:e.a);
-  const rhythm=perfusioHead(view,e,from,to),nominalHeadPa=rhythm?rhythm.headPa:view.pump&&view.phase==='contraction'&&e.id===view.pump.edgeId?view.pump.headPa:0;
+  const focus=view.pumpFoci?.find(f=>f.edgeId===e.id),rhythm=perfusioHead(view,e,from,to),nominalHeadPa=rhythm?rhythm.headPa:view.pumpFoci?(focus?.phase==='contraction'?focus.headPa:0):view.pump&&view.phase==='contraction'&&e.id===view.pump.edgeId?view.pump.headPa:0;
   const factorPPM=e.vascularFactorPPM??1000000,headPa=nominalHeadPa*(factorPPM/1000000);
   const dp=view.pump?Math.max(0,e.pressureDifferencePa+headPa):Math.abs(e.pressureDifferencePa);
   const rateGps=Math.min(e.effectiveMaxRateGps??e.maxRateGps,(e.effectiveConductanceGPerPaS??e.conductanceGPerPaS)*dp);
@@ -134,7 +147,7 @@ export function planVascularSample(s,networkId){
  // One native remesh per network sample; stable ordering for ties.
  const ordered=view.pump?candidates.map((_,i)=>candidates[(i+view.ledger.samples)%candidates.length]):candidates;
  const selected=view.pump?(ordered.find(c=>c.grams>0)??null):ordered.reduce((best,c)=>c.grams>0&&(!best||c.grams>best.grams)?c:best,null);
- return {version:1,networkId,actorId:view.actorId,constituent:view.constituentIndex,physicalTimeS:view.physicalTimeS,elapsedS:dt,durationS,...(view.perturbation?{perturbation:view.perturbation}:{}),...(view.pump?{phase:view.phase,complianceEnergyBeforeJ:view.complianceEnergyJ,pumpWorkUJ:selected?.pumpWorkUJ??0}:{}),...(view.perfusion?{regionalFundingLimited:candidates.some(c=>c.localFundingLimited),perfusionStatus:selected?'flow':candidates.some(c=>c.localFundingLimited)?'local-reserve-limited':'no-admissible-flow'}:{}),candidates,selected,unservedEdges:candidates.filter(c=>c.grams>0&&c!==selected).map(c=>c.edgeId)};
+ return {version:1,networkId,actorId:view.actorId,constituent:view.constituentIndex,physicalTimeS:view.physicalTimeS,elapsedS:dt,durationS,...(view.perturbation?{perturbation:view.perturbation}:{}),...(view.pumpFoci?{pumpFoci:copy(view.pumpFoci)}:{}),...(view.pump?{phase:view.phase,complianceEnergyBeforeJ:view.complianceEnergyJ,pumpWorkUJ:selected?.pumpWorkUJ??0}:{}),...(view.perfusion?{regionalFundingLimited:candidates.some(c=>c.localFundingLimited),perfusionStatus:selected?'flow':candidates.some(c=>c.localFundingLimited)?'local-reserve-limited':'no-admissible-flow'}:{}),candidates,selected,unservedEdges:candidates.filter(c=>c.grams>0&&c!==selected).map(c=>c.edgeId)};
 }
 export function commitVascularSample(s,plan,transfer){
  const r=s.vascular.find(x=>x.networkId===plan.networkId);
@@ -143,6 +156,12 @@ export function commitVascularSample(s,plan,transfer){
  r.fractions=plan.candidates.map(c=>({edgeId:c.edgeId,from:c.pressureDifferencePa>0?c.from:null,carryG:c.carryAfterG}));
  r.lastTimeS=s.mechanics.timeS;r.samples++;r.transportedG+=transfer?.grams??0;r.handlingWorkUJ+=transfer?.workUJ??0;
  if(plan.phase){const q=plan.selected;if(q){r.pumpWorkUJ+=q.pumpWorkUJ;r.complianceDeltaJ+=q.complianceDeltaJ;r.hydraulicLossJ+=q.hydraulicLossJ;r.edgeTransportG.find(e=>e.edgeId===q.edgeId).grams+=q.grams;}r.pumpSamples+=Number(plan.phase==='contraction');r.zeroFlowSamples=q?0:r.zeroFlowSamples+1;}
+ if(plan.pumpFoci){
+  for(const [i,f] of plan.pumpFoci.entries()){
+   const ledger=r.focusLedger[i];req(ledger.edgeId===f.edgeId,'focus identity');ledger.contractionSamples+=Number(f.phase==='contraction');
+   if(plan.selected?.edgeId===f.edgeId&&plan.selected.pumpWorkUJ>0){req(f.phase==='contraction','inactive focus work');ledger.workUJ+=plan.selected.pumpWorkUJ;ledger.fundedTransfers++;ledger.transportedG+=plan.selected.grams;}
+  }
+ }
  return {contractVersion:1,...copy(plan),transfer,ledger:copy(r),pressureWorkStatus:plan.phase?'declared compliance and pump head; hydraulic loss accounted, not thermalized':'not modeled; existing material handling debit only',physicalTimeDeltaS:0};
 }
 export const vascularisPort=Object.freeze({version:1,observe:observeVascularNetwork,plan:planVascularSample});
@@ -167,6 +186,7 @@ export function reconfigureVascularEdges(s,c){
 }
 
 function partitionedNetwork(s,n,q){
+ req(!n.pump?.additionalFoci&&!n.pump?.topologyMode,'complex pump topology partition unsupported');
  req(s.genesis.perturbatioPolicy===undefined&&!s.genesis.aeternitasPolicy?.some(x=>x.networkId===n.id),'aeternitas or perturbation migration not implemented');
  const c=n.compartments.find(x=>x.bodyId===q.bodyId);
  req(keys(q,['networkId','bodyId','newBodyId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps','partitionRatio','differentiation','splitTimeS'])&&c&&id(q.newBodyId)&&!n.compartments.some(x=>x.bodyId===q.newBodyId)&&id(q.seamEdgeId)&&!n.edges.some(e=>e.id===q.seamEdgeId)&&Array.isArray(q.childEdgeIds)&&new Set(q.childEdgeIds).size===q.childEdgeIds.length&&q.childEdgeIds.every(id=>n.edges.some(e=>e.id===id&&(e.a===q.bodyId||e.b===q.bodyId)))&&num(q.conductanceGPerPaS,1e-9,1e3)&&num(q.maxRateGps,1e-6,1e6),'partition declaration');
