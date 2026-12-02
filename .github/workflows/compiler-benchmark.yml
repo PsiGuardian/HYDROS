@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'examples/compiler-benchmark.js'
+      - 'examples/rigid-compiler-benchmark.js'
       - 'numeric-kernel.js'
       - 'rigid-contact.js'
       - 'actuated-manipulation.js'
@@ -16,4 +16,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm run benchmark:compiler
+      - run: npm run benchmark:rigid-compiler
