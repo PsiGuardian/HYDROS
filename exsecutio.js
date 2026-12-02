@@ -3,6 +3,7 @@
 import {cinematicaPhysicalWorldPort as pw} from './physical-world.js';
 import {convexWorldManifold} from './rigid-contact.js';
 import {instrumentHistory} from './instrumentum.js';
+import {surfaceWearHistory} from './attritio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS EXSECUTIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
@@ -44,6 +45,34 @@ function checkWitness(before,after,q,receipt,command,required=true){
    req(keys(q,['kind','slotId','constituent','phase','grams'])&&id(q.slotId)&&nat(q.constituent)&&['solid','liquid','gas'].includes(q.phase)&&nat(q.grams)&&q.grams>0,'stock condition');
    const g=after.matter.slots.find(x=>x.id===q.slotId)?.grams[q.constituent]?.[['solid','liquid','gas'].indexOf(q.phase)];
    measured=nat(g)?g:null;passed=nat(g)&&g>=q.grams;break;
+  }
+  case 'surface-wear-eligible':
+  case 'surface-wear-removed-at-most':{
+   const eligible=q.kind==='surface-wear-eligible',field=eligible?'minG':'maxG';
+   req(keys(q,['kind','bodyId',field])&&id(q.bodyId)&&nat(q[field])&&(!eligible||q[field]>0),'surface wear condition');
+   const r=after.version===5?surfaceWearHistory(after).find(x=>x.bodyId===q.bodyId):null;
+   measured=r?{eligibleG:r.eligibleG,removedG:r.removedG,epoch:r.epoch,status:r.status}:null;
+   passed=!!r&&r.status==='active'&&(eligible?r.eligibleG>=q.minG:r.removedG<=q.maxG);break;
+  }
+  case 'instrument-load-path':{
+   req(keys(q,['kind','gripGroup','jointIds','toolBodyId','workpieceBodyId','minGripForceN','minJointForceN','minContactImpulseNs'])&&id(q.gripGroup)&&id(q.toolBodyId)&&id(q.workpieceBodyId)&&q.toolBodyId!==q.workpieceBodyId&&Array.isArray(q.jointIds)&&q.jointIds.length>=1&&q.jointIds.length<=16&&q.jointIds.every(id)&&new Set(q.jointIds).size===q.jointIds.length&&num(q.minGripForceN,1e-12,1e8)&&num(q.minJointForceN,1e-12,1e8)&&num(q.minContactImpulseNs,1e-12,1e8),'instrument path witness');
+   if(receipt?.kind!=='advance')break;
+   const gs=before.mechanics.grips.filter(g=>g.group===q.gripGroup);
+   if(!gs.length||!gs.every(g=>g.status==='active'&&g.b===gs[0].b&&after.mechanics.grips.some(x=>x.id===g.id&&x.status==='active')))break;
+   let end=gs[0].b;const visited=new Set([end]);let connected=true;
+   for(const id of q.jointIds){
+    const j=before.mechanics.joints.find(j=>j.id===id);
+    if(!j||!after.mechanics.joints.some(x=>x.id===id)||![j.a,j.b].includes(end)){connected=false;break;}
+    end=j.a===end?j.b:j.a;if(visited.has(end)){connected=false;break;}visited.add(end);
+   }
+   if(!connected||end!==q.toolBodyId||visited.has(q.workpieceBodyId))break;
+   measured=(receipt.result.gripReports??[]).map(sample=>{
+    const gripForceN=Math.max(0,...sample.constraints.flatMap(c=>c.grips??[]).filter(g=>gs.some(x=>x.id===g.id)).map(g=>g.peakForceN));
+    const jointForcesN=q.jointIds.map(id=>Math.max(0,...sample.constraints.flatMap(c=>c.joints??[]).filter(j=>j.id===id).map(j=>j.peakForceN)));
+    const contactImpulseNs=(receipt.result.toolContactLoads??[]).filter(r=>r.outerSubstep===sample.outerSubstep&&r.toolBodyId===q.toolBodyId&&r.workpieceBodyId===q.workpieceBodyId).reduce((n,r)=>n+r.impulseMagnitudeSumNs,0);
+    return {outerSubstep:sample.outerSubstep,gripForceN,jointForcesN,contactImpulseNs};
+   });
+   passed=measured.some(r=>r.gripForceN>=q.minGripForceN&&r.jointForcesN.every(n=>n>=q.minJointForceN)&&r.contactImpulseNs>=q.minContactImpulseNs);break;
   }
   case 'instrument-damage-at-most':{
    req(keys(q,['kind','jointId','maxDamage'])&&id(q.jointId)&&num(q.maxDamage,0,1),'instrument damage condition');
@@ -136,6 +165,6 @@ export const physicalCompositionPort=Object.freeze({version:1,execute:executePhy
 
 // Only predicates of the current native state may govern branching.
 export function observeCompositionCondition(s,q){
- req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at','stock-at-least','body-speed-at-most','instrument-damage-at-most'].includes(q?.kind),'state condition required');
+ req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at','stock-at-least','body-speed-at-most','instrument-damage-at-most','surface-wear-eligible','surface-wear-removed-at-most'].includes(q?.kind),'state condition required');
  return checkWitness(s,s,q,null,null,false);
 }

@@ -549,4 +549,38 @@ test('ATT-05/07/08/09: measured face wear sheds a real solid fragment from a mov
  assert.throws(()=>v.step(out.state,{...wear,id:'att-wear-repeat',newBodyId:'chip2',expectedRevision:out.state.revision}),/unspent observed wear dose/);
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(sample).constituentG);assert.equal(v.audit(sample).workRemainingUJ-v.audit(out.state).workRemainingUJ,10);
  assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(sample),snap);
+ const harder=v.step(hold,{id:'att-wear-resistant-policy',kind:'register-tool-wear',expectedRevision:1,actor:'agent',bodyId:'b',axis:1,sign:-1,specificProxyUJPerG:1000000000}).state;
+ const program={version:1,maxDurationS:.01,maxCommands:2,maxTransitions:4,budgets:[{actorId:'agent',maxWorkUJ:200000}],entry:'slide',nodes:[
+ {id:'slide',kind:'native',command:{kind:'advance',durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[20,-10,0],torqueNm:z}],toolLoadPairs:[{toolBodyId:'b',workpieceBodyId:'blank'}],observeToolFriction:true},next:'eligible'},
+ {id:'eligible',kind:'branch',condition:{kind:'surface-wear-eligible',bodyId:'b',minG:1},yes:'shed',no:'done'},
+ {id:'shed',kind:'native',command:{kind:'abrade-solid-body',actor:'agent',bodyId:'b',newBodyId:'chip',maxGrams:1},next:'done'},
+ {id:'done',kind:'finish',conditions:[]}]};
+ const result=praxis.compare([{id:'wearable',world:registered},{id:'resistant',world:harder}],{version:1,id:'att-wear',maxWorkUJ:200000,maxDurationS:.01,objectives:[{kind:'surface-wear-removed-at-most',bodyId:'b',maxG:0}],candidates:[{id:'slide',program}]});
+ assert.deepEqual(result.results.map(r=>r.status),['objective-unmet','effective']);assert.equal(result.committed,false);
+ assert.equal(fabrica.observeWear(registered)[0].removedG,0);assert.equal(fabrica.observeWear(harder)[0].removedG,0);
+});
+
+test('ATT-10: composite instrument transmits measured loads through two passive joints to a workpiece under funded actuation',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='rock'?{...e,properties:{...e.properties,young:{value:100000,lower:100000,upper:100000,status:'estimated',source:'synthetic'},ruptureStress:{value:10000,lower:10000,upper:10000,status:'estimated',source:'synthetic'}}}:e);
+ const a=c.matter.slots.find(x=>x.id==='a'),b0=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,.3,0];b0.positionM=[0,.2,0];
+ for(const [id,pos] of [['c',[0,.1,0]],['d',[.1,.2,0]],['blank',[0,0,0]]]){c.matter.slots.push({...structuredClone(b0),id,positionM:pos});c.bodies.push(b(id));}
+ c.matter.actors[0].positionM=a.positionM;c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ // Two joints share the held material connector. Both paths are measured;
+ // the axial chain to the distal workpiece runs via bc.
+ const joint=(id,target,next)=>({id,kind:'native',command:{kind:'funded-attach-joint',actor:'agent',connectorBodyId:'b',gripGroup:'att-composite',a:'b',b:target,jointId:id,jointKind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:90,maxTorqueNm:5,maxMotorEffort:0,constitutiveMode:'uniform-traction-ceiling-v1',fatigue:{referenceLifeS:10,exponent:1}},next});
+ const path={kind:'instrument-load-path',gripGroup:'att-composite',jointIds:['bc'],toolBodyId:'c',workpieceBodyId:'blank',minGripForceN:1e-8,minJointForceN:1e-8,minContactImpulseNs:1e-10};
+ const program={version:1,id:'att-composite-program',expectedRevision:0,maxDurationS:.08,maxCommands:35,maxTransitions:36,budgets:[{actorId:'agent',maxWorkUJ:200000}],entry:'hold',nodes:[
+ {id:'hold',kind:'native',command:{kind:'funded-constrain',actor:'agent',body:'b',group:'att-composite',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},next:'bc'},joint('bc','c','bd'),joint('bd','d','tick0'),
+ ...Array.from({length:32},(_,i)=>({id:'tick'+i,kind:'native',command:{kind:'advance',durationS:.0025,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[.2,-2,0],torqueNm:z}],toolLoadPairs:[{toolBodyId:'c',workpieceBodyId:'blank'}],observeToolFriction:true},witnesses:[{kind:'grip-active',group:'att-composite'},{kind:'joint-present',jointId:'bc'},{kind:'joint-present',jointId:'bd'},...(i===0?[path]:[])],next:i===31?'done':'tick'+(i+1)})),
+ {id:'done',kind:'finish',conditions:[{kind:'instrument-damage-at-most',jointId:'bc',maxDamage:.1},{kind:'instrument-damage-at-most',jointId:'bd',maxDamage:.1}]}]};
+ const prepared=fabrica.prepareDynamic(s,program),out=v.restore(prepared.checkpoint),ticks=prepared.receipt.stages.filter(x=>x.command.kind==='advance');
+ assert.equal(ticks.length,32);assert.equal(prepared.frames.length,35);assert.ok(ticks[0].witnesses.at(-1).passed);
+ assert.ok(ticks.some(t=>t.receipt.result.instrumentLoads.find(r=>r.jointId==='bd').peakForceN>0));
+ assert.ok(ticks.some(t=>t.receipt.result.toolContactLoads.some(r=>r.impulseMagnitudeSumNs>0)));
+ assert.ok(fabrica.observeInstruments(out).every(r=>r.samples===64&&r.status==='active'&&r.damage>0));
+ assert.deepEqual(v.audit(out).constituentG,v.audit(s).constituentG);assert.equal(v.audit(s).workRemainingUJ-v.audit(out).workRemainingUJ,prepared.receipt.workUJ);
+ assert.equal(JSON.stringify(s),snap);assert.equal(prepared.committed,false);
+ const bad=structuredClone(program);bad.nodes.find(n=>n.id==='tick0').witnesses.at(-1).jointIds=['bd'];
+ assert.throws(()=>fabrica.prepareDynamic(s,bad),/unmet physical witness instrument-load-path/);assert.equal(JSON.stringify(s),snap);
 });
