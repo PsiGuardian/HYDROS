@@ -9,7 +9,7 @@ function fixture({moving=false,reserved=false}={}){
 }
 const cmd=(s,id,kind,p)=>({id,kind,expectedRevision:s.revision,...p});
 function joints(s){for(const [a,b] of [['a','b'],['b','c']])s=pw.step(s,cmd(s,'joint-'+a,'attach-joint',{actor:'agent',a,b,jointId:'joint-'+a,jointKind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:100,maxTorqueNm:10})).state;return s;}
-const split=(s,i=1,axis=0)=>cmd(s,'split-'+i,'split-anatomical-body',{actor:'agent',bodyId:'b',newBodyId:'child-'+i,seamJointId:'seam-'+i',axis});
+const split=(s,i=1,axis=0)=>cmd(s,'split-'+i,'split-anatomical-body',{actor:'agent',bodyId:'b',newBodyId:'child-'+i,seamJointId:'seam-'+i,axis});
 const merge=(s,i=1)=>cmd(s,'merge-'+i,'merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child-'+i,seamJointId:'seam-'+i});
 test('TRF: exact split and fusion migrate native anchors and preserve matter, clock and work',()=>{
  const s=joints(fixture()),snap=JSON.stringify(s),a=pw.step(s,split(s)),r=a.receipt.result;
