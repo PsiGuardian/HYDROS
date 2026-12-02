@@ -43,6 +43,30 @@ test('VAS: 64 physical samples, no pressure overshoot, no invented mass, exact r
   const v=vas.observe(s,'blood');assert.ok(v.compartments[0].pressurePa>=v.compartments[1].pressurePa);
   assert.deepEqual(pw.audit(s).constituentG,[4000,100]);
  }
- const v=vas.observe(s,'blood');assert.equal(v.ledger.samples,64);assert.equal(v.ledger.transportedG,transported);assert.ok(transported>35&&transported<=50);
+ const v=vas.observe(s,'blood');assert.equal(v.ledger.samples,64);assert.equal(v.ledger.transportedG,transported);assert.equal(transported,50);
  assert.equal(v.compartments[1].deficitG,0);assert.equal(v.ledger.handlingWorkUJ,10*transported);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('VAS: subgram demand accumulates without fractional stock or duplicate flow',()=>{
+ const cfg=structuredClone(createVascularFixture().genesis);
+ cfg.vascularPolicy[0].edges[0].conductanceGPerPaS=.001;
+ let s=pw.create(cfg),transferred=0;
+ for(let i=0;i<8;i++){
+  const {a,p,c}=vascularCommands(s,i),r=pw.step(a,c);s=r.state;transferred+=p.selected?.grams??0;
+  assert.ok(vas.observe(s,'blood').ledger.fractions[0].carryG<1);
+  assert.deepEqual(pw.audit(s).constituentG,[4000,100]);
+ }
+ assert.equal(transferred,1);
+ assert.equal(vas.observe(s,'blood').compartments[1].liquidG,1);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+test('VAS: reversible gradient transfers only down the current pressure',()=>{
+ const cfg=structuredClone(createVascularFixture().genesis);
+ const a=cfg.matter.slots.find(x=>x.id==='a'),b=cfg.matter.slots.find(x=>x.id==='b');
+ a.grams[1][1]=0;b.grams[1][1]=100;
+ cfg.bodies.find(x=>x.id==='a').shape=box(.05);cfg.bodies.find(x=>x.id==='b').shape=box(.055);
+ const s=pw.create(cfg),r=vascularCommands(s,0);
+ assert.equal(r.p.selected.from,'b');assert.equal(r.p.selected.to,'a');assert.equal(r.p.selected.grams,12);
+ const n=pw.step(r.a,r.c).state;assert.equal(vas.observe(n,'blood').compartments[0].liquidG,12);
+ assert.deepEqual(pw.audit(n).constituentG,[4000,100]);
 });
