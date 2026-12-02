@@ -501,8 +501,8 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
    check(!hasGrips||gripPacked,'NUCLEUS active grips unsupported');
    const activeAngular=ars.filter(c=>c.g.status==='active');
    charge(16*s.bodies.length+64*(cs.length+gs.length+activeAngular.length+js.length)+iterations*(cs.length+gs.length+activeAngular.length+4*js.length));
-   const p=packNativeConstraints(s.bodies,cs,js,inverseI,acceleratorScope?.workspace,sweep.kernel,gs,activeAngular,sweep.equilibrium),execution=solvePackedConstraints(p,iterations,sweep.kernel);if(execution){packedStats.parallelIslands+=execution.islands;packedStats.workerBatches+=execution.workerBatches;packedStats.workerCopiedBytes+=execution.copiedBytes??0;packedStats.workerSharedBytes+=execution.sharedBytes??0;}unpackNativeConstraints(p,s.bodies,cs,js,gs,activeAngular,gripStats);packedStats.gripRows+=gs.length+activeAngular.length;
-   packedStats.substeps++;packedStats.rows+=p.m;packedStats.packedBytes=Math.max(packedStats.packedBytes,p.state.byteLength+p.rows.byteLength);packedStats.iterations+=iterations;
+   const p=packNativeConstraints(s.bodies,cs,js,inverseI,acceleratorScope?.workspace,sweep.kernel,gs,activeAngular,sweep.equilibrium),execution=solvePackedConstraints(p,iterations,sweep.kernel);if(execution){packedStats.parallelIslands+=execution.islands;packedStats.workerBatches+=execution.workerBatches;packedStats.workerCopiedBytes+=execution.copiedBytes??0;packedStats.workerSharedBytes+=execution.sharedBytes??0;if(execution.batchLoads){packedStats.maxBatchLoad=Math.max(packedStats.maxBatchLoad??0,...execution.batchLoads);packedStats.batchLoadSum=(packedStats.batchLoadSum??0)+execution.batchLoads.reduce((n,x)=>n+x,0);}}unpackNativeConstraints(p,s.bodies,cs,js,gs,activeAngular,gripStats);packedStats.gripRows+=gs.length+activeAngular.length;
+   packedStats.substeps++;packedStats.rows+=p.m;packedStats.packedBytes=Math.max(packedStats.packedBytes,p.state.byteLength+p.rows.byteLength+(p.bias?.byteLength??0));packedStats.iterations+=iterations;
   }else for(let iter=0;iter<iterations;iter++){
    if(!groups){pass([cs,gs,ars,js]);continue;}
    for(const g of groups){

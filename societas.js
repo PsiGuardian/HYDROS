@@ -31,8 +31,8 @@ export function createSocietas(world,members){
  return clone(s);
 }
 export function observeSocietas(s){validate(s);return clone({tick:s.tick,timeS:s.world.timeS,members:s.members.map(m=>({id:m.id,observation:st.observe(attach(s.world,m))}))});}
-export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseNs=.1,maxIterations=64,passiveStalled=false,advanceScales={},islands=false,localIterations=false,exactSleep=false}={}){
- const owners=validate(s);req(typeof compiled==='boolean'&&Number.isFinite(collisionImpulseNs)&&collisionImpulseNs>=0&&Number.isInteger(maxIterations)&&maxIterations>=1&&maxIterations<=64,'options');
+export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseNs=.1,maxIterations=64,passiveStalled=false,advanceScales={},islands=false,localIterations=false,exactSleep=false,kernel='reference',accelerator=false,topology=null}={}){
+ const owners=validate(s);req(['reference','nucleus','nucleus-parallel'].includes(kernel)&&typeof accelerator==='boolean'&&(!accelerator||kernel.startsWith('nucleus'))&&(kernel==='reference'||(!islands&&!localIterations&&!exactSleep&&s.world.populationProfile==='scala-v1')),'packed execution options');req(typeof compiled==='boolean'&&Number.isFinite(collisionImpulseNs)&&collisionImpulseNs>=0&&Number.isInteger(maxIterations)&&maxIterations>=1&&maxIterations<=64,'options');
  req(typeof passiveStalled==='boolean'&&typeof islands==='boolean'&&typeof localIterations==='boolean'&&typeof exactSleep==='boolean'&&(!localIterations||islands)&&(!exactSleep||islands)&&(!islands||equilibrium===null||(s.world.populationProfile==='scala-v1'&&!exactSleep))&&advanceScales&&typeof advanceScales==='object'&&!Array.isArray(advanceScales)&&Object.entries(advanceScales).every(([id,x])=>s.members.some(m=>m.id===id)&&Number.isFinite(x)&&x>=0&&x<=1),'coexistence options');
  const states=s.members.map(m=>attach(s.world,m));req(passiveStalled||states.every(c=>c.mode!=='stalled'),'member stalled');
  const plans=states.map((c,i)=>{
@@ -43,7 +43,7 @@ export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseN
   return {...p,commands:p.commands.map(f=>ids.has(f.command.jointId)?{...f,command:{...f.command,positive:f.command.positive*scale,negative:f.command.negative*scale},measurement:{...f.measurement,boundedEffort:f.measurement.boundedEffort*scale,proximityScale:scale}}:f)};
  }),iterations=Math.max(1,...plans.map(p=>p?.iterations??0),...states.filter(c=>c.mode==='stalled').map(c=>c.event.profile.iterations));req(iterations<=maxIterations,'global iteration budget');
  const groups=s.members.map((m,i)=>({id:m.id,bodyIds:m.bodyIds,contractions:plans[i]?.commands.map(x=>x.command)??[]}));
- const o=aut.stepShared(s.world,groups,{durationS:s.sampleS,actuationSteps:s.actuationSteps,skinM:s.skinM,iterations,compiled,equilibrium,islands,exactSleep,...(localIterations?{islandIterationRequests:Object.fromEntries(s.members.flatMap((m,i)=>m.bodyIds.map(id=>[id,plans[i]?.iterations??states[i].event.profile.iterations])))}:{}),observeMobileReactions:true});
+ const o=aut.stepShared(s.world,groups,{durationS:s.sampleS,actuationSteps:s.actuationSteps,skinM:s.skinM,iterations,compiled,equilibrium,islands,exactSleep,...(kernel==='reference'?{}:{kernel,accelerator,topology}),...(localIterations?{islandIterationRequests:Object.fromEntries(s.members.flatMap((m,i)=>m.bodyIds.map(id=>[id,plans[i]?.iterations??states[i].event.profile.iterations])))}:{}),observeMobileReactions:true});
  const solver=o.report.solver,impulses=new Map(s.members.map(m=>[m.id,[0,0,0]])),loads=new Map(s.members.map(m=>[m.id,0])),contacts=[];
  for(const c of solver.constraints)for(const r of c.mobileContactReactions){
   const a=owners.get(r.a),b=owners.get(r.b);if(a===b)continue;
@@ -64,6 +64,6 @@ export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseN
  const next={...s,world:o.state,tick:s.tick+1,members:s.members.map((m,i)=>({...m,controller:strip(results[i].state)}))};
  validate(next);
  req(results.reduce((n,r)=>n+r.receipt.workUJ,0)===solver.workUJ,'member debit');
- return clone({state:next,report:{model:'shared-locomotion',iterations,shadowSolves:0,workUJ:solver.workUJ,closureJ:solver.closureJ,momentumResidualKgMps:o.report.momentumResidualKgMps,contacts,...(islands?{islandExecution:solver.execution.map(e=>({substep:e.substep,work:e.work,islands:e.islands}))}:{}),members:results.map(r=>({id:r.id,mode:r.state.mode,completedSteps:r.state.event.completedSteps,interGroupImpulseNs:r.interGroupImpulseNs,interGroupLoadNs:r.interGroupLoadNs,receipt:r.receipt}))}});
+ return clone({state:next,report:{model:'shared-locomotion',iterations,shadowSolves:0,workUJ:solver.workUJ,closureJ:solver.closureJ,momentumResidualKgMps:o.report.momentumResidualKgMps,contacts,...(kernel.startsWith('nucleus')?{packedExecution:solver.execution.map(e=>({substep:e.substep,work:e.work,nucleus:e.nucleus}))}:{}),...(islands?{islandExecution:solver.execution.map(e=>({substep:e.substep,work:e.work,islands:e.islands}))}:{}),members:results.map(r=>({id:r.id,mode:r.state.mode,completedSteps:r.state.event.completedSteps,interGroupImpulseNs:r.interGroupImpulseNs,interGroupLoadNs:r.interGroupLoadNs,receipt:r.receipt}))}});
 }
 export const societasPort=Object.freeze({version:1,create:createSocietas,observe:observeSocietas,step:stepSocietas});

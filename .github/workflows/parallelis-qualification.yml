@@ -1,0 +1,32 @@
+name: PARALLELIS qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'parallelis.js'
+      - 'nucleus-node.js'
+      - 'nucleus-worker.js'
+      - 'nucleus-kernel.js'
+      - 'rigid-contact.js'
+      - 'actuated-manipulation.js'
+      - 'societas.js'
+      - 'tests/parallelis.test.js'
+      - 'examples/parallelis-benchmark.js'
+      - '.github/workflows/parallelis-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualification:
+    strategy:
+      fail-fast: false
+      matrix:
+        count: [4, 8, 16, 32, 64, 128]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: matrix.count == 4
+        run: node --test tests/parallelis.test.js tests/nucleus.test.js
+      - run: node examples/parallelis-benchmark.js ${{ matrix.count }} 2

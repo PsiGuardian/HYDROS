@@ -115,3 +115,5 @@ export * from './multitudo.js';
 export * from './scala.js';
 
 export {observeMechanicalAnatomy} from './world-locomotion.js';
+
+export * from './parallelis.js';

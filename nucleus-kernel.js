@@ -26,7 +26,7 @@ export function packNativeConstraints(bodies,contacts,joints,inverseI,workspace=
   }
   workspace.samples++;if(direct)workspace.directBytes+=state.byteLength+rows.byteLength;
  }else{state=new Float64Array(sn);rows=new Float64Array(rn);}
- if(equilibrium&&!bias)bias=new Float64Array(bn);
+ if(equilibrium&&!bias)bias=mode==='nucleus-parallel'&&typeof SharedArrayBuffer!=='undefined'&&state.buffer instanceof SharedArrayBuffer&&rows.buffer instanceof SharedArrayBuffer?new Float64Array(new SharedArrayBuffer(bn*8)):new Float64Array(bn);
  const tensors=bodies.map((b,i)=>{
   const t=transpose(ax.map(x=>inverseI(b,x))),im=b.fixed?0:1/b.massKg;
   [ ...b.velocityMps,...b.angularMomentum,im,...t.flat()].forEach((x,k)=>state[k*n+i]=x);
@@ -84,7 +84,7 @@ function solveJS(p,iterations,block=false,indices=null){
 // Explicitly installed trusted build from native/nucleus.c. Not downloaded by HYDROS.
 // Worker entry: caller owns disjoint row/mobile sets; no concurrent full-buffer scan.
 export function solveSharedNucleusRows(p,iterations,indices){
- req(p.state.buffer instanceof SharedArrayBuffer&&p.rows.buffer instanceof SharedArrayBuffer&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&Array.isArray(indices)&&new Set(indices).size===indices.length&&indices.every(i=>Number.isInteger(i)&&i>=0&&i<p.m),'shared row task');solveJS(p,iterations,false,indices);
+ req(p.state.buffer instanceof SharedArrayBuffer&&p.rows.buffer instanceof SharedArrayBuffer&&(!p.bias||p.bias.buffer instanceof SharedArrayBuffer)&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&Array.isArray(indices)&&new Set(indices).size===indices.length&&indices.every(i=>Number.isInteger(i)&&i>=0&&i<p.m),'shared row task');solveJS(p,iterations,false,indices);
 }
 const native=new Map();let parallel=null,parallelAllocator=null;
 // Trusted, explicitly installed execution backend; no browser dependency.
@@ -107,7 +107,7 @@ export function solvePackedConstraints(p,iterations,mode){
   const s=new Float64Array(x.memory.buffer,start,p.state.length),r=new Float64Array(x.memory.buffer,rowStart,p.rows.length);s.set(p.state);r.set(p.rows);
   if(p.bias){const bias=new Float64Array(x.memory.buffer,biasStart,p.bias.length);bias.set(p.bias);req(equilibriumEntry(x,p)(start,p.n,rowStart,p.m,iterations,biasStart)===0,'equilibrium kernel refused');p.bias.set(bias);}else req(x.solve(start,p.n,rowStart,p.m,iterations)===0,'native kernel refused');p.state.set(s);p.rows.set(r);
  }
- req(p.state.every(Number.isFinite)&&p.rows.every(Number.isFinite)&&(!p.bias||p.bias.every(Number.isFinite)),'nonfinite kernel output');return execution;
+ req(p.state.every(Number.isFinite)&&p.rows.every(Number.isFinite)&&(!p.bias||p.bias.every((x,i)=>Number.isFinite(x)&&(i%8!==6||x>=0))),'nonfinite kernel output or invalid equilibrium debit');return execution;
 }
 export function packedGripAvailable(mode){return mode==='nucleus'||mode==='nucleus-block'||native.get(mode)?.grip_abi?.()===1;}
 export function unpackNativeConstraints(p,bodies,contacts,joints,grips=[],angularGrips=[],gripStats=null){
