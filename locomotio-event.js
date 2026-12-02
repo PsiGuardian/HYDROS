@@ -105,6 +105,18 @@ function validateStabilitas(s){
   req(p.legs.every(l=>{const j=data.obs.joints.find(j=>j.id===l.lift.jointId);return j.min<=p.extensionM-k.supportMaxOffsetM&&j.max>=p.extensionM+k.supportMaxOffsetM;}),'support correction range');
   req(p.extensionM+k.supportMaxOffsetM<p.retractionM,'support vs lift target');
  }
+ if(c.homoeostasis){
+  const k=c.homoeostasis;
+  req(!c.incline&&num(k.captureGain,0,10)&&num(k.transferGain,0,10)&&num(k.headingGain,0,10)&&num(k.maxLateralTargetM,.001,.1)&&num(k.maxYawRad,.001,.5)&&Array.isArray(k.legs)&&k.legs.length===2,'homoeostasis config');
+  const used=new Set(p.legs.flatMap(l=>[l.advance.jointId,l.lift.jointId]));
+  for(const l of k.legs)for(const kind of ['lateral','yaw']){
+   const t=l?.[kind],j=data.obs.joints.find(j=>j.id===t?.jointId),bound=kind==='lateral'?k.maxLateralTargetM:k.maxYawRad;
+   req(j&&!used.has(j.id)&&j.kind===(kind==='lateral'?'slider':'hinge')&&j.maxMotorEffort>0&&j.min<=-bound&&j.max>=bound,'homoeostasis native track');
+   used.add(j.id);
+   if(s.event.tick===0)req(dot3(j.axisWorld,kind==='lateral'?[0,0,1]:[0,1,0])>1-1e-8,'homoeostasis initial axis');
+   req(num(t.kp,0,1e8)&&num(t.kd,0,1e8)&&num(t.activationCostW,0,1e6)&&num(t.coactivation??0,0,.5),'homoeostasis feedback');
+  }
+ }
  req((s.mode==='stalled')===(s.event.status==='stalled'),'status agreement');
  req(s.lastFeet===null||Array.isArray(s.lastFeet)&&s.lastFeet.length===2&&s.lastFeet.every((f,i)=>f.id===p.feet[i]&&Number.isFinite(f.meanVerticalReactionN)&&Number.isFinite(f.clearanceM)),'last feet');
  return data;
@@ -135,9 +147,28 @@ function supportTarget(s,i,raised){
  // Underloaded stance leg extends; loaded leg yields only in double support.
  return p.extensionM+(both?offset:Math.min(0,offset));
 }
+// Experimental lateral and yaw tracks; only native motor targets are emitted.
+function homoeostasisTargets(s){
+ const k=s.config.homoeostasis;if(!k)return [];
+ const e=s.event,d=direction(s),floor=e.mechanics.bodies.find(b=>b.id===e.profile.floorId);
+ const height=d.centreOfMassM[1]-floor.positionM[1]-floor.shape.halfM[1];
+ const omega=Math.sqrt(-e.mechanics.gravityMps2[1]/Math.max(height,.05));
+ const capture=d.lateralOffsetM+d.lateralVelocityMps/omega;
+ const active=s.mode==='gait'&&['unload','lift','advance'].includes(e.phase);
+ return k.legs.flatMap((l,i)=>{
+  const swing=active&&i===e.swing;
+  const lateral=clamp(swing?k.captureGain*capture:-k.transferGain*capture,-k.maxLateralTargetM,k.maxLateralTargetM);
+  const yaw=clamp(-k.headingGain*(d.headingRad??0),-k.maxYawRad,k.maxYawRad);
+  return [{...l.lateral,target:lateral},{...l.yaw,target:yaw}];
+ });
+}
+function homoeostasisDiagnostic(s,feet,measurements){
+ const e=s.event,p=e.profile,i=e.swing,f=feet[i],d=direction(s);
+ return {swingFootId:p.feet[i],clearanceM:f.clearanceM,clearanceMarginM:f.clearanceM-p.advanceClearanceM,loadMarginN:p.unloadN-f.meanVerticalReactionN,stanceMarginN:feet[1-i].meanVerticalReactionN-p.supportN,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps,tracks:measurements.filter(m=>s.config.homoeostasis.legs.some(l=>[l.lateral.jointId,l.yaw.jointId].includes(m.jointId)))};
+}
 function stabilitasTargets(s){
  const e=s.event,p=e.profile,forward=['advance','land','settle'].includes(e.phase),raised=['unload','lift','advance'].includes(e.phase);
- return p.legs.flatMap((l,i)=>[{...l.advance,target:s.mode==='recovering'||!forward?s.holdHipM[i]:i===e.swing?p.strideM:-p.strideM},{...l.lift,target:supportTarget(s,i,s.mode==='gait'&&raised&&i===e.swing)}]);
+ return [...p.legs.flatMap((l,i)=>[{...l.advance,target:s.mode==='recovering'||!forward?s.holdHipM[i]:i===e.swing?p.strideM:-p.strideM},{...l.lift,target:supportTarget(s,i,s.mode==='gait'&&raised&&i===e.swing)}]),...homoeostasisTargets(s)];
 }
 export function stabilitasCommands(s){validateStabilitas(s);req(s.mode!=='stalled','controller stalled');const t=stabilitasTargets({...s,event:{...s.event,profile:continuousProfile(s)}});return cin.feedbackBatch(s.event.mechanics,t).map((f,i)=>({...f,target:t[i].target}));}
 export function stepStabilitas(s,execution={}){
@@ -176,7 +207,7 @@ export function stepStabilitas(s,execution={}){
   else if(next.event.phaseSamples>=p.maxPhaseSamples)beginRecovery('phase-timeout');
  }
  validateStabilitas(next);
- return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{})}});
+ return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements)}:{})}});
 }
 export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventCore(s.event,s.config.incline??null),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,supportModel:s.config.incline?'longitudinal-planar-ramp':'horizontal-plane',direction:direction(s)});}
 export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});
