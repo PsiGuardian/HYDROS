@@ -153,3 +153,5 @@ CINEMATICA increment: CIN-01/03/04 native mixed constraints and antagonistic eff
 CIN-02/07: native material ledger binding and versioned joint observations via cinematicaPhysicalWorldPort and physicalObservationPortV5, opt-in. Anatomical ownership and consumer validation remain open.
 
 CIN-05/06/08 validation extension: ground-friction differential, passive perturbation damping and repeated antagonist cycles. Full gait, active recovery controller, load endurance and consumer integration remain gates before MANIPULATION stable.
+
+CIN-06 reduced active feedback: bounded PD effort from observed hinge/slider state, funded via antagonist command; supported hinge recovery test. Whole-body balance, fall recovery and learned gait remain open.

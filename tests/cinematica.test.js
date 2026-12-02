@@ -27,3 +27,10 @@ test('CIN-08: repeated antagonist activation cycles reconcile ledger and preserv
  for(let i=0;i<100;i++){const o=p.step(s,{durationS:.002,actuationSteps:2,iterations:32,contractions:[{jointId:'j',positive:i%4<2?.5:0,negative:i%4>=2?.5:0,activationCostW:.2}]});paid+=o.report.workUJ;assert.ok(Math.abs(o.report.closureJ)<1e-8);s=o.state;}
  assert.equal(s.actuators[0].spentUJ,paid);near(s.bodies[0].angularMomentum[0]+s.bodies[1].angularMomentum[0],0);assert.ok(p.observe(s).joints[0].anchorGapM<.001);
 });
+
+test('CIN-06: sampled antagonist feedback recovers a disturbed supported hinge without pose assignment',()=>{
+ const fixed=b('base',z,{fixed:true}),mobile=b('a',[.25,0,0],{angularMomentum:[.001,0,0]});
+ let s=joint(create([fixed,mobile]),{id:'j',a:'base',b:'a',kind:'hinge',axisWorld:[1,0,0],min:-.2,max:.2,limitTolerance:.005,maxAxisErrorRad:.1,maxMotorEffort:.1});
+ let peak=0,paid=0;for(let i=0;i<200;i++){const f=p.feedback(s,{jointId:'j',target:0,kp:.625,kd:.125,activationCostW:.01});const o=p.step(s,{durationS:.005,actuationSteps:2,iterations:32,contractions:[f.command]});paid+=o.report.workUJ;peak=Math.max(peak,Math.abs(p.observe(o.state).joints[0].angleRad));s=o.state;}
+ assert.ok(peak>.001);assert.ok(Math.abs(p.observe(s).joints[0].angleRad)<peak*.1);assert.ok(Math.abs(s.bodies[1].angularMomentum[0])<.0001);assert.ok(paid>0);assert.equal(s.actuators[0].spentUJ,paid);
+});
