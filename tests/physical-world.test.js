@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -46,4 +46,18 @@ test('physical world: homogeneous mixture transfer and deposited material produc
 test('stable gate: checkpoint refuses silently altered state even if ledger balances',()=>{
  const w=p.create(cfg(0));const bad=structuredClone(w);bad.mechanics.bodies.find(b=>b.id==='a').velocityMps=[.1,0,0];assert.throws(()=>p.checkpoint(bad),/differs from replay/);
  const invalid=structuredClone(w);invalid.mechanics.bodies.find(b=>b.id==='a').orientation=[2,0,0,0];assert.throws(()=>p.audit(invalid),/quaternion/);
+});
+
+test('observation: native committed delta, material identity, columns and replay-safe retry',()=>{
+ const w=p.create(cfg(9.81)),cmd={id:'observed-excavation',kind:'matter',expectedRevision:0,operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}};
+ const native=p.step(w,cmd),o=physicalObservationPort.stepWorld(w,cmd);assert.deepEqual(o.state,native.state);assert.deepEqual(o.receipt,native.receipt);
+ assert.equal(o.observation.revision,1);assert.deepEqual(o.delta.slots.map(x=>x.id),['mix','soil']);assert.equal(o.delta.slots.find(x=>x.id==='soil').before.massG-o.delta.slots.find(x=>x.id==='soil').after.massG,1000);assert.ok(o.delta.slots.find(x=>x.id==='soil').after.heightM<o.delta.slots.find(x=>x.id==='soil').before.heightM);
+ assert.deepEqual(o.observation.balances.constituents.map(x=>x.massG),[10000,10000,4000]);assert.equal(o.observation.bodies.find(x=>x.id==='a').materialSlotId,'a');assert.equal(o.observation.contacts.status,'available');assert.equal(o.observation.unavailable.textileTension.status,'unavailable');
+ const retry=physicalObservationPort.stepWorld(o.state,cmd);assert.equal(retry.delta,null);assert.ok(retry.retry);
+ const snap=JSON.stringify(o.state);o.observation.bodies[0].positionM[0]=99;assert.equal(JSON.stringify(o.state),snap);
+});
+test('observation: confirmed axial connected component and detach delta',()=>{
+ let w=p.create(cfg(0));const a=physicalObservationPort.stepWorld(w,{id:'a1',kind:'attach',expectedRevision:0,actor:'agent',a:'a',b:'b',linkId:'l',stiffnessNpm:10,breakForceN:100});
+ assert.deepEqual(a.observation.assemblies[0].bodyIds,['a','b']);assert.equal(a.observation.assemblies[0].rigidAssembly,false);assert.deepEqual(a.observation.links[0].anchorAWorldM,[-.5,.05,0]);
+ const d=physicalObservationPort.stepWorld(a.state,{id:'d1',kind:'detach',expectedRevision:1,actor:'agent',linkId:'l'});assert.equal(d.observation.assemblies.length,0);assert.equal(d.delta.links[0].after.broken,true);
 });

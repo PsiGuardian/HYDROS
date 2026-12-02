@@ -37,3 +37,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - C-05 convex geometry candidate: homogeneous triangular polyhedron volume/centroid/full inertia, support mapping GJK separation and bounded EPA penetration with explicit indeterminate outcomes.
 
 - Correct EPA initialization for symmetric support ties; compare convex queries against independent planar SAT fixtures.
+
+- Interoperability candidate: versioned detached physical observation facade, native transaction deltas, active axial components, geometric contacts and exact native regional transfer observations. No consumer dependency or fabricated tissue/textile simulation.

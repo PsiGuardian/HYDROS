@@ -138,3 +138,6 @@ export function evaluateMixtureBond(state,slotId,law){
  const solidFraction=p.solidM3/p.volumeM3;
  return {model:'explicit-volume-weighted-moisture-envelope-v1',saturation,solidFraction,youngPa:young*factor*solidFraction,cohesionPa:strength*factor*solidFraction,volumeM3:p.volumeM3};
 }
+
+// Batch read-only observation, one audit for the whole material domain.
+export function observeSpatialSlots(state){audit(state);return state.slots.map(x=>({id:x.id,kind:x.kind,positionM:x.positionM.slice(),areaM2:x.areaM2,capacityM3:x.capacityM3,porosity:x.porosity,materialStocks:state.materials.map((m,i)=>({ref:clone(m.ref),solidG:x.grams[i][0],liquidG:x.grams[i][1],vapourG:x.grams[i][2]})).filter(g=>g.solidG||g.liquidG||g.vapourG),...props(state,x),geometryModel:x.kind==='gas'?'gas-volume-not-modeled':'reduced-column-volume'}));}

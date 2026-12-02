@@ -75,3 +75,5 @@ export * from './continuous-world.js';
 export * from './hybrid-world.js';
 
 export * from './convex-contact.js';
+
+export * from './physical-observation.js';

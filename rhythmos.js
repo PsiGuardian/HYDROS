@@ -1,6 +1,6 @@
 // Regional contractile oscillator, normalized units and integer reserve debits.
 // No new reserve, no SI pressure claim, no closed vascular circuit.
-import {createCirculation,assertCirculation,stepCirculation,circulationFromStocks} from './circulation.js';
+import {createCirculation,assertCirculation,stepCirculation,stepCirculationObserved,circulationFromStocks} from './circulation.js';
 const sum=a=>a.reduce((x,y)=>x+y,0),nat=x=>Number.isSafeInteger(x)&&x>=0;
 const ok=(b,m)=>{if(!b)throw Error('HYDROS RHYTHMOS: '+m);};
 const wrap=x=>((x%256)+256)%256,delta=x=>wrap(x+128)-128;
@@ -21,7 +21,9 @@ export function activateRhythmos(g,s,perturbation=0,relaxed=false){const total=s
  for(let i=0;i<stocks.length;i++){const a=contraction(phase[i]),want=a*d[i].weight*12;const paid=Math.min(want,stocks[i]);requested+=want;cost+=paid;stocks[i]-=paid;payments.push(paid);amplitude.push(want?Math.floor(a*paid/want):0);}
  const next=withStocks(g,s,stocks);next.rhythm={phase,amplitude,paid:payments,cost,requested,desync:mismatch(g,phase)};assertRhythmos(g,next,total-cost);return next;
 }
-export function stepRhythmos(g,s,total){assertRhythmos(g,s,sum(s.stocks));const ids=s.regionIds,a=s.rhythm.amplitude;const effective={...g,edges:g.edges.map(e=>{const i=ids.indexOf(e.from),j=ids.indexOf(e.to);return {...e,radius:e.radius*(1-.35*(a[i]+a[j])/256)};})};const drive=a.map(v=>v*500);const next={...s,...stepCirculation(effective,passive(s),total,drive),version:3};assertRhythmos(g,next,total);return next;}
+function transportRhythmos(g,s,total,observe=false){assertRhythmos(g,s,sum(s.stocks));const ids=s.regionIds,a=s.rhythm.amplitude;const effective={...g,edges:g.edges.map(e=>{const i=ids.indexOf(e.from),j=ids.indexOf(e.to);return {...e,radius:e.radius*(1-.35*(a[i]+a[j])/256)};})};const drive=a.map(v=>v*500);const out=observe?stepCirculationObserved(effective,passive(s),total,drive):{state:stepCirculation(effective,passive(s),total,drive)};const next={...s,...out.state,version:3};assertRhythmos(g,next,total);return observe?{state:next,transport:out.transport}:next;}
+export function stepRhythmos(g,s,total){return transportRhythmos(g,s,total);}
+export function stepRhythmosObserved(g,s,total){return transportRhythmos(g,s,total,true);}
 export const rhythmicCirculationPort=Object.freeze({version:3,create:createRhythmos,activate:activateRhythmos,step:stepRhythmos,assert:assertRhythmos,penalty:s=>.6*s.stress+.1*s.rhythm.desync});
 
 // v4 keeps the physical v3 checkpoint schema; relaxation is a bounded host observation.

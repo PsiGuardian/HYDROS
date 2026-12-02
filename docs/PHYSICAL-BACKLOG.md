@@ -128,3 +128,6 @@ C-01 increment: event-driven continuousWorldPort for a bounded zero-gravity sphe
 C-01/C-02 integration increment: hybridWorldPort v3 shares the persistent solver and schedules linear TOI or motion-bounded substeps under gravity and rotation. Exact accelerated/rotational TOI, robust simultaneous impacts, independent numerical certification and scalability remain open.
 
 C-05 increment: convexContactPort v1 supports closed homogeneous convex meshes, analytic tetrahedral mass properties and GJK/EPA pair queries. General world integration, convex manifolds, swept convex collisions and broader independent validation remain open.
+
+## Interoperability requirements — representation consumers
+See [PHYSICAL-OBSERVATION-v1.md](PHYSICAL-OBSERVATION-v1.md). Initial read/transaction observations and native directional circulation witnesses implemented. Map remaining requirements to existing MANIPULATION, TERRAIN, CONSTITUTIVE, TOPOLOGY, physiological and X-04/W-06 gates; no new game timeline or closure of open physics tasks.

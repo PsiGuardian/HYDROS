@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createRhythmos,activateRhythmos,stepRhythmos,assertRhythmos} from '../rhythmos.js';
-import {stepCirculation,circulationFromStocks} from '../circulation.js';
+import {physicalObservationPort} from '../physical-observation.js';
+import {stepCirculation,circulationFromStocks,createAnatomicalCirculation,stepAnatomicalCirculation} from '../circulation.js';
 const regions=[{id:'a',attachment:'a',weight:50,position:[0,0,0]},{id:'b',attachment:'b',weight:30,position:[1,0,0]},{id:'c',attachment:'c',weight:20,position:[2,0,0]}];
 const edges=[{from:'a',to:'b',length:1,radius:.03},{from:'b',to:'c',length:1,radius:.03}];
 const g={version:1,anatomia:1,species:'test',source:'a',regions,edges,contractile:{version:1,regions:regions.map((r,i)=>({id:r.id,attachment:r.attachment,weight:r.weight,offset:i*16})),links:edges.map(({from,to})=>({from,to}))}};
@@ -11,3 +12,11 @@ test('RHYTHMOS perturbation propagates and coupling reduces phase mismatch under
 test('RHYTHMOS active transfer differs from passive transfer; retains single inventory',()=>{const a=activateRhythmos(g,createRhythmos(g,80e6)),n=sum(a.stocks);const p=stepCirculation(g,circulationFromStocks(g,a.stocks),n),q=stepRhythmos(g,a,n);assert.notDeepEqual(p.stocks,q.stocks);assert.equal(sum(q.stocks),n);});
 test('RHYTHMOS local depletion delays phase and reduces amplitude even with large total',()=>{let s=createRhythmos(g,80e6);s={...s,...circulationFromStocks(g,[40e6,40e6,0]),version:3};const a=activateRhythmos(g,s);assert.equal(a.rhythm.amplitude[2],0);assert.ok(a.rhythm.desync>0);assert.equal(a.rhythm.paid[2],0);});
 test('RESILIENTIA relaxation increases local correction without creating stocks',()=>{const s=activateRhythmos(g,createRhythmos(g,80e6),24),a=activateRhythmos(g,s,0,false),b=activateRhythmos(g,s,0,true);assert.ok(b.rhythm.desync<a.rhythm.desync);assert.equal(sum(s.stocks)-sum(b.stocks),b.rhythm.cost);assert.throws(()=>activateRhythmos(g,s,0,'rest'),/relaxed/);});
+
+test('observed RHYTHMOS: same native state, exact directional transfer and explicit unavailable geometry',()=>{
+ let s=activateRhythmos(g,createRhythmos(g,80e6),24);const total=sum(s.stocks)+1000;const native=stepRhythmos(g,s,total),observed=physicalObservationPort.stepPhysiology(g,s,total);
+ assert.deepEqual(observed.state,native);assert.equal(observed.transport.unit,'micro-reserve-point');assert.equal(sum(observed.transport.edges.map(x=>x.transferredMicroReserve)),native.last.moved);
+ for(const x of observed.transport.regions){const incoming=sum(observed.transport.edges.filter(e=>e.toRegionId===x.regionId).map(e=>e.transferredMicroReserve)),outgoing=sum(observed.transport.edges.filter(e=>e.fromRegionId===x.regionId).map(e=>e.transferredMicroReserve));assert.equal(x.beforeMicroReserve+x.inputMicroReserve-x.outputMicroReserve+incoming-outgoing,x.afterMicroReserve);}
+ assert.deepEqual(observed.observation.regions.map(x=>x.id),s.regionIds);assert.deepEqual(observed.observation.regions.map(x=>x.contractionAmplitude),s.rhythm.amplitude);assert.equal(observed.observation.unavailable.lesions.status,'unavailable');assert.equal(observed.observation.unavailable.bloodFlowM3ps.status,'unavailable');
+ const passive=createAnatomicalCirculation(g,0),p=physicalObservationPort.stepPhysiology(g,passive,10000);assert.deepEqual(p.state,stepAnatomicalCirculation(g,passive,10000));assert.equal(p.observation.regions[0].contractionAmplitude,null);
+});
