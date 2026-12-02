@@ -44,7 +44,7 @@ export function createSpatialMatter(config){
  const registry=HydrosMaterials.restore(config.registry);
  const materials=Array.from(config.materials,m=>{const d=registry.get(m.ref),p=registry.evaluate(m.ref).properties;req(d.kind==='substance'&&p.density&&num(p.density.value,1,1e6),'substance density');
  req(m.latentUJPerG===null||nat(m.latentUJPerG,1e12)&&m.latentUJPerG>0,'latent law');
- return {ref:clone(m.ref),density:p.density.value,heatCapacity:p.heatCapacity?.value??null,latentUJPerG:m.latentUJPerG};});
+ return {ref:clone(m.ref),density:p.density.value,heatCapacity:p.heatCapacity?.value??null,youngPa:p.young?.value??null,rupturePa:p.ruptureStress?.value??null,latentUJPerG:m.latentUJPerG};});
  req(new Set(materials.map(m=>key(m.ref))).size===materials.length,'duplicate constituent');
  const slots=Array.from(config.slots,x=>{req(id(x.id)&&vec(x.positionM)&&['bed','vessel','bulk','gas'].includes(x.kind)&&num(x.areaM2,1e-6,1e6)&&num(x.capacityM3,0,1e6)&&num(x.porosity,0,.9)&&Array.isArray(x.grams)&&x.grams.length===materials.length,'slot');
  const grams=Array.from(x.grams,g=>{req(Array.isArray(g)&&g.length===3&&Array.from(g).every(v=>nat(v,L.maxG)),'grams');return g.slice();});
@@ -71,6 +71,18 @@ export function stepSpatialMatter(state,command){
   if(op==='deposit')req(to.kind==='bed'||to.kind==='bulk','deposit destination');
   const g=command.grams;req(nat(g,L.maxG)&&g>0,'grams');const w=workFor(s,a,from,to,g,op==='excavate'?g*s.excavationUJPerG:0);
   moveMass(s,from,to,command.constituent,command.phase,g);receipt={...receipt,from:from.id,to:to.id,grams:g,workUJ:w};
+  }else if(op==='transfer-mixture'){
+  const a=actor(s,command.actor),from=slot(s,command.from),to=slot(s,command.to);access(a,from,to);
+  req(from!==to&&from.kind!=='gas'&&to.kind!=='gas'&&nat(command.grams,L.maxG)&&command.grams>0,'mixture transfer');
+  const amounts=from.grams.flatMap((g,i)=>[0,1].map(k=>({i,k,g:g[k]}))),available=sum(amounts.map(x=>x.g));
+  req(command.grams<=available,'stock');const den=BigInt(available),target=BigInt(command.grams);
+  const parts=amounts.map(x=>{const n=BigInt(x.g)*target;return {...x,n:Number(n/den),r:n%den};});
+  const remaining=command.grams-sum(parts.map(x=>x.n));
+  const order=parts.slice().sort((a,b)=>a.r>b.r?-1:a.r<b.r?1:a.i-b.i||a.k-b.k);
+  for(let i=0;i<remaining;i++)order[i].n++;
+  const w=workFor(s,a,from,to,command.grams);
+  for(const p of parts)if(p.n)moveMass(s,from,to,p.i,phases[p.k],p.n);
+  receipt={...receipt,from:from.id,to:to.id,grams:command.grams,workUJ:w,parts:parts.filter(p=>p.n).map(p=>({constituent:p.i,phase:phases[p.k],grams:p.n}))};
  }else if(op==='compact'){
   const a=actor(s,command.actor),x=slot(s,command.slot);access(a,x);req(num(command.porosity,0,x.porosity)&&x.kind!=='gas','compaction');
   const before=props(s,x).volumeM3;x.porosity=command.porosity;const after=props(s,x).volumeM3;
@@ -97,3 +109,15 @@ export function stepSpatialMatter(state,command){
 }
 export function auditSpatialMatter(s){return audit(s);}
 export const spatialMatterPort=Object.freeze({version:1,create:createSpatialMatter,step:stepSpatialMatter,observe:observeSpatialMatter,audit:auditSpatialMatter});
+
+// Explicit illustrative constitutive model; no inference from constituent names.
+export function evaluateMixtureBond(state,slotId,law){
+ audit(state);const x=slot(state,slotId),p=props(state,x);
+ req(law&&num(law.dryFactor,0,1)&&num(law.peakFactor,law.dryFactor,1)&&num(law.wetFactor,0,law.peakFactor)&&num(law.peakSaturation,.001,.999),'bond law');
+ req(x.kind==='bulk'&&p.solidM3>0&&p.volumeM3>0,'bond material');
+ let young=0,strength=0;for(let i=0;i<state.materials.length;i++){const g=x.grams[i][0];if(!g)continue;const m=state.materials[i];req(num(m.youngPa,1e-12,1e15)&&num(m.rupturePa,0,1e15),'missing constitutive data');const w=g/1000/m.density/p.solidM3;young+=w*m.youngPa;strength+=w*m.rupturePa;}
+ const saturation=p.saturation??(p.liquidM3>0?1:0);
+ const factor=saturation<=law.peakSaturation?law.dryFactor+(law.peakFactor-law.dryFactor)*saturation/law.peakSaturation:law.peakFactor+(law.wetFactor-law.peakFactor)*(saturation-law.peakSaturation)/(1-law.peakSaturation);
+ const solidFraction=p.solidM3/p.volumeM3;
+ return {model:'explicit-volume-weighted-moisture-envelope-v1',saturation,solidFraction,youngPa:young*factor*solidFraction,cohesionPa:strength*factor*solidFraction,volumeM3:p.volumeM3};
+}

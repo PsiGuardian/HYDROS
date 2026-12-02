@@ -29,3 +29,16 @@ test('physical world: exact rest skip for separated bodies and wake on impulse',
  const dense=p.step(w,{id:'rest',kind:'advance',expectedRevision:0,durationS:.1,substeps:10,iterations:16,adaptive:false});assert.deepEqual(r.state.mechanics,dense.state.mechanics);
  w=op(r.state,'push','impulse',{actor:'agent',body:'b',impulseNs:[.1,0,0],pointM:[.5,.05,0],durationS:1,maxTorqueNm:1});const o=p.step(w,{id:'next',kind:'advance',expectedRevision:w.revision,durationS:.01,substeps:1,iterations:16});assert.equal(o.receipt.result.mode,'numeric');
 });
+
+test('physical world: homogeneous mixture transfer and deposited material produces bounded axial bond',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.05,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.15-1e-10,0];
+ let w=p.create(c);w=stock(w,'e','excavate','soil','mix',0,'solid',1000);w=stock(w,'w','mix','water','mix',1,'liquid',500);
+ w=op(w,'mixed','matter',{operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}});
+ assert.deepEqual(w.matter.slots.find(x=>x.id==='joint').grams,[[400,0,0],[0,200,0],[0,0,0]]);
+ const out=p.step(w,{id:'bond',kind:'bond',expectedRevision:w.revision,actor:'agent',a:'a',b:'b',linkId:'material-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5}});
+ assert.ok(out.receipt.result.breakForceN>0);w=out.state;
+ assert.throws(()=>stock(w,'bad','transfer','joint','mix',0,'solid',1),/reserved/);
+ assert.deepEqual(p.audit(w).constituentG,[10000,10000,4000]);assert.deepEqual(p.restore(p.checkpoint(w)),w);
+ w=op(w,'release-bond','detach',{actor:'agent',linkId:'material-link'});w=stock(w,'remove','transfer','joint','mix',0,'solid',100);assert.deepEqual(p.audit(w).constituentG,[10000,10000,4000]);
+});

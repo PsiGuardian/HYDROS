@@ -18,3 +18,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Reduced manipulation, axial link and ideal transmission primitives: admissible rest-to-rest carry, force/grip/work limits, impulse, spring force/fracture and virtual work. No dynamic grasp or full mechanisms claim.
 
 - Integrated reduced physical world candidate: single authoritative mass binding, local operations, carry/impulse, axial constraints, exact zero-gravity rest fast path, replay and excavation-to-placement fixture. Not a complete 2.0.0 release.
+
+- Material-derived reduced axial bond: homogeneous mixture transfer, face area and local material-volume admission, explicit saturation/solid fraction law, one reserved material slot per active link. Binder inertia and curing remain open.

@@ -1,6 +1,6 @@
 // Opt-in unified reduced physical domain. Material slots are authoritative for mobile mass.
-import {spatialMatterPort as matter} from './spatial-matter.js';
-import {orientedWorldPort as rigid,orientedCandidates,rigidInertia} from './rigid-contact.js';
+import {spatialMatterPort as matter,evaluateMixtureBond} from './spatial-matter.js';
+import {orientedWorldPort as rigid,orientedCandidates,rigidInertia,rigidManifold} from './rigid-contact.js';
 import {manipulationPort as manipulation,axialLinkPort as axial} from './manipulation.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS PHYSICAL WORLD: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
@@ -8,7 +8,7 @@ const nat=(x,m)=>Number.isSafeInteger(x)&&x>=0&&x<=m;
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x);
 const copy=x=>JSON.parse(JSON.stringify(x));
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k);
-const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),norm=x=>Math.hypot(...x);
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),norm=x=>Math.hypot(...x),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const mass=x=>x.grams.flat().reduce((s,n)=>s+n,0)/1000;
 const zero=x=>x.every(n=>n===0);
 const L=Object.freeze({bodies:512,links:128,transactions:1024,substeps:128,work:20000000});
@@ -26,7 +26,8 @@ function audit(s){
  for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');}else req(b.fixed,'unbacked mobile mass');}
  req(s.mappedIds.every(i=>s.mechanics.bodies.some(b=>b.id===i)),'missing mobile body');
  req(new Set(s.links.map(x=>x.id)).size===s.links.length,'link identity');
- for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');body(s,l.a);body(s,l.b);}
+ for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');body(s,l.a);body(s,l.b);if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
+ req(new Set(s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).map(l=>l.materialSlot)).size===s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).length,'duplicate bond stock');
  return {...m,revision:s.revision,physicalTimeS:s.mechanics.timeS,bodyCount:s.mechanics.bodies.length,linkCount:s.links.length};
 }
 export function createPhysicalWorld(config){
@@ -46,6 +47,7 @@ export function createPhysicalWorld(config){
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
 function access(a,...bs){req(bs.every(b=>norm(sub(a.positionM,b.positionM))<=a.reachM),'reach');}
+function bondedSlot(s,i){return s.links.some(l=>!l.broken&&l.materialSlot===i);}
 function active(s,i){return s.links.some(l=>!l.broken&&(l.a===i||l.b===i));}
 function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:.5*l.stiffnessNpm*(norm(sub(body(s,l.a).positionM,body(s,l.b).positionM))-l.restLengthM)**2),0);}
 function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,rigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}
@@ -69,6 +71,7 @@ function advance(s,c){
   for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const r=axial.evaluate(l,body(s,l.a),body(s,l.b));s.links[i]=r.link;fracture+=r.fractureLossJ;}
  }
  s.mechanics.timeS=end;for(const i of s.mappedIds)slot(s,i).positionM=body(s,i).positionM.slice();
+ for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
  const delta=energy(s)-before;return {mode:'numeric',work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 export function stepPhysicalWorld(state,command){
@@ -77,7 +80,7 @@ export function stepPhysicalWorld(state,command){
  req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
  const s=copy(state);let r;
  if(command.kind==='matter'){
-  const c=command.operation;req(c&&[c.from,c.to,c.slot].every(i=>!mapped(s,i)),'mapped solid mass requires mechanical remesh');
+  const c=command.operation;req(c&&[c.from,c.to,c.slot].every(i=>!mapped(s,i)),'mapped solid mass requires mechanical remesh');req([c.from,c.to,c.slot].every(i=>!bondedSlot(s,i)),'active bond material reserved');
   const out=matter.step(s.matter,{...c,id:command.id,expectedRevision:s.matter.revision});s.matter=out.state;r=out.receipt;
  }else if(command.kind==='carry'){
   const b=body(s,command.body),a=actor(s,command.actor);req(mapped(s,b.id)&&!active(s,b.id),'carry binding or link');
@@ -91,6 +94,18 @@ export function stepPhysicalWorld(state,command){
  }else if(command.kind==='attach'){
   const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor);access(agent,a,b);req(id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!(a.fixed&&b.fixed),'link identity');
   const l=axial.create(a,b,{id:command.linkId,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:command.stiffnessNpm,breakForceN:command.breakForceN});s.links.push(l);r={link:l.id,storedJ:0};
+  }else if(command.kind==='bond'){
+  const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor),x=slot(s,command.materialSlot);access(agent,a,b,x);
+  req(a.id!==b.id&&!(a.fixed&&b.fixed)&&id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!mapped(s,x.id)&&!bondedSlot(s,x.id),'bond identity');
+  req(num(command.areaM2,1e-8,1e4)&&num(command.thicknessM,1e-6,.1),'bond geometry');
+  const points=rigidManifold(a,b);req(points.length>=3,'face contact required');
+  const centre=mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length),normal=points[0].normal;
+  const area=Math.abs(points.reduce((sum,c,i)=>sum+dot(cross(sub(c.pointM,centre),sub(points[(i+1)%points.length].pointM,centre)),normal),0))*.5;
+  req(command.areaM2<=area+1e-12&&norm(sub(centre,x.positionM))<=command.thicknessM,'contact area or local deposit');
+  const material=evaluateMixtureBond(s.matter,x.id,command.law);
+  req(command.areaM2*command.thicknessM<=material.volumeM3+1e-12&&material.youngPa>0&&material.cohesionPa>0,'insufficient bonding material');
+  const l=axial.create(a,b,{id:command.linkId,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:material.youngPa*command.areaM2/command.thicknessM,breakForceN:material.cohesionPa*command.areaM2});
+  s.links.push({...l,materialSlot:x.id});r={link:l.id,materialSlot:x.id,contactAreaM2:area,stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,model:material.model,storedJ:0};
  }else if(command.kind==='detach'){
   const l=s.links.find(l=>l.id===command.linkId);req(l&&!l.broken,'active link');const a=body(s,l.a),b=body(s,l.b);access(actor(s,command.actor),a,b);
   const e=.5*l.stiffnessNpm*(norm(sub(a.positionM,b.positionM))-l.restLengthM)**2;l.broken=true;r={link:l.id,exportedStoredEnergyJ:e};
