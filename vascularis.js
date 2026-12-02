@@ -11,7 +11,7 @@ function declarations(s){
  req(s.version===5&&s.genesis.materialModel==='condensed-rigid-v1'&&Array.isArray(p)&&p.length<=32&&new Set(p.map(n=>n.id)).size===p.length,'network policy');
  const used=new Set();
  for(const n of p){
-  req(keys(n,['id','actorId','constituent','compartments','edges'])&&id(n.id)&&id(n.actorId)&&s.matter.actors.some(a=>a.id===n.actorId)&&Number.isInteger(n.constituent)&&n.constituent>=0&&n.constituent<s.matter.materials.length,'network declaration');
+  req(keys(n,['id','actorId','constituent','compartments','edges','pump'])&&id(n.id)&&id(n.actorId)&&s.matter.actors.some(a=>a.id===n.actorId)&&Number.isInteger(n.constituent)&&n.constituent>=0&&n.constituent<s.matter.materials.length,'network declaration');
   req(Array.isArray(n.compartments)&&n.compartments.length>=2&&n.compartments.length<=32&&new Set(n.compartments.map(c=>c.bodyId)).size===n.compartments.length,'compartments');
   const owned=new Set([...s.actorBindings,...s.actorSegments].filter(b=>b.actorId===n.actorId).map(b=>b.bodyId));
   for(const c of n.compartments){
@@ -29,10 +29,16 @@ function declarations(s){
   }
   const seen=new Set([n.compartments[0].bodyId]);for(let i=0;i<ids.size;i++)for(const e of n.edges){if(seen.has(e.a))seen.add(e.b);if(seen.has(e.b))seen.add(e.a);}
   req(seen.size===ids.size,'disconnected network');
+  if(n.pump!==undefined){
+   const p=n.pump;
+   req(keys(p,['edgeId','headPa','sampleS','contractSamples','relaxSamples'])&&n.edges.some(e=>e.id===p.edgeId)&&num(p.headPa,1,1e6)&&num(p.sampleS,.001,.25)&&nat(p.contractSamples,64)&&p.contractSamples>0&&nat(p.relaxSamples,64)&&p.relaxSamples>0,'pump policy');
+   // A reduced closed directed ring, one inlet and outlet per compartment.
+   req(ids.size>=3&&n.edges.length===ids.size&&[...ids].every(id=>n.edges.filter(e=>e.a===id).length===1&&n.edges.filter(e=>e.b===id).length===1),'pump requires directed closed ring');
+  }
  }
  return p;
 }
-export function createVascularLedger(s){return declarations(s).map(n=>({networkId:n.id,lastTimeS:s.mechanics.timeS,samples:0,transportedG:0,handlingWorkUJ:0,fractions:n.edges.map(e=>({edgeId:e.id,from:null,carryG:0}))}));}
+export function createVascularLedger(s){return declarations(s).map(n=>({networkId:n.id,lastTimeS:s.mechanics.timeS,samples:0,transportedG:0,handlingWorkUJ:0,fractions:n.edges.map(e=>({edgeId:e.id,from:null,carryG:0})),...(n.pump?{pumpWorkUJ:0,hydraulicLossJ:0,complianceDeltaJ:0,pumpSamples:0,edgeTransportG:n.edges.map(e=>({edgeId:e.id,grams:0})),zeroFlowSamples:0}: {})}));}
 export function auditVascularLedger(s){
  if(s.genesis?.vascularPolicy===undefined){req(s.vascular===undefined,'undeclared vascular state');return;}
  const p=declarations(s);
@@ -40,8 +46,9 @@ export function auditVascularLedger(s){
  for(let i=0;i<p.length;i++){
   const r=s.vascular[i],a=s.matter.actors.find(x=>x.id===p[i].actorId);
   req(r?.networkId===p[i].id&&num(r.lastTimeS,0,s.mechanics.timeS)&&nat(r.samples,1024)&&nat(r.transportedG)&&nat(r.handlingWorkUJ,a.spentUJ)&&Array.isArray(r.fractions)&&r.fractions.length===p[i].edges.length&&r.fractions.every((f,k)=>f.edgeId===p[i].edges[k].id&&(f.from===null||f.from===p[i].edges[k].a||f.from===p[i].edges[k].b)&&num(f.carryG,0,1)&&f.carryG<1&&(f.from!==null||f.carryG===0)),'network accounting');
+  if(p[i].pump)req(nat(r.pumpWorkUJ,a.spentUJ)&&num(r.hydraulicLossJ,0,1e15)&&num(r.complianceDeltaJ,-1e15,1e15)&&nat(r.pumpSamples,r.samples)&&nat(r.zeroFlowSamples,r.samples)&&Array.isArray(r.edgeTransportG)&&r.edgeTransportG.length===p[i].edges.length&&r.edgeTransportG.every((e,k)=>e.edgeId===p[i].edges[k].id&&nat(e.grams))&&r.edgeTransportG.reduce((n,e)=>n+e.grams,0)===r.transportedG&&Math.abs(r.pumpWorkUJ/1e6-r.complianceDeltaJ-r.hydraulicLossJ)<=1e-8*Math.max(1,r.pumpWorkUJ/1e6,r.hydraulicLossJ,Math.abs(r.complianceDeltaJ)),'pump ledger');
  }
- for(const a of s.matter.actors)req(s.vascular.reduce((v,r,i)=>v+(p[i].actorId===a.id?r.handlingWorkUJ:0),0)<=a.spentUJ,'aggregate handling debit');
+ for(const a of s.matter.actors)req(s.vascular.reduce((v,r,i)=>v+(p[i].actorId===a.id?r.handlingWorkUJ+(r.pumpWorkUJ??0):0),0)<=a.spentUJ,'aggregate handling debit');
 }
 function compartment(s,n,c){
  const grams=s.matter.slots.find(x=>x.id===c.bodyId).grams[n.constituent][1];
@@ -54,15 +61,19 @@ export function observeVascularNetwork(s,networkId){
  const n=s.genesis.vascularPolicy?.find(x=>x.id===networkId);req(n,'network identity');
  const ledger=s.vascular.find(r=>r.networkId===networkId),compartments=n.compartments.map(c=>compartment(s,n,c));
  const map=new Map(compartments.map(c=>[c.bodyId,c]));
+ const volumePerG=1/(1000*s.matter.materials[n.constituent].density);
+ const complianceEnergyJ=compartments.reduce((sum,c)=>sum+volumePerG*.5*c.stiffnessPaPerG*(c.liquidG-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2,0);
  const edges=n.edges.map(e=>({...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa}));
- return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),model:'declared linear gauge pressure; no solved fluid field'};
+ return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:ledger.samples%(n.pump.contractSamples+n.pump.relaxSamples)<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
 export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
  // No extrapolation through long unsampled periods; consume only this bounded interval.
  const durationS=Math.min(.25,dt),map=new Map(view.compartments.map(c=>[c.bodyId,c]));
+ if(view.pump)req(Math.abs(dt-view.pump.sampleS)<=1e-9,'pump sample cadence');
  const candidates=view.edges.map((e,i)=>{
-  const forward=e.pressureDifferencePa>=0,from=map.get(forward?e.a:e.b),to=map.get(forward?e.b:e.a),dp=Math.abs(e.pressureDifferencePa);
+  const headPa=view.pump&&view.phase==='contraction'&&e.id===view.pump.edgeId?view.pump.headPa:0;
+  const forward=view.pump||e.pressureDifferencePa>=0,from=map.get(forward?e.a:e.b),to=map.get(forward?e.b:e.a),dp=view.pump?Math.max(0,e.pressureDifferencePa+headPa):Math.abs(e.pressureDifferencePa);
   const rateGps=Math.min(e.maxRateGps,e.conductanceGPerPaS*dp);
   // Limit transfer to the amount at equal pressures, never overshoot.
   const equilibriumG=dp/(from.stiffnessPaPerG+to.stiffnessPaPerG);
@@ -72,11 +83,20 @@ export function planVascularSample(s,networkId){
   // Discard credit on reversal, blocked capacity, or subgram equilibrium.
   const demand=cap>=1?Math.min(cap,rateGps*durationS+carryBefore):0;
   const grams=Math.max(0,Math.floor(demand)),carryAfter=demand-grams;
-  return {edgeId:e.id,from:from.bodyId,to:to.bodyId,pressureDifferencePa:dp,rateGps,grams,carryBeforeG:carryBefore,carryAfterG:carryAfter};
+  const result={edgeId:e.id,from:from.bodyId,to:to.bodyId,pressureDifferencePa:dp,rateGps,grams,carryBeforeG:carryBefore,carryAfterG:carryAfter};
+  if(view.pump){
+   const complianceDeltaJ=view.volumePerG*((to.pressurePa-from.pressurePa)*grams+.5*(from.stiffnessPaPerG+to.stiffnessPaPerG)*grams**2);
+   const pumpWorkUJ=Math.ceil(headPa*view.volumePerG*grams*1e6);
+   const hydraulicLossJ=pumpWorkUJ/1e6-complianceDeltaJ;
+   req(nat(pumpWorkUJ)&&Number.isFinite(hydraulicLossJ)&&hydraulicLossJ>=-1e-12,'hydraulic energy closure');
+   Object.assign(result,{headPa,basePressureDifferencePa:e.pressureDifferencePa,pumpWorkUJ,complianceDeltaJ,hydraulicLossJ:Math.max(0,hydraulicLossJ)});
+  }
+  return result;
  });
  // One native remesh per network sample; stable ordering for ties.
- const selected=candidates.reduce((best,c)=>c.grams>0&&(!best||c.grams>best.grams)?c:best,null);
- return {version:1,networkId,actorId:view.actorId,constituent:view.constituentIndex,physicalTimeS:view.physicalTimeS,elapsedS:dt,durationS,candidates,selected,unservedEdges:candidates.filter(c=>c.grams>0&&c!==selected).map(c=>c.edgeId)};
+ const ordered=view.pump?candidates.map((_,i)=>candidates[(i+view.ledger.samples)%candidates.length]):candidates;
+ const selected=view.pump?(ordered.find(c=>c.grams>0)??null):ordered.reduce((best,c)=>c.grams>0&&(!best||c.grams>best.grams)?c:best,null);
+ return {version:1,networkId,actorId:view.actorId,constituent:view.constituentIndex,physicalTimeS:view.physicalTimeS,elapsedS:dt,durationS,...(view.pump?{phase:view.phase,complianceEnergyBeforeJ:view.complianceEnergyJ,pumpWorkUJ:selected?.pumpWorkUJ??0}:{}),candidates,selected,unservedEdges:candidates.filter(c=>c.grams>0&&c!==selected).map(c=>c.edgeId)};
 }
 export function commitVascularSample(s,plan,transfer){
  const r=s.vascular.find(x=>x.networkId===plan.networkId);
@@ -84,6 +104,7 @@ export function commitVascularSample(s,plan,transfer){
  req(plan.selected?transfer&&transfer.grams===plan.selected.grams&&nat(transfer.workUJ):transfer===null,'material witness');
  r.fractions=plan.candidates.map(c=>({edgeId:c.edgeId,from:c.pressureDifferencePa>0?c.from:null,carryG:c.carryAfterG}));
  r.lastTimeS=s.mechanics.timeS;r.samples++;r.transportedG+=transfer?.grams??0;r.handlingWorkUJ+=transfer?.workUJ??0;
- return {contractVersion:1,...copy(plan),transfer,ledger:copy(r),pressureWorkStatus:'not modeled; existing material handling debit only',physicalTimeDeltaS:0};
+ if(plan.phase){const q=plan.selected;if(q){r.pumpWorkUJ+=q.pumpWorkUJ;r.complianceDeltaJ+=q.complianceDeltaJ;r.hydraulicLossJ+=q.hydraulicLossJ;r.edgeTransportG.find(e=>e.edgeId===q.edgeId).grams+=q.grams;}r.pumpSamples+=Number(plan.phase==='contraction');r.zeroFlowSamples=q?0:r.zeroFlowSamples+1;}
+ return {contractVersion:1,...copy(plan),transfer,ledger:copy(r),pressureWorkStatus:plan.phase?'declared compliance and pump head; hydraulic loss accounted, not thermalized':'not modeled; existing material handling debit only',physicalTimeDeltaS:0};
 }
 export const vascularisPort=Object.freeze({version:1,observe:observeVascularNetwork,plan:planVascularSample});

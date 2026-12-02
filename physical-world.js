@@ -192,6 +192,15 @@ function circulateMaterial(s,c){
  const q=plan.selected;let transfer=null;
  if(q){req(c.sourceShape&&c.targetShape,'vascular remesh required');transfer=growRestingAnatomy(s,{id:c.id,kind:'transfer-body-material',expectedRevision:c.expectedRevision,actor:plan.actorId,from:q.from,to:q.to,constituent:plan.constituent,grams:q.grams,phase:'liquid',purpose:'distribution',sourceShape:c.sourceShape,targetShape:c.targetShape},true,true);}
  else req(c.sourceShape===undefined&&c.targetShape===undefined,'no-flow sample has no remesh');
+ if(plan.phase){
+  const a=actor(s,plan.actorId),pumpUJ=plan.pumpWorkUJ;
+  req(nat(pumpUJ,1e15)&&a.workUJ>=pumpUJ,'pump work budget');
+  a.workUJ-=pumpUJ;a.spentUJ+=pumpUJ;
+  // Verify actual mass-driven compliance change, not merely the planned value.
+  const n=s.genesis.vascularPolicy.find(n=>n.id===plan.networkId),density=s.matter.materials[n.constituent].density;
+  const stored=n.compartments.reduce((sum,c)=>{const g=slot(s,c.bodyId).grams[n.constituent][1];return sum+.5*c.stiffnessPaPerG*(g-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2/(1000*density);},0);
+  req(Math.abs(stored-plan.complianceEnergyBeforeJ-(q?.complianceDeltaJ??0))<=1e-9*Math.max(1,stored,plan.complianceEnergyBeforeJ),'pump compliance witness');
+ }
  return commitVascularSample(s,plan,transfer);
 }
 // MET-09: keep the mechanical anatomy and ownership, suppress its motor authority.
