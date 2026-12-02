@@ -14,4 +14,13 @@ test('EQU-01–04: bounded reciprocal error targets reduce admitted hinge drift 
  const after=p.observe(s).joints[0];assert.ok(after.axisErrorRad<before.axisErrorRad*.5);assert.ok(after.anchorGapM<before.anchorGapM*.5);assert.ok(paid>0);assert.equal(s.actuators[0].spentUJ,paid);for(let i=0;i<3;i++)assert.ok(Math.abs(s.bodies.reduce((n,b)=>n+b.massKg*b.velocityMps[i],0))<1e-10);
 });
 test('EQU-04: insufficient correction funding refuses without changing original snapshot',()=>{const s=fixture(0),snap=JSON.stringify(s);assert.throws(()=>p.step(s,opts),/equilibrium work budget/);assert.equal(JSON.stringify(s),snap);});
-test('EQU-01: joint refusal names the actual constraint and preserves the cap',()=>{const s=fixture();s.bodies[1].orientation=[Math.cos(.1),0,0,Math.sin(.1)];assert.throws(()=>p.step(s,opts),/joint axis drift: j axis=.* cap=0.1/);});
+test('EQU-01: joint refusal names the actual constraint and preserves the cap',()=>{const s=fixture();s.bodies[1].orientation=[Math.cos(.06),0,0,Math.sin(.06)];assert.throws(()=>p.step(s,opts),/joint axis drift: j axis=.* cap=0.1/);});
+
+test('EQU-05: closed four-ball-joint loop converges from an admitted geometric perturbation',()=>{
+ let s=p.create({gravityMps2:z,bodies:[body('a',z),body('b',[.25,0,0]),body('c',[.25,.25,0]),body('d',[0,.25,0])],actuators:[{body:'a',maxForceN:100,maxTorqueNm:10,workUJ:1e7}]});
+ for(const [a,b] of [['a','b'],['b','c'],['c','d'],['d','a']])s=p.attachJoint(s,{ownerBody:'a',id:a+b,a,b,kind:'ball',contactIndex:0,maxForceN:100,maxTorqueNm:10,maxGapM:.02});
+ s.bodies[2].positionM[0]+=.001;s.bodies[2].positionM[1]+=.001;
+ const gap=x=>Math.max(...p.observe(x).joints.map(j=>j.anchorGapM)),initial=gap(s);let paid=0;
+ for(let i=0;i<30;i++){const o=p.step(s,opts);paid+=o.report.workUJ;assert.ok(Math.abs(o.report.closureJ)<1e-8);s=o.state;}
+ assert.ok(gap(s)<initial*.5);assert.equal(s.actuators[0].spentUJ,paid);for(let i=0;i<3;i++)assert.ok(Math.abs(s.bodies.reduce((n,b)=>n+b.massKg*b.velocityMps[i],0))<1e-9);
+});

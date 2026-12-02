@@ -1,4 +1,4 @@
-import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight,packedGripAvailable,continuumBoxSat,continuumClipFace,continuumProjectPair} from './nucleus-kernel.js';
+import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight,packedGripAvailable,continuumBoxSat,continuumClipFace,continuumProjectPair,continuumBatchBoxSat} from './nucleus-kernel.js';
 import {scalarDot3,wasmDot3Kernel,packDirectionalJacobian} from './numeric-kernel.js';
 import {convexData,prepareConvex,convexInverseI,convexRadius,convexPair} from './convex-world-geometry.js';
 // CONTACT oriented primitives: independent SI rigid-body geometry and impulse port.
@@ -63,7 +63,7 @@ function omega(b){return inverseI(b,b.angularMomentum);}
 function energy(b){return b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,omega(b));}
 function support(b,n){if(b.shape.kind==='sphere')return add(b.positionM,mul(n,b.shape.radiusM));return bodyAxes(b).reduce((p,a,i)=>{const s=dot(n,a);return add(p,mul(a,Math.abs(s)<1e-10?0:Math.sign(s)*b.shape.halfM[i]));},b.positionM.slice());}
 function radius(b,n){if(b[convexData])return convexRadius(b,n);if(b.shape.kind==='sphere')return b.shape.radiusM;if(acceleratorScope){const a=bodyAxes(b),h=b.shape.halfM;return ((0+h[0]*Math.abs(dot(n,a[0])))+h[1]*Math.abs(dot(n,a[1])))+h[2]*Math.abs(dot(n,a[2]));}return axes.reduce((s,a,i)=>s+b.shape.halfM[i]*Math.abs(dot(n,rotate(b.orientation,a))),0);}
-function geometry(a,b){
+function geometry(a,b,precomputed=null){
  const d=sub(b.positionM,a.positionM);
  if(a.shape.kind==='sphere'&&b.shape.kind==='sphere'){const l=norm(d),depth=a.shape.radiusM+b.shape.radiusM-l;if(depth<0)return null;check(l>1e-12,'coincident spheres');const n=unit(d);return {normal:n,depthM:depth,pointM:mul(add(support(a,n),support(b,mul(n,-1))),.5)};}
  if(a.shape.kind==='box'&&b.shape.kind==='sphere'){const c=geometry(b,a);return c&&{...c,normal:mul(c.normal,-1)};}
@@ -72,6 +72,7 @@ function geometry(a,b){
   const closest=ax.reduce((s,v,i)=>add(s,mul(v,Math.max(-b.shape.halfM[i],Math.min(b.shape.halfM[i],dot(rel,v))))),b.positionM.slice());
   const diff=sub(closest,a.positionM),l=norm(diff);if(l>a.shape.radiusM)return null;check(l>1e-12,'sphere centre inside box');const n=unit(diff);return {normal:n,depthM:a.shape.radiusM-l,pointM:mul(add(support(a,n),closest),.5)};
  }
+ if(precomputed){if(!precomputed.hit)return null;const n=precomputed.normal;return {normal:n,depthM:precomputed.value,pointM:mul(add(support(a,n),support(b,mul(n,-1))),.5)};}
  const aa=bodyAxes(a),bb=bodyAxes(b);
  const candidates=[...aa,...bb,...aa.flatMap(x=>bb.map(y=>cross(x,y)))];let best=null;
  if(acceleratorScope?.continuum){const q=continuumBoxSat(acceleratorScope.mode,d,aa,bb,a.shape.halfM,b.shape.halfM,candidates.filter(x=>norm(x)>=1e-10).map(unit),false);if(q){acceleratorScope.satCalls++;if(!q.hit)return null;best={normal:q.normal,depthM:q.value};return {...best,pointM:mul(add(support(a,best.normal),support(b,mul(best.normal,-1))),.5)};}}
@@ -146,8 +147,8 @@ function clipPolygon(poly,n,d){
  const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=dot(a,n)-d,db=dot(b,n)-d;
  if(da<=0)out.push(a);if((da<0&&db>0)||(da>0&&db<0))out.push(add(a,mul(sub(b,a),da/(da-db))));}return out;
 }
-function manifold(a,b){
- const c=geometry(a,b);if(!c)return [];
+function manifold(a,b,precomputed=null){
+ const c=geometry(a,b,precomputed);if(!c)return [];
  if(a.shape.kind!=='box'||b.shape.kind!=='box')return [c];
  const aa=bodyAxes(a),bb=bodyAxes(b);
  const alignment=ax=>Math.max(...ax.map(x=>Math.abs(dot(x,c.normal))));
@@ -298,11 +299,11 @@ function equilibriumBias(a,b,j,f,h,config){
 function jointRows(bs,joints,h,stats,charge,indices,equilibrium=null){
  const ids=indices??new Map(bs.map((b,i)=>[b.id,i])),rows=[];
  for(const j of joints??[]){charge(12);const i=ids.get(j.a),k=ids.get(j.b),a=bs[i],b=bs[k],f=articulatedJointFrame(a,b,j),n=f.axisWorld,ra=sub(f.pointM,a.positionM),rb=sub(f.pointM,b.positionM);
-  check(j.kind==='slider'?f.transverseGapM<=j.maxGapM:f.anchorGapM<=j.maxGapM,'joint anchor drift: '+j.id+' gap='+ (j.kind==='slider'?f.transverseGapM:f.anchorGapM)+' cap='+j.maxGapM);
-  if(n)check(f.axisErrorRad<=j.maxAxisErrorRad&&f.angleRad!==null,'joint axis drift: '+j.id+' axis='+f.axisErrorRad+' cap='+j.maxAxisErrorRad);
-  if(j.kind==='slider')check(Math.abs(f.angleRad)<=j.maxAxisErrorRad,'slider twist drift: '+j.id+' twist='+f.angleRad+' cap='+j.maxAxisErrorRad);
+  if(!(j.kind==='slider'?f.transverseGapM<=j.maxGapM:f.anchorGapM<=j.maxGapM))check(false,'joint anchor drift: '+j.id+' gap='+ (j.kind==='slider'?f.transverseGapM:f.anchorGapM)+' cap='+j.maxGapM);
+  if(n&&!(f.axisErrorRad<=j.maxAxisErrorRad&&f.angleRad!==null))check(false,'joint axis drift: '+j.id+' axis='+f.axisErrorRad+' cap='+j.maxAxisErrorRad);
+  if(j.kind==='slider'&&Math.abs(f.angleRad)>j.maxAxisErrorRad)check(false,'slider twist drift: '+j.id+' twist='+f.angleRad+' cap='+j.maxAxisErrorRad);
   const q=j.kind==='hinge'?f.angleRad:j.kind==='slider'?f.displacementM:null;
-  if(q!==null)check(q>=j.min-j.limitTolerance&&q<=j.max+j.limitTolerance,'joint limit drift: '+j.id+' coordinate='+q+' interval=['+j.min+','+j.max+'] tolerance='+j.limitTolerance);
+  if(q!==null&&!(q>=j.min-j.limitTolerance&&q<=j.max+j.limitTolerance))check(false,'joint limit drift: '+j.id+' coordinate='+q+' interval=['+j.min+','+j.max+'] tolerance='+j.limitTolerance);
   const st=stats.get(j.id);st.peakGapM=Math.max(st.peakGapM,j.kind==='slider'?f.transverseGapM:f.anchorGapM);st.peakAxisErrorRad=Math.max(st.peakAxisErrorRad,f.axisErrorRad??0);
   // Half of the torque allowance covers point-force moments, half direct couples.
   const arm=Math.max(norm(ra),norm(rb)),pointTorque=j.kind==='ball'?j.maxTorqueNm:j.maxTorqueNm*.5;
@@ -399,8 +400,8 @@ function islandSnapshot(bs,g,buffer=null){
 function stepRigidWorldCore(state,options,persistent=null,sweep=null){
  if(!sweep?.compiled&&(!sweep?.kernel||sweep.kernel==='reference'))return stepRigidWorldKernel(state,options,persistent,sweep);
  const previous=inertiaScope,priorNumeric=numericScope,priorAccel=acceleratorScope,scope={frames:new WeakMap(),hits:0,misses:0};
- const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,continuum:sweep.continuum,context:sweep.continuumContext?continuumContexts.get(sweep.continuumContext):null,persistentAxisHits:0,persistentInertiaHits:0,axisInvalidations:0,inertiaInvalidations:0,satCalls:0,clipCalls:0,projectionCalls:0,compiledScans:0,compiledFlights:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
- try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,compiledFlights:a.compiledFlights,...(a.continuum?{continuum:{satCalls:a.satCalls,clipCalls:a.clipCalls,projectionCalls:a.projectionCalls,persistentAxisHits:a.persistentAxisHits,persistentInertiaHits:a.persistentInertiaHits,axisInvalidations:a.axisInvalidations,inertiaInvalidations:a.inertiaInvalidations}}:{}),workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
+ const mode=sweep.kernel??'reference',numeric=mode==='reference'?null:{rows:0,wasm:mode==='wasm'?wasmDot3Kernel():null};inertiaScope=scope;numericScope=numeric;acceleratorScope=sweep.accelerator?{mode,continuum:sweep.continuum,geometryBatch:sweep.geometryBatch,batchCalls:0,batchPairs:0,context:sweep.continuumContext?continuumContexts.get(sweep.continuumContext):null,persistentAxisHits:0,persistentInertiaHits:0,axisInvalidations:0,inertiaInvalidations:0,satCalls:0,clipCalls:0,projectionCalls:0,compiledScans:0,compiledFlights:0,axes:new WeakMap(),axisHits:0,axisMisses:0,workspace:{allocations:0,samples:0,directBytes:0}}:null;
+ try{const o=stepRigidWorldKernel(state,options,persistent,sweep);o.report.compilation={primitiveFrameHits:scope.hits,primitiveFrameMisses:scope.misses,...(numeric?{kernel:mode,compiledDirectionalRows:numeric.rows}:{})};if(acceleratorScope){const a=acceleratorScope,w=a.workspace;o.report.accelerator={axisHits:a.axisHits,axisMisses:a.axisMisses,compiledScans:a.compiledScans,compiledFlights:a.compiledFlights,...(a.continuum?{continuum:{satCalls:a.satCalls,clipCalls:a.clipCalls,projectionCalls:a.projectionCalls,batchCalls:a.batchCalls,batchPairs:a.batchPairs,persistentAxisHits:a.persistentAxisHits,persistentInertiaHits:a.persistentInertiaHits,axisInvalidations:a.axisInvalidations,inertiaInvalidations:a.inertiaInvalidations}}:{}),workspaceAllocations:w.allocations,packedSamples:w.samples,directBytes:w.directBytes};}return o;}finally{inertiaScope=previous;numericScope=priorNumeric;acceleratorScope=priorAccel;}
 }
 function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={},persistent=null,sweep=null){
  check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);const indices=sweep?.bodyIndices;if(indices)check(indices instanceof Map&&indices.size===s.bodies.length&&s.bodies.every((b,i)=>indices.get(b.id)===i),'compiled body indices');
@@ -435,8 +436,9 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   if(acceleratorScope&&nativeFlightAvailable(acceleratorScope.mode)){s.bodies=compiledFreeFlight(s.bodies,h,s.gravityMps2,acceleratorScope.mode);acceleratorScope.compiledFlights++;}
   else s.bodies=s.bodies.map(b=>{if(b.fixed)return b;const extent=bodyExtent(b);if(!sweep)check((norm(b.velocityMps)+norm(s.gravityMps2)*h+norm(omega(b))*extent)*h<=.1*smallest,'travel guard');const r=acceleratorScope?freeStepNormalized(b[convexData]?b:normalize(b),h,s.gravityMps2,true):b[convexData]?freeStepNormalized(b,h,s.gravityMps2):rigidFreeStep(b,h,s.gravityMps2);return {...r.body,friction:b.friction,restitution:b.restitution};});
   freeDriftJ+=totalEnergy(s.bodies,s.gravityMps2)-start;
-  mark('flightMs');const cs=[],pairs=worldPairs(s.bodies,charge);
-  for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j];for(const c of (isConvexPair(a,b)?convexPair(a,b,charge).points:manifold(a,b))){check(c.depthM<=maxDepthFraction*Math.min(size(a),size(b)),'penetration guard');peakDepthM=Math.max(peakDepthM,c.depthM);const ra=sub(c.pointM,a.positionM),rb=sub(c.pointM,b.positionM),vn=dot(relative(a,b,ra,rb),c.normal);cs.push({i,j,...c,ra,rb,target:vn<-.1?-Math.min(a.restitution,b.restitution)*vn:0,jn:0,jt:zero(),mu:Math.sqrt(a.friction*b.friction),...(numericScope?{normalMass:compiledMass(a,b,ra,rb,c.normal)}:{})});}}
+  mark('flightMs');const cs=[],pairs=worldPairs(s.bodies,charge),batch=new Map();
+  if(acceleratorScope?.geometryBatch){const entries=[];for(let i=0;i<pairs.length;i++){const [x,y]=pairs[i],a=s.bodies[x],b=s.bodies[y];if(a.shape.kind!=='box'||b.shape.kind!=='box')continue;const aa=bodyAxes(a),bb=bodyAxes(b);entries.push({i,d:sub(b.positionM,a.positionM),aa,bb,ha:a.shape.halfM,hb:b.shape.halfM,candidates:[...aa,...bb,...aa.flatMap(x=>bb.map(y=>cross(x,y)))].filter(x=>norm(x)>=1e-10).map(unit)});}const out=continuumBatchBoxSat(acceleratorScope.mode,entries);if(out){acceleratorScope.batchCalls++;acceleratorScope.batchPairs+=entries.length;acceleratorScope.satCalls+=entries.length;out.forEach((v,i)=>batch.set(pairs[entries[i].i],v));}}
+  for(const pair of pairs){const [i,j]=pair;charge(16);const a=s.bodies[i],b=s.bodies[j];for(const c of (isConvexPair(a,b)?convexPair(a,b,charge).points:manifold(a,b,batch.get(pair)))){check(c.depthM<=maxDepthFraction*Math.min(size(a),size(b)),'penetration guard');peakDepthM=Math.max(peakDepthM,c.depthM);const ra=sub(c.pointM,a.positionM),rb=sub(c.pointM,b.positionM),vn=dot(relative(a,b,ra,rb),c.normal);cs.push({i,j,...c,ra,rb,target:vn<-.1?-Math.min(a.restitution,b.restitution)*vn:0,jn:0,jt:zero(),mu:Math.sqrt(a.friction*b.friction),...(numericScope?{normalMass:compiledMass(a,b,ra,rb,c.normal)}:{})});}}
   points+=cs.length;const ke=totalEnergy(s.bodies,s.gravityMps2);mark('contactsMs');
   if(persistent){
    const byPair=new Map();for(const x of cache){const key=JSON.stringify([x.a,x.b]);if(!byPair.has(key))byPair.set(key,[]);byPair.get(key).push(x);}

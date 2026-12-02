@@ -171,3 +171,11 @@ export function continuumProjectPair(mode,a,b,n,wa,wb,depth,slop){
  q.data.set([...a,...b,...n]);q.x.project_pair(q.start,wa,wb,depth,slop);
  req(q.data.every(Number.isFinite),'projection output');return [Array.from(q.data.subarray(0,3)),Array.from(q.data.subarray(3,6))];
 }
+
+export function continuumBatchBoxSat(mode,entries){
+ if(!entries.length)return [];
+ const q=geometryScratch(mode,'box_sat_batch',78*entries.length);if(!q)return null;
+ for(let i=0;i<entries.length;i++){const e=entries[i],at=78*i;req(e.candidates.length>0&&e.candidates.length<=15,'SAT candidates');q.data.set([...e.d,...e.aa.flat(),...e.bb.flat(),...e.ha,...e.hb,...e.candidates.flat()],at);q.data[at+76]=e.candidates.length;}
+ q.x.box_sat_batch(q.start,entries.length);
+ return entries.map((_,i)=>{const at=78*i,status=q.data[at+77];req(status===0||status===1,'batch SAT result');if(!status)return {hit:false};const value=q.data[at+72],normal=Array.from(q.data.subarray(at+73,at+76));req(Number.isFinite(value)&&normal.every(Number.isFinite),'finite SAT');return {hit:true,value,normal};});
+}

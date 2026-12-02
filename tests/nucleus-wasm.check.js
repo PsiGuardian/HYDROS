@@ -87,3 +87,18 @@ test('CON-07: shared SIMD linear memory, disjoint rows and native serial equalit
  assert.deepEqual(p.step(s,{...o,kernel:'nucleus-parallel'}).state,p.step(s,{...o,kernel:'nucleus-simd'}).state);
  }finally{pool.close();}
 });
+
+test('EQU-02/04: packed JS and serial WASM/SIMD correction paths agree within tolerances',()=>{
+ const {state,options}=createCompilerPopulation(1),o={...options,islands:false,exactSleep:false,accelerator:true,continuum:true,equilibrium:{gain:.1,maxLinearMps:.1,maxAngularRadps:1}};
+ const a=p.step(state,{...o,kernel:'nucleus'});for(const kernel of ['nucleus-wasm','nucleus-simd']){
+ const b=p.step(state,{...o,kernel});const e=compareEfficientiaStates(a.state,b.state);
+ assert.ok(e.positionM<1e-8&&e.velocityMps<1e-7&&e.orientationRad<1e-7&&e.angularMomentumKgM2ps<1e-7&&e.actuatorDebitUJ<=4,JSON.stringify(e));
+ assert.ok(Math.abs(b.report.closureJ)<1e-8);assert.equal(b.report.workUJ,b.state.actuators.reduce((n,a)=>n+a.spentUJ,0));assert.ok(b.report.receipts.some(r=>r.kind==='equilibrium'));
+ }
+});
+test('EQU-06: batched current box SAT preserves native result and sequential projection',()=>{
+ for(const n of [1,2,4]){const {state,options}=createCompilerPopulation(n),o={...options,islands:false,exactSleep:false,kernel:'nucleus-simd',accelerator:true,continuum:true},a=p.step(state,o),b=p.step(state,{...o,geometryBatch:true});
+ assert.deepEqual(b.state,a.state);assert.deepEqual(b.report.constraints,a.report.constraints);assert.equal(b.report.workUJ,a.report.workUJ);
+ assert.ok(b.report.execution.some(x=>x.accelerator.continuum.batchCalls>0&&x.accelerator.continuum.batchPairs>0));
+ }
+});

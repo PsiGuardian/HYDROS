@@ -120,3 +120,8 @@ __attribute__((export_name("project_pair"))) void project_pair(double *data,doub
  V n=load(data+6);double d=.8*max(0,depth-slop)/(wa+wb);
  store(data,sub(load(data),mul(n,d*wa)));store(data+3,add(load(data+3),mul(n,d*wb)));
 }
+
+// Independent current-position box tests; never batch sequential projections.
+__attribute__((export_name("box_sat_batch"))) void box_sat_batch(double *data,int count){
+ for(int i=0;i<count;i++){double *d=data+78*i;d[77]=box_sat(d,(int)d[76],0);}
+}

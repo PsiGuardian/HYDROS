@@ -7,9 +7,9 @@ const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
 const copy=x=>JSON.parse(JSON.stringify(x));
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>Math.hypot(...a);
 const v6=s=>({...s,version:6}),v7=s=>({...s,version:7});
-function validate(s){
- req(s?.version===8&&Array.isArray(s.joints)&&Array.isArray(s.grips)&&Array.isArray(s.actuators),'state');
- validateActuatedSnapshot(v6(s));validateArticulatedSnapshot(v7(s));
+function validateHeader(s){req(s?.version===8&&Array.isArray(s.joints)&&Array.isArray(s.grips)&&Array.isArray(s.actuators),'state');}
+function validate(s){validateHeader(s);validateActuatedSnapshot(v6(s));validateArticulatedSnapshot(v7(s));validateFunding(s);}
+function validateFunding(s){
  for(const j of s.joints){const a=s.actuators.find(a=>a.body===j.ownerBody);req(a&&j.initialUJ===0&&j.remainingUJ===0&&j.spentUJ===0,'joint funding binding');req(j.maxMotorEffort<=(j.kind==='hinge'?a.maxTorqueNm:j.kind==='slider'?a.maxForceN:0),'owner motor capacity');}
 }
 export function createCinematica(config){return {...act.create(config),version:8,joints:[]};}
@@ -47,7 +47,8 @@ export function stepCinematica(s,{contractions=[],topology=null,...options}={}){
  return {changeJ,workUJ,exportedWorkJ,receipts};}};
  const o=stepActuatedCore(v6(s),options,extension);const state={...o.state,version:8,joints:js};validate(state);return copy({state,report:o.report});
 }
-export function observeCinematica(s){validate(s);return {joints:joints.observe(v7(s)),grips:act.observe(v6(s)),actuators:copy(s.actuators)};}
+export function observeCinematica(s){validateHeader(s);const j=joints.observe(v7(s)),g=act.observe(v6(s));validateFunding(s);return {joints:j,grips:g,actuators:copy(s.actuators)};}
+function validatedJointFrames(s){validateHeader(s);validateActuatedSnapshot(v6(s));const frames=joints.observe(v7(s));validateFunding(s);return frames;}
 export function observeBalance(s,{bodyIds,supportIds}){
  validate(s);req(Array.isArray(bodyIds)&&bodyIds.length>0&&new Set(bodyIds).size===bodyIds.length&&Array.isArray(supportIds)&&new Set(supportIds).size===supportIds.length,'balance scope');
  const bs=bodyIds.map(id=>s.bodies.find(b=>b.id===id));req(bs.every(b=>b&&!b.fixed)&&supportIds.every(id=>s.bodies.some(b=>b.id===id&&b.fixed)),'balance bodies');
@@ -64,7 +65,7 @@ export function observeBalance(s,{bodyIds,supportIds}){
 import {convexWorldManifold as contact} from './rigid-contact.js';
 // Explicit sampled feedback from measured joint state. Never writes poses.
 export function feedbackContraction(s,options){
- validate(s);return feedbackMeasured(s,options,joints.observe(v7(s)),new Map());
+ return feedbackMeasured(s,options,validatedJointFrames(s),new Map());
 }
 function feedbackMeasured(s,{jointId,target,kp,kd,activationCostW,coactivation=0},frames,inertias){
  const j=s.joints.find(j=>j.id===jointId);req(j&&j.kind!=='ball'&&j.maxMotorEffort>0&&num(target,j.min,j.max)&&num(kp,0,1e8)&&num(kd,0,1e8)&&num(activationCostW,0,1e6)&&num(coactivation,0,.5),'feedback parameters');
@@ -79,7 +80,7 @@ function feedbackMeasured(s,{jointId,target,kp,kd,activationCostW,coactivation=0
  return {command:{jointId,positive:coactivation+Math.max(0,u),negative:coactivation+Math.max(0,-u),activationCostW},measurement:{coordinate:q,rate,error,unit:j.kind==='hinge'?'rad':'m',requestedEffort:raw,boundedEffort:effort,saturated:Math.abs(raw)>max}};
 }
 export function feedbackContractions(s,options){
- validate(s);req(Array.isArray(options)&&options.length<=32&&new Set(options.map(x=>x.jointId)).size===options.length,'feedback batch');
- const frames=joints.observe(v7(s)),inertias=new Map();return options.map(o=>feedbackMeasured(s,o,frames,inertias));
+ const frames=validatedJointFrames(s);req(Array.isArray(options)&&options.length<=32&&new Set(options.map(x=>x.jointId)).size===options.length,'feedback batch');
+ const inertias=new Map();return options.map(o=>feedbackMeasured(s,o,frames,inertias));
 }
 export const cinematicaPort=Object.freeze({version:1,create:createCinematica,attachGrip:attachCinematicaGrip,releaseGrip:releaseCinematicaGrip,attachJoint:attachCinematicaJoint,detachJoint:detachCinematicaJoint,step:stepCinematica,observe:observeCinematica,balance:observeBalance,feedback:feedbackContraction,feedbackBatch:feedbackContractions,compileTopology:compileCinematicaTopology});

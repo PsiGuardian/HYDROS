@@ -230,3 +230,5 @@ CON-08: dedicated same-run population, shared SIMD and prolonged gait qualificat
 CON-01–08: [measured qualification](CONTINUUM-VALIDATION.md), 1.178x four-step gain, shared SIMD validated, real-time unmet; both modes refuse after 14 of 16 target steps on native joint axis drift. No stable promotion or capacity increase.
 
 EQU-01–04: experimental error-target stabilization and owner-ledger funding; native guard details. See EQUILIBRIUM-v1.md.
+
+EQU-05–07: closed loop test, batched independent box SAT and observation validation deduplication. No global convergence claim.
