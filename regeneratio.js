@@ -51,7 +51,7 @@ export function recordDamage(s,vital,broken){
  }));
 }
 export function planRepair(s,c){
- req(keys(c,['id','kind','expectedRevision','actor','networkId','from','to','constituent','grams','sourceShape','targetShape'])&&nat(c.grams,1e9)&&c.grams>0,'repair declaration');
+ req(keys(c,['id','kind','expectedRevision','actor','networkId','from','to','constituent','grams','sourceShape','targetShape','jointAnchors'])&&nat(c.grams,1e9)&&c.grams>0,'repair declaration');
  const {d,r,allocation,a}=context(s,c.networkId,c.to);
  req(c.actor===a.id&&c.constituent===d.repairConstituent&&c.from!==c.to,'repair authority or constituent');
  req(r.damage>0&&c.grams<=Math.ceil(r.damage/d.repairPointsPerG),'repair quantity exceeds damage');

@@ -3,7 +3,7 @@ import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbati
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
 import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair} from './regeneratio.js';
 import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork} from './perfusio.js';
-import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample} from './vascularis.js';
+import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges} from './vascularis.js';
 import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
 import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {actuatedManipulationPort as act} from './actuated-manipulation.js';
@@ -12,7 +12,7 @@ import {convexHybridWorldPort as hybrid} from './hybrid-world.js';
 import {convexMassProperties} from './convex-contact.js';
 // Opt-in unified reduced physical domain. Material slots are authoritative for mobile mass.
 import {spatialMatterPort as matter,evaluateMixtureBond} from './spatial-matter.js';
-import {orientedWorldPort as rigid,orientedCandidates,rigidInertia,rigidManifold,mixedRigidInertia,mixedOrientedCandidates,convexWorldManifold} from './rigid-contact.js';
+import {orientedWorldPort as rigid,orientedCandidates,rigidInertia,rigidManifold,mixedRigidInertia,mixedOrientedCandidates,convexWorldManifold,articulatedJointFrame} from './rigid-contact.js';
 import {manipulationPort as manipulation,axialLinkPort as axial} from './manipulation.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS PHYSICAL WORLD: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
@@ -42,7 +42,7 @@ function audit(s){
  const m=matter.audit(s.matter);
  req(s.genesis?.materialModel===undefined||condensed(s),'material model');
  if(s.version===5){auditMetabolicLedger(s);auditVascularLedger(s);auditPerfusio(s);auditRegeneratio(s);auditAeternitas(s);auditPerturbatio(s);}
- else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined&&s.genesis?.regeneratioPolicy===undefined&&s.regeneration===undefined&&s.genesis?.aeternitasPolicy===undefined&&s.genesis?.perturbatioPolicy===undefined&&s.perturbations===undefined,'metabolism requires v5');
+ else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined&&s.genesis?.regeneratioPolicy===undefined&&s.regeneration===undefined&&s.genesis?.aeternitasPolicy===undefined&&s.genesis?.perturbatioPolicy===undefined&&s.perturbations===undefined&&s.vascularTopology===undefined,'metabolism requires v5');
  // Closed aggregate work ledger: reallocation changes individual initial
  // allocations, never the total issued at genesis. No implicit energy imports.
  if(s.version===5){
@@ -256,7 +256,7 @@ function remeshRestingBody(s,c){
 // No unrepresented momentum, chemical reaction, or live joint migration.
 function growRestingAnatomy(s,c,articulated=false,metabolic=false){
  req(s.version===5,'cinematica world required');
- req(Object.keys(c).every(k=>['id','kind','expectedRevision','actor','from','to','constituent','grams','sourceShape','targetShape',...(articulated?['jointLimits']:[]),...(metabolic?['phase','purpose']:[])].includes(k)),'growth command fields');
+ req(Object.keys(c).every(k=>['id','kind','expectedRevision','actor','from','to','constituent','grams','sourceShape','targetShape',...(articulated?['jointLimits','jointAnchors']:[]),...(metabolic?['phase','purpose']:[])].includes(k)),'growth command fields');
  const a=actor(s,c.actor),source=body(s,c.from),target=body(s,c.to);
  const ownFrom=actorOwnsBody(s,a.id,source.id),ownTo=actorOwnsBody(s,a.id,target.id);
  const scope=metabolic?(c.purpose==='intake'&&!actorForBody(s,source.id)&&ownTo||c.purpose==='distribution'&&ownFrom&&ownTo||c.purpose==='excretion'&&ownFrom&&!actorForBody(s,target.id)):(!actorForBody(s,source.id)||articulated&&ownFrom)&&ownTo;
@@ -317,16 +317,31 @@ function growRestingAnatomy(s,c,articulated=false,metabolic=false){
   };
   const limits=c.jointLimits??[];
   req(Array.isArray(limits)&&limits.length<=touchedJoints.length&&new Set(limits.map(x=>x.jointId)).size===limits.length&&limits.every(x=>x&&Object.keys(x).every(k=>['jointId','min','max','maxMotorEffort'].includes(k))&&touchedJoints.some(j=>j.id===x.jointId)),'growth joint limits');
+  const migrations=c.jointAnchors??[];
+  req(Array.isArray(migrations)&&migrations.length<=touchedJoints.length&&new Set(migrations.map(x=>x?.jointId)).size===migrations.length&&migrations.every(x=>x&&Object.keys(x).every(k=>['jointId','anchorALocalM','anchorBLocalM'].includes(k))&&touchedJoints.some(j=>j.id===x.jointId)&&[x.anchorALocalM,x.anchorBLocalM].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))),'growth anchor migration declaration');
   for(const j of touchedJoints){
+   const migration=migrations.find(x=>x.jointId===j.id),oldFrame=oldObs.joints.find(x=>x.id===j.id);
+   let migrationWitness=null;
+   if(migration){
+    const ba=changed.get(j.a)??body(s,j.a),bb=changed.get(j.b)??body(s,j.b);
+    req([ba,bb].every(b=>['sphere','box'].includes(b.shape.kind)),'migration primitive anchors');
+    req(localMargin(ba,migration.anchorALocalM)>=-1e-8&&localMargin(bb,migration.anchorBLocalM)>=-1e-8,'migration anchor leaves material');
+    const proposedJoint={...j,anchorALocalM:copy(migration.anchorALocalM),anchorBLocalM:copy(migration.anchorBLocalM)},f=articulatedJointFrame(ba,bb,proposedJoint);
+    const da=sub(f.anchorAWorldM,oldFrame.anchorAWorldM),db=sub(f.anchorBWorldM,oldFrame.anchorBWorldM);
+    req(norm(da)<=.05&&norm(db)<=.05&&norm(sub(da,db))<=1e-10,'migration requires equal world displacement');
+    access(a,{positionM:f.anchorAWorldM},{positionM:f.anchorBWorldM});
+    migrationWitness={before:{anchorALocalM:copy(j.anchorALocalM),anchorBLocalM:copy(j.anchorBLocalM),anchorAWorldM:oldFrame.anchorAWorldM,anchorBWorldM:oldFrame.anchorBWorldM},worldDisplacementM:da};
+    j.anchorALocalM=proposedJoint.anchorALocalM;j.anchorBLocalM=proposedJoint.anchorBLocalM;
+   }
    anchor(j.a,j.anchorALocalM);anchor(j.b,j.anchorBLocalM);
    const patch=limits.find(x=>x.jointId===j.id),prior={min:j.min??null,max:j.max??null,maxMotorEffort:j.maxMotorEffort};
    if(patch){
     req(j.kind!=='ball'&&num(patch.min,j.min,0)&&num(patch.max,0,j.max)&&patch.min<patch.max&&num(patch.maxMotorEffort,0,j.maxMotorEffort),'growth may only tighten motor limits');
     j.min=patch.min;j.max=patch.max;j.maxMotorEffort=patch.maxMotorEffort;
    }
-   const f=oldObs.joints.find(x=>x.id===j.id),q=j.kind==='slider'?f.displacementM:j.kind==='hinge'?f.angleRad:null;
+   const f=migration?articulatedJointFrame(changed.get(j.a)??body(s,j.a),changed.get(j.b)??body(s,j.b),j):oldFrame,q=j.kind==='slider'?f.displacementM:j.kind==='hinge'?f.angleRad:null;
    req((j.kind==='slider'?f.transverseGapM:f.anchorGapM)<=j.maxGapM&&(j.kind==='ball'||f.axisErrorRad<=j.maxAxisErrorRad&&f.angleRad!==null&&q>=j.min-j.limitTolerance&&q<=j.max+j.limitTolerance),'growth joint frame inadmissible');
-   jointChanges.push({jointId:j.id,anchorAWorldM:f.anchorAWorldM,anchorBWorldM:f.anchorBWorldM,anchorALocalM:j.anchorALocalM,anchorBLocalM:j.anchorBLocalM,before:prior,after:{min:j.min??null,max:j.max??null,maxMotorEffort:j.maxMotorEffort}});
+   jointChanges.push({jointId:j.id,...(migrationWitness?{migration:migrationWitness}:{}),anchorAWorldM:f.anchorAWorldM,anchorBWorldM:f.anchorBWorldM,anchorALocalM:j.anchorALocalM,anchorBLocalM:j.anchorBLocalM,before:prior,after:{min:j.min??null,max:j.max??null,maxMotorEffort:j.maxMotorEffort}});
   }
   for(const g of touchedGrips.filter(g=>g.status==='active')){
    anchor(g.a,g.anchorALocalM,true);anchor(g.b,g.anchorBLocalM,true);
@@ -415,6 +430,14 @@ function stepWorld(state,command){
   r=settleRepair(s,command,plan,transfer);
  }
  else if(command.kind==='emit-psi-pulse')r=issuePerturbation(s,command);
+ else if(command.kind==='reconfigure-vascular-network'){
+  req(s.version===5,'cinematica world required');
+  const before=energy(s),a=actor(s,command.actor),n=s.genesis.vascularPolicy?.find(n=>n.id===command.networkId);
+  req(n&&n.actorId===a.id&&n.compartments.every(c=>zero(body(s,c.bodyId).velocityMps)&&zero(body(s,c.bodyId).angularMomentum)),'reconfiguration requires resting owned network');
+  r=reconfigureVascularEdges(s,command);
+  for(const e of r.edgesAfter){const x=body(s,e.a),y=body(s,e.b);access(a,x,y);const points=convexWorldManifold(x,y);req(points.length&&points.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'reconfiguration requires confirmed contact');}
+  req(energy(s)===before,'reconfiguration mechanical energy closure');
+ }
  else if(command.kind==='allocate-regional-work')r=allocateRegionalWork(s,command);
  else if(command.kind==='circulate-material')r=circulateMaterial(s,command);
  else if(command.kind==='transfer-body-material')r=convertIntakeLot(s,command,growRestingAnatomy(s,command,true,true));

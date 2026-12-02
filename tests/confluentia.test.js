@@ -245,3 +245,14 @@ test('CRE: isolated representation withdrawal preserves material, time and ledge
  cfg.matter.gravityMps2=10;const g=pw.create(cfg);assert.throws(()=>pw.step(g,cmd(g,'r','restitute-material',{actor:'three',body:'stock'})),/zero gravity/);
  const touching=growthFixture();assert.throws(()=>pw.step(touching,cmd(touching,'r','restitute-material',{actor:'one',body:'b'})),/separated stock/);
 });
+
+test('CRE: conservative anchor migration during growth preserves joint frame and material',()=>{
+ const s=articulatedGrowthFixture({hinge:true}),j=s.mechanics.joints[0],snap=JSON.stringify(s),a=j.anchorALocalM.map((x,i)=>x+(i===0?.01:0)),b=j.anchorBLocalM.map((x,i)=>x+(i===0?.01:0));
+ const c={...grow(s),kind:'grow-articulated-anatomy',jointAnchors:[{jointId:j.id,anchorALocalM:a,anchorBLocalM:b}]};
+ const r=pw.step(s,c),q=r.receipt.result.jointChanges[0];
+ assert.deepEqual(r.state.mechanics.joints[0].anchorALocalM,a);assert.deepEqual(r.state.mechanics.joints[0].anchorBLocalM,b);assert.ok(Math.abs(q.migration.worldDisplacementM[0]-.01)<1e-12);
+ assert.ok(Math.hypot(...q.anchorAWorldM.map((x,i)=>x-q.anchorBWorldM[i]))<1e-10);
+ assert.deepEqual(pw.audit(r.state).constituentG,pw.audit(s).constituentG);assert.equal(r.receipt.result.mechanicalEnergyChangeJ,0);assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
+ assert.throws(()=>pw.step(s,{...c,jointAnchors:[{jointId:j.id,anchorALocalM:a,anchorBLocalM:j.anchorBLocalM}]}),/equal world displacement/);
+ assert.equal(JSON.stringify(s),snap);
+});

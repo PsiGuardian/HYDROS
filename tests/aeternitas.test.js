@@ -88,3 +88,11 @@ test('AET: two independent regional rings in a common world, 64 samples, funded 
  const final=pw.audit(s);assert.equal(final.workRemainingUJ+final.workSpentUJ,initial.workRemainingUJ+initial.workSpentUJ);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
+
+test('AET: funded repair restores actual native wrench impulse without resetting nominal mechanics',()=>{
+ const s=setup({damage:500000}),force=state=>pw.step(state,cmd(state,'force-compare','advance',{durationS:.125,substeps:1,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[-1,0,0],torqueNm:z}]}));
+ const before=force(s).receipt.result.actuationReceipts.find(x=>x.body==='a'&&Array.isArray(x.impulseNs));
+ const repaired=pw.step(s,repair(s,'restore-force',10)).state,after=force(repaired).receipt.result.actuationReceipts.find(x=>x.body==='a'&&Array.isArray(x.impulseNs));
+ assert.ok(Math.abs(before.impulseNs[0]+.0625)<1e-12);assert.ok(Math.abs(after.impulseNs[0]+.125)<1e-12);
+ assert.equal(repaired.mechanics.actuators[0].maxForceN,s.mechanics.actuators[0].maxForceN);assert.deepEqual(pw.audit(repaired).constituentG,pw.audit(s).constituentG);
+});

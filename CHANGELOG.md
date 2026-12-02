@@ -2,7 +2,7 @@
 
 ## 1.4.0 — PERTURBATIO (main candidate)
 - Opt-in externally funded spatial pulse envelope, delayed propagation, reversible phase delay and vascular attenuation. No tissue energy deposition or direct damage.
-- Contact fixture corrections and new native replay tests; qualification pending.
+- Contact fixture corrections; conservative shared-displacement joint-anchor migration in growth/repair, logical vascular rewiring preserving ledgers, and actual native motor restoration comparison. Qualification pending.
 
 ## 1.3.0 — AETERNITAS (main candidate, qualification pending)
 - Opt-in reversible native motor command and vascular transport attenuation from REGENERATIO integrity; nominal limits retained and original requests validated before scaling. Powered equilibrium refused under impairment; passive mechanics unchanged.

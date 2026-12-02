@@ -50,3 +50,18 @@ test('PRT: insufficient external budget and malformed pulse are atomic refusals'
  assert.equal(JSON.stringify(s),snap);
  const corrupt=structuredClone(s);corrupt.perturbations.remainingUJ++;assert.throws(()=>pw.audit(corrupt),/external ledger/);
 });
+
+test('VAS: reconfigure resting ring, preserve accounts and perform reverse funded transfer',()=>{
+ let s=world();s=pw.step(s,cmd(s,'allocate-b','allocate-regional-work',{actor:'agent',networkId:'ring',bodyId:'b',direction:'allocate',workUJ:100000})).state;
+ const rev=(s,id)=>cmd(s,id,'reconfigure-vascular-network',{actor:'agent',networkId:'ring',edges:vas.observe(s,'ring').edges.map(e=>({edgeId:e.id,a:e.b,b:e.a}))});
+ const c=rev(s,'reverse'),snap=JSON.stringify(s),r=pw.step(s,c),v=vas.observe(r.state,'ring');
+ assert.equal(v.topologyRevision,1);assert.equal(v.edges[0].a,'b');assert.equal(v.edges[0].b,'a');assert.deepEqual(r.state.matter,s.matter);assert.deepEqual(r.state.perfusion,s.perfusion);
+ assert.throws(()=>pw.step(s,{...c,edges:c.edges.map((e,i)=>i===0?{...e,b:e.a}:e)}),/edge law/);
+ assert.equal(JSON.stringify(s),snap);assert.ok(pw.step(r.state,c).retry);
+ const n=tick(r.state,0).state,p=vas.plan(n,'ring'),q=p.selected;assert.equal(q.from,'b');assert.equal(q.to,'a');assert.ok(q.grams>0&&q.pumpWorkUJ>0);
+ assert.throws(()=>pw.step(n,rev(n,'late')),/sample boundary/);
+ const m=pw.step(n,cmd(n,'flow','circulate-material',{networkId:'ring',sourceShape:shape(50-q.grams),targetShape:shape(50+q.grams)})).state;
+ const back=pw.step(m,rev(m,'back')),after=vas.observe(back.state,'ring');
+ assert.equal(after.topologyRevision,2);assert.equal(after.ledger.transportedG,q.grams);assert.equal(after.ledger.pumpWorkUJ,q.pumpWorkUJ);
+ assert.deepEqual(back.state.matter,m.matter);assert.deepEqual(back.state.perfusion,m.perfusion);assert.deepEqual(pw.restore(pw.checkpoint(back.state)),back.state);
+});

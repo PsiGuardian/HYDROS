@@ -10,7 +10,11 @@ const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 const keys=(x,allowed)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>allowed.includes(k));
 const copy=x=>JSON.parse(JSON.stringify(x));
 function declarations(s){
- const p=s.genesis?.vascularPolicy;
+ const base=s.genesis?.vascularPolicy;
+ const overrides=s.vascularTopology??[];
+ req(Array.isArray(overrides)&&overrides.length<=32&&new Set(overrides.map(r=>r.networkId)).size===overrides.length,'topology overrides');
+ for(const r of overrides){const n=base?.find(x=>x.id===r.networkId);req(keys(r,['networkId','topologyRevision','edges'])&&n&&nat(r.topologyRevision,1024)&&r.topologyRevision>0&&Array.isArray(r.edges)&&r.edges.length===n.edges.length&&r.edges.every((e,i)=>keys(e,['id','a','b','conductanceGPerPaS','maxRateGps'])&&e.id===n.edges[i].id&&e.conductanceGPerPaS===n.edges[i].conductanceGPerPaS&&e.maxRateGps===n.edges[i].maxRateGps),'topology identity and law');}
+ const p=base?.map(n=>{const r=overrides.find(x=>x.networkId===n.id);return r?{...n,edges:r.edges}:n;});
  req(s.version===5&&s.genesis.materialModel==='condensed-rigid-v1'&&Array.isArray(p)&&p.length<=32&&new Set(p.map(n=>n.id)).size===p.length,'network policy');
  const used=new Set();
  for(const n of p){
@@ -43,7 +47,7 @@ function declarations(s){
 }
 export function createVascularLedger(s){return declarations(s).map(n=>({networkId:n.id,lastTimeS:s.mechanics.timeS,samples:0,transportedG:0,handlingWorkUJ:0,fractions:n.edges.map(e=>({edgeId:e.id,from:null,carryG:0})),...(n.pump?{pumpWorkUJ:0,hydraulicLossJ:0,complianceDeltaJ:0,pumpSamples:0,edgeTransportG:n.edges.map(e=>({edgeId:e.id,grams:0})),zeroFlowSamples:0}: {})}));}
 export function auditVascularLedger(s){
- if(s.genesis?.vascularPolicy===undefined){req(s.vascular===undefined,'undeclared vascular state');return;}
+ if(s.genesis?.vascularPolicy===undefined){req(s.vascular===undefined&&s.vascularTopology===undefined,'undeclared vascular state');return;}
  const p=declarations(s);
  req(Array.isArray(s.vascular)&&s.vascular.length===p.length,'network ledger');
  for(let i=0;i<p.length;i++){
@@ -61,7 +65,8 @@ function compartment(s,n,c){
 }
 export function observeVascularNetwork(s,networkId){
  auditVascularLedger(s);
- const n=s.genesis.vascularPolicy?.find(x=>x.id===networkId);req(n,'network identity');
+ const n=declarations(s).find(x=>x.id===networkId);req(n,'network identity');
+ const topology=s.vascularTopology?.find(r=>r.networkId===networkId);
  const ledger=s.vascular.find(r=>r.networkId===networkId),compartments=n.compartments.map(c=>compartment(s,n,c));
  const map=new Map(compartments.map(c=>[c.bodyId,c]));
  const volumePerG=1/(1000*s.matter.materials[n.constituent].density);
@@ -77,7 +82,7 @@ export function observeVascularNetwork(s,networkId){
   const factorPPM=Math.floor(basePPM*(1000000-exposurePPM)/1000000);
   return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas||exposure?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*(factorPPM/1000000),effectiveMaxRateGps:e.maxRateGps*(factorPPM/1000000)}:{})};
  });
- return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
+ return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,...(topology?{topologyRevision:topology.topologyRevision}:{}),elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
 export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
@@ -123,3 +128,22 @@ export function commitVascularSample(s,plan,transfer){
  return {contractVersion:1,...copy(plan),transfer,ledger:copy(r),pressureWorkStatus:plan.phase?'declared compliance and pump head; hydraulic loss accounted, not thermalized':'not modeled; existing material handling debit only',physicalTimeDeltaS:0};
 }
 export const vascularisPort=Object.freeze({version:1,observe:observeVascularNetwork,plan:planVascularSample});
+
+// Reduced topological migration: reconnect existing compartments, retaining
+// edge identity and coefficients; no physical vessel or compartment created.
+export function reconfigureVascularEdges(s,c){
+ auditVascularLedger(s);
+ req(keys(c,['id','kind','expectedRevision','actor','networkId','edges']),'topology command');
+ const n=declarations(s).find(n=>n.id===c.networkId),r=s.vascular.find(r=>r.networkId===c.networkId);
+ req(n&&r&&n.actorId===c.actor,'network authority');
+ req(r.lastTimeS===s.mechanics.timeS,'reconfiguration requires sample boundary');
+ req(Array.isArray(c.edges)&&c.edges.length===n.edges.length&&c.edges.every((e,i)=>keys(e,['edgeId','a','b'])&&e.edgeId===n.edges[i].id),'topology edge declaration');
+ const edges=n.edges.map((e,i)=>({...e,a:c.edges[i].a,b:c.edges[i].b}));
+ req(edges.some((e,i)=>e.a!==n.edges[i].a||e.b!==n.edges[i].b),'unchanged topology');
+ const prior=s.vascularTopology?.find(x=>x.networkId===n.id),topologyRevision=(prior?.topologyRevision??0)+1;
+ const next={networkId:n.id,topologyRevision,edges};
+ s.vascularTopology=[...(s.vascularTopology??[]).filter(x=>x.networkId!==n.id),next];
+ const discardedFractionalDemand=copy(r.fractions);r.fractions=edges.map(e=>({edgeId:e.id,from:null,carryG:0}));
+ auditVascularLedger(s);
+ return {contractVersion:1,networkId:n.id,actorId:n.actorId,topologyRevision,edgesBefore:copy(n.edges),edgesAfter:copy(edges),discardedFractionalDemand,retainedTransportG:r.transportedG,retainedPumpWorkUJ:r.pumpWorkUJ??0,physicalTimeDeltaS:0,mechanicalEnergyChangeJ:0,model:'logical rewiring of existing contact-connected compartments, no vessel construction'};
+}
