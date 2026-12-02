@@ -64,7 +64,7 @@ test('AET: native opposing motor activations are attenuated before joint impulse
  assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
 });
 test('AET: two independent regional rings in a common world, 64 samples, funded transfers and replay',()=>{
- const cfg=structuredClone(setup({damage:500000,local:500000}).genesis),prefix=id=>'two-'+id,shift=p=>[p[0]+1,p[1],p[2]];
+ const cfg=structuredClone(setup({damage:500000,local:500000}).genesis),prefix=id=>'two-'+id,shift=p=>[p[0],p[1]+1,p[2]];
  const slots=cfg.matter.slots.map(x=>({...structuredClone(x),id:prefix(x.id),positionM:shift(x.positionM)}));
  const actors=cfg.matter.actors.map(x=>({...structuredClone(x),id:prefix(x.id),positionM:shift(x.positionM)}));
  const bodies=cfg.bodies.map(x=>({...structuredClone(x),id:prefix(x.id)}));
