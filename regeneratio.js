@@ -20,10 +20,12 @@ const capacity=d=>d.damageCapacity??MAX;
 const integrity=(d,r)=>Math.floor(MAX*(capacity(d)-r.damage)/capacity(d));
 function effectiveRegeneratioPolicy(s,networkId){
  const n=s.genesis?.regeneratioPolicy?.find(x=>x.networkId===networkId);if(!n)return null;
- const q=s.vascularPartitions?.find(x=>x.networkId===networkId);if(!q)return n;
- req(n.regions.some(r=>r.bodyId===q.bodyId),'partition integrity source');
- const caps=partitionInteger(MAX,regionalPartitionRatio(q));req(caps.every(x=>x>0),'positive integrity capacity');
- const regions=n.regions.flatMap(r=>r.bodyId===q.bodyId?partitionRegionalRecord(r,q,['initialDamage']).map((d,i)=>({...d,damageCapacity:caps[i]})):[r]);
+ let regions=n.regions;
+ for(const q of (s.vascularPartitions??[]).filter(x=>x.networkId===networkId)){
+  const parent=regions.find(r=>r.bodyId===q.bodyId);req(parent,'partition integrity source');
+  const caps=partitionInteger(capacity(parent),regionalPartitionRatio(q));req(caps.every(x=>x>0),'positive integrity capacity');
+  regions=regions.flatMap(r=>r.bodyId===q.bodyId?partitionRegionalRecord(r,q,['initialDamage']).map((d,i)=>({...d,damageCapacity:caps[i]})):[r]);
+ }
  req(regions.every(r=>nat(r.initialDamage,capacity(r))),'partition integrity law');
  return {...n,regions};
 }

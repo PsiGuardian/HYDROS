@@ -1,0 +1,2 @@
+# PHYSIOLOGIA B — recursive vascular subdivision candidate
+Native partition declarations now fold in network order. Effective PERFUSIO and REGENERATIO policy, integer demand clocks and damage capacities derive recursively from the immutable parent policy. Each native transaction still requires exact material and historical division, contact, pressure and energy closure. Fusion is restricted to reverse network partition order. No support for multifocus/branched topology partition. Candidate native tests are pending; no generalized qualification asserted.

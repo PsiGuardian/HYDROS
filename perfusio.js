@@ -20,26 +20,31 @@ function policies(s){
 }
 const policyFields=['initialWorkUJ','targetWorkUJ','vitalRateUJPerS'];
 const ledgerFields=['remainingUJ','allocatedUJ','releasedUJ','receivedUJ','exportedUJ','pumpSpentUJ','vitalSpentUJ','vitalDueUJ','unmetVitalUJ'];
-export function effectivePerfusioPolicy(s,networkId){
+export function effectivePerfusioPolicy(s,networkId,partitions=(s.vascularPartitions??[]).filter(x=>x.networkId===networkId)){
  const n=s.genesis?.perfusioPolicy?.find(x=>x.networkId===networkId);if(!n)return null;
- const q=s.vascularPartitions?.find(x=>x.networkId===networkId);if(!q)return n;
- req(n.regions.some(r=>r.bodyId===q.bodyId),'partition source policy');
- const regions=n.regions.flatMap(r=>{
+ let regions=n.regions;
+ for(const q of partitions){
+ req(regions.some(r=>r.bodyId===q.bodyId),'partition source policy');
+ regions=regions.flatMap(r=>{
   if(r.bodyId!==q.bodyId)return [r];
   if(!q.differentiation)return partitionRegionalRecord(r,q,policyFields);
   const d=validateDifferentiation(q.differentiation,r);
   return partitionRegionalRecord(r,q,['initialWorkUJ']).map((child,i)=>({...child,targetWorkUJ:d.targetWorkUJ[i],vitalRateUJPerS:d.vitalRateUJPerS[i]}));
  });
+ }
  req(regions.every(r=>bounded(r.initialWorkUJ,1e15)&&bounded(r.targetWorkUJ,1e15)&&r.targetWorkUJ>0&&bounded(r.vitalRateUJPerS,1e9)),'partition region policy');
  return {...n,regions};
 }
 function dueAt(s,n,d){
- const q=s.vascularPartitions?.find(x=>x.networkId===n.networkId&&(x.bodyId===d.bodyId||x.newBodyId===d.bodyId));
- if(!q)return Math.floor(s.mechanics.timeS*d.vitalRateUJPerS);
- const base=s.genesis.perfusioPolicy.find(x=>x.networkId===n.networkId).regions.find(r=>r.bodyId===q.bodyId);
- const total=Math.floor(s.mechanics.timeS*base.vitalRateUJPerS),ratio=regionalPartitionRatio(q),i=d.bodyId===q.bodyId?0:1;
- if(q.differentiation)return differentiatedCumulative(total,Math.floor(q.splitTimeS*base.vitalRateUJPerS),ratio,q.differentiation.vitalRateUJPerS)[i];
- return partitionCumulative(total,ratio)[i];
+ const base=s.genesis.perfusioPolicy.find(x=>x.networkId===n.networkId),clocks=new Map(base.regions.map(r=>[r.bodyId,t=>Math.floor(t*r.vitalRateUJPerS)]));
+ for(const q of (s.vascularPartitions??[]).filter(x=>x.networkId===n.networkId)){
+  const parent=clocks.get(q.bodyId),ratio=regionalPartitionRatio(q);req(parent,'parent demand clock');
+  const split=t=>q.differentiation?differentiatedCumulative(parent(t),parent(q.splitTimeS),ratio,q.differentiation.vitalRateUJPerS):partitionCumulative(parent(t),ratio);
+  // Before the split instant only homogeneous historical attribution exists.
+  const historical=t=>q.differentiation&&t<q.splitTimeS?partitionCumulative(parent(t),ratio):split(t);
+  clocks.set(q.bodyId,t=>historical(t)[0]);clocks.set(q.newBodyId,t=>historical(t)[1]);
+ }
+ return clocks.get(d.bodyId)(s.mechanics.timeS);
 }
 export function migratePerfusioPartition(s,q,merge=false){
  const l=s.perfusion?.find(n=>n.networkId===q.networkId);if(!l)return null;

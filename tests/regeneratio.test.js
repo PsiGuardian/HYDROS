@@ -253,3 +253,30 @@ test('ORG-10: differentiated native anatomy sustains 64 funded circulating sampl
  assert.equal(g.classification,'differentiated-functional-candidate');assert.equal(g.bodyIds.length,5);assert.equal(g.transportedGHistorical,transportedG);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
+
+test('PHY-02: recursive vascularized secondary divisions conserve pressure, work, integrity and the parent demand clock',()=>{
+ const cfg=structuredClone(differentiationFixture().genesis);
+ cfg.vascularPolicy[0].compartments.forEach(c=>c.minG=20);
+ let s=pw.create(cfg);const original=pw.audit(s),first=difSplit(s);delete first.partitionRatio;
+ // Divide along the ring direction; then split the original child again.
+ s=pw.step(s,first).state;
+ const second={...difSplit(s),id:'phy-subsplit',bodyId:'b',newBodyId:'grandchild',seamJointId:'grandseam',axis:2,vascularPartition:{networkId:'ring',seamEdgeId:'grandflow',childEdgeIds:['seam-flow'],conductanceGPerPaS:.1,maxRateGps:100}};
+ // Equal division is exact: 50 g / 2 / 2 is not integral, so choose
+ // an original 48 g compartment, with consistent remesh at genesis.
+ assert.throws(()=>pw.step(s,{...second,partitionRatio:{numerator:1,denominator:2}}),/nonintegral homogeneous partition/);
+ const revised=structuredClone(cfg);const slot=revised.matter.slots.find(x=>x.id==='b');slot.grams[1][1]=48;
+ revised.bodies.find(b=>b.id==='b').shape={kind:'box',halfM:[.05,.0524,.05]};
+ s=pw.create(revised);const before=pw.audit(s);
+ s=pw.step(s,{...first,expectedRevision:s.revision}).state;
+ s=pw.step(s,{...second,expectedRevision:s.revision,partitionRatio:{numerator:1,denominator:2}}).state;
+ const v=vas.observe(s,'ring'),p=prf.observe(s,'ring'),g=reg.observe(s,'ring');
+ assert.equal(v.compartments.length,6);assert.equal(v.compartmentPartitions.length,2);
+ assert.deepEqual(v.compartments.filter(x=>['b','grandchild','child'].includes(x.bodyId)).map(x=>x.liquidG),[12,12,24]);
+ assert.deepEqual(p.regions.filter(x=>['b','grandchild','child'].includes(x.bodyId)).map(x=>x.remainingUJ),[2500,2500,5000]);
+ assert.deepEqual(g.regions.filter(x=>['b','grandchild','child'].includes(x.bodyId)).map(x=>x.damageCapacity),[250000,250000,500000]);
+ const snap=JSON.stringify(s);assert.throws(()=>pw.step(s,cmd(s,'bad-merge','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})),/descendant partitions closed/);assert.equal(JSON.stringify(s),snap);
+ s=pw.step(s,cmd(s,'phy-merge-grand','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'grandchild',seamJointId:'grandseam'})).state;
+ s=pw.step(s,cmd(s,'phy-merge-child','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})).state;
+ assert.deepEqual(pw.audit(s).constituentG,before.constituentG);assert.equal(pw.audit(s).workRemainingUJ,before.workRemainingUJ);
+ assert.equal(vas.observe(s,'ring').compartments.length,4);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
