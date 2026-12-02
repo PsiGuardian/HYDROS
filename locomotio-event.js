@@ -108,6 +108,7 @@ function validateStabilitas(s){
  if(c.homoeostasis){
   const k=c.homoeostasis;
   req(!c.incline&&num(k.captureGain,0,10)&&num(k.transferGain,0,10)&&num(k.headingGain,0,10)&&num(k.maxLateralTargetM,.001,.1)&&num(k.maxYawRad,.001,.5)&&Array.isArray(k.legs)&&k.legs.length===2,'homoeostasis config');
+  if(k.aequilibrium)req(num(k.aequilibrium.stanceYawScale,0,1),'aequilibrium config');
   const used=new Set(p.legs.flatMap(l=>[l.advance.jointId,l.lift.jointId]));
   for(const l of k.legs)for(const kind of ['lateral','yaw']){
    const t=l?.[kind],j=data.obs.joints.find(j=>j.id===t?.jointId),bound=kind==='lateral'?k.maxLateralTargetM:k.maxYawRad;
@@ -148,23 +149,41 @@ function supportTarget(s,i,raised){
  return p.extensionM+(both?offset:Math.min(0,offset));
 }
 // Experimental lateral and yaw tracks; only native motor targets are emitted.
+// Support geometry is a native observation, not an imposed balance constraint.
+function aequilibriumSupport(s){
+ const e=s.event,p=e.profile,feet=s.lastFeet;
+ const ids=feet?p.feet.filter((id,i)=>feet[i].meanVerticalReactionN>p.supportN):p.feet;
+ if(!ids.length)return {supportHullXZ:[],captureMarginM:null,captureXZ:null};
+ const b=cin.balance(e.mechanics,{bodyIds:ids,supportIds:[p.floorId]});
+ const d=direction(s),floor=e.mechanics.bodies.find(x=>x.id===p.floorId),height=Math.max(.05,d.centreOfMassM[1]-floor.positionM[1]-floor.shape.halfM[1]);
+ const mobile=e.mechanics.bodies.filter(x=>!x.fixed),mass=mobile.reduce((a,x)=>a+x.massKg,0);
+ const vx=mobile.reduce((a,x)=>a+x.massKg*x.velocityMps[0],0)/mass,omega=Math.sqrt(-e.mechanics.gravityMps2[1]/height);
+ const q=[d.centreOfMassM[0]+vx/omega,d.centreOfMassM[2]+d.lateralVelocityMps/omega],h=b.supportHullXZ;
+ const margin=h.length<3?null:Math.min(...h.map((a,i)=>{const z=h[(i+1)%h.length],dx=z[0]-a[0],dz=z[1]-a[1];return (dx*(q[1]-a[1])-dz*(q[0]-a[0]))/Math.hypot(dx,dz);}));
+ return {supportHullXZ:h,captureMarginM:margin,captureXZ:q};
+}
 function homoeostasisTargets(s){
  const k=s.config.homoeostasis;if(!k)return [];
  const e=s.event,d=direction(s),floor=e.mechanics.bodies.find(b=>b.id===e.profile.floorId);
  const height=d.centreOfMassM[1]-floor.positionM[1]-floor.shape.halfM[1];
  const omega=Math.sqrt(-e.mechanics.gravityMps2[1]/Math.max(height,.05));
  const capture=d.lateralOffsetM+d.lateralVelocityMps/omega;
- const active=s.mode==='gait'&&['unload','lift','advance'].includes(e.phase);
+ const active=s.mode==='gait'&&['unload','lift','advance'].includes(e.phase),a=k.aequilibrium,support=a?aequilibriumSupport(s):null;
  return k.legs.flatMap((l,i)=>{
   const swing=active&&i===e.swing;
-  const lateral=clamp(swing?k.captureGain*capture:-k.transferGain*capture,-k.maxLateralTargetM,k.maxLateralTargetM);
-  const yaw=clamp(-k.headingGain*(d.headingRad??0),-k.maxYawRad,k.maxYawRad);
+  let raw=swing?k.captureGain*capture:-k.transferGain*capture;
+  if(a&&support.captureXZ&&support.supportHullXZ.length>=3&&!swing){
+   const zs=support.supportHullXZ.map(p=>p[1]),mid=(Math.min(...zs)+Math.max(...zs))/2;
+   raw=-k.transferGain*(support.captureXZ[1]-mid);
+  }
+  const lateral=clamp(raw,-k.maxLateralTargetM,k.maxLateralTargetM);
+  const yaw=clamp(-k.headingGain*(d.headingRad??0)*(a&&!swing?a.stanceYawScale:1),-k.maxYawRad,k.maxYawRad);
   return [{...l.lateral,target:lateral},{...l.yaw,target:yaw}];
  });
 }
 function homoeostasisDiagnostic(s,feet,measurements,i){
  const e=s.event,p=e.profile,f=feet[i],d=direction(s);
- return {swingFootId:p.feet[i],clearanceM:f.clearanceM,clearanceMarginM:f.clearanceM-p.advanceClearanceM,loadMarginN:p.unloadN-f.meanVerticalReactionN,stanceMarginN:feet[1-i].meanVerticalReactionN-p.supportN,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps,tracks:measurements.filter(m=>s.config.homoeostasis.legs.some(l=>[l.lateral.jointId,l.yaw.jointId].includes(m.jointId)))};
+ return {swingFootId:p.feet[i],clearanceM:f.clearanceM,clearanceMarginM:f.clearanceM-p.advanceClearanceM,loadMarginN:p.unloadN-f.meanVerticalReactionN,stanceMarginN:feet[1-i].meanVerticalReactionN-p.supportN,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps,tracks:measurements.filter(m=>s.config.homoeostasis.legs.some(l=>[l.lateral.jointId,l.yaw.jointId].includes(m.jointId))),...(s.config.homoeostasis.aequilibrium?{support:aequilibriumSupport(s)}:{})};
 }
 function stabilitasTargets(s){
  const e=s.event,p=e.profile,forward=['advance','land','settle'].includes(e.phase),raised=['unload','lift','advance'].includes(e.phase);
