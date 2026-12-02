@@ -24,3 +24,6 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le dÃ
 - Reduced Darcy infiltration and separate analytic fixed-pressure enthalpy/phase reference; exact-work aggregate guard, bond reservation correction, benchmark commands and CI workflow.
 
 - Release hardening: state schema and identity validation, pure-liquid gravity flow admission, aggregate spring timestep guard, checkpoint replay witness, enthalpy resolution checks.
+
+## Unreleased â€” CONTACT consolidation
+- Linear continuous time-of-impact queries for spheres and nonrotating oriented cuboids; contact constraint residual diagnostics and stack refinement regression. No world CCD integration or stable release claim.

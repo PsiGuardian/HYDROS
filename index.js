@@ -67,3 +67,5 @@ export * from './manipulation.js';
 export * from './physical-world.js';
 
 export * from './thermophase.js';
+
+export * from './linear-ccd.js';

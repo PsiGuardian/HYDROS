@@ -117,3 +117,6 @@ Base : tag v1.1.0, commit 8d496f91dce407841ceece52226e3d1e3fcb6f5d. Les primitiv
 CONTACT → MANIPULATION → TERRAIN et CONSTITUTIVE → HYDRAULICS et THERMOPHASE → TOPOLOGY → MECHANISMS → ADAPTIVE → PHYSICAL WORLD. Les premières liaisons et le banc d’essai intégré évoluent en parallèle ; la performance et les tests commencent dès CONTACT. Les tâches physiologiques sont un axe distinct, sans changement de leur feuille de route. Les jalons intermédiaires ne sont pas validés par un simple changement de numéro. Aucun délai calendaire n’est affirmé.
 
 Total : 44 tâches de jalons, 5 transversales et 5 physiologiques. Publication directe sur main, incréments contrôlés et tests avant release stable. Aucun code ni version modifié par ce document.
+
+## Consolidation increment
+C-01: linear TOI query added (world integration, angular/accelerated CCD remain open). C-03/C-04: residual diagnostics and stack refinement fixture added; full coupled friction validation and collapse benchmarks remain open. C-02 remains open. See ORIENTED-WORLD.md.

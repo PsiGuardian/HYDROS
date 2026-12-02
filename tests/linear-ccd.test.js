@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {linearCCDPort as p} from '../index.js';
+const body=(id,positionM,shape,extra={})=>({id,positionM,shape,fixed:false,massKg:1,orientation:[1,0,0,0],velocityMps:[0,0,0],angularMomentum:[0,0,0],...extra});
+const sphere=(id,pos,extra={})=>body(id,pos,{kind:'sphere',radiusM:.01},extra);
+const box=(id,pos,halfM,extra={})=>body(id,pos,{kind:'box',halfM},extra);
+const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-9,x+' != '+y);
+test('CCD: fast sphere passes through endpoint samples but has first impact',()=>{const a=sphere('a',[-1,0,0],{velocityMps:[100,0,0]}),b=sphere('b',[0,0,0]);const o=p.timeOfImpact(a,b,.02);assert.equal(o.status,'impact');near(o.timeS,.0098);assert.deepEqual(p.timeOfImpact(b,a,.02),o);});
+test('CCD: thin wall and rounded corner reject expanded-AABB false positive',()=>{const a=sphere('a',[-1,0,0],{velocityMps:[100,0,0]}),b=box('b',[0,0,0],[.001,.1,.1],{fixed:true});near(p.timeOfImpact(a,b,.02).timeS,.00989);const miss=sphere('m',[-1,.109,.109],{velocityMps:[100,0,0]});assert.equal(p.timeOfImpact(miss,b,.02).status,'clear');});
+test('CCD: grazing, initial overlap and receding spheres',()=>{const a=sphere('a',[-1,.02,0],{velocityMps:[100,0,0]}),b=sphere('b',[0,0,0]);near(p.timeOfImpact(a,b,.02).timeS,.01);assert.equal(p.timeOfImpact(sphere('c',[.01,0,0]),b,1).status,'initial-contact');assert.equal(p.timeOfImpact(sphere('d',[1,0,0],{velocityMps:[1,0,0]}),b,1).status,'clear');});
+test('CCD: translating rotated cuboids and unsupported angular motion',()=>{const a=box('a',[-2,0,0],[.5,.25,.25],{velocityMps:[2,0,0],orientation:[Math.SQRT1_2,0,0,Math.SQRT1_2]}),b=box('b',[0,0,0],[.5,.5,.5]);near(p.timeOfImpact(a,b,1).timeS,.625);assert.throws(()=>p.timeOfImpact({...a,angularMomentum:[0,0,1]},b,1),/rotating box/);});
+test('CCD: Galilean translation invariance and pure inputs',()=>{const a=sphere('a',[-1,0,0],{velocityMps:[10,0,0]}),b=sphere('b',[0,0,0]);const s=JSON.stringify([a,b]);const t=p.timeOfImpact(a,b,.2);near(t.timeS,p.timeOfImpact({...a,velocityMps:[15,0,0]},{...b,velocityMps:[5,0,0]},.2).timeS);assert.equal(JSON.stringify([a,b]),s);});
