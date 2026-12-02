@@ -31,3 +31,16 @@ test('TRF: moving body, vascular region, primary and raw material topology refus
  const s=fixture(),before=JSON.stringify(s);assert.throws(()=>pw.step(s,{...split(s),bodyId:'a'}),/resting unreserved secondary/);
  assert.throws(()=>pw.step(s,cmd(s,'raw','matter',{operation:{kind:'split-bulk',actor:'agent',slot:'b',otherId:'new'}})),/bulk topology requires/);assert.equal(JSON.stringify(s),before);
 });
+
+test('TRF: nonzero common translation and mixed solid/liquid stock retain actual momentum and energy',()=>{
+ const cfg=structuredClone(fixture().genesis),reg=HydrosMaterials.restore(cfg.matter.registry);
+ reg.registerSubstance({id:'water',revision:1,properties:{density:{value:1000,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
+ cfg.matter.registry=reg.snapshot();cfg.matter.materials.push({ref:{id:'water',revision:1},latentUJPerG:null});
+ cfg.matter.slots=cfg.matter.slots.map(x=>({...x,grams:x.id==='b'?[[15626,0,0],[0,7812,0]]:[[31250,0,0],[0,0,0]]}));
+ cfg.bodies=cfg.bodies.map(b=>({...b,velocityMps:[.25,0,.125]}));
+ const s=joints(pw.create(cfg)),a=pw.step(s,split(s)),r=a.receipt.result;
+ assert.ok(r.momentumBeforeKgMps[0]>0);assert.ok(Math.hypot(...r.angularMomentumBeforeKgM2ps)>0);
+ assert.ok(Math.hypot(...r.momentumDeltaKgMps)<1e-10);assert.ok(Math.hypot(...r.angularMomentumDeltaKgM2ps)<1e-10);assert.ok(Math.abs(r.mechanicalEnergyChangeJ)<1e-10);
+ assert.deepEqual(a.state.matter.slots.find(x=>x.id==='child-1').grams,[[7813,0,0],[0,3906,0]]);
+ const b=pw.step(a.state,merge(a.state));assert.deepEqual(b.state.mechanics.bodies,s.mechanics.bodies);assert.deepEqual(b.state.matter.slots,s.matter.slots);assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+});

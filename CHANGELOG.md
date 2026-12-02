@@ -2,7 +2,7 @@
 
 ## 1.5.0 — TRANSFIGURATIO (main candidate)
 - Native conservative equal subdivision and inverse fusion of resting secondary axis-aligned anatomical boxes, with native seam joint and world-anchor preservation, audited spatial stock partition, identity history and replay.
-- No vascular region split or moving topology yet; candidate qualification pending.
+- Common nonrotating translation and mixed solid/liquid partition supported; no vascular region split or differential/rotational motion yet; candidate qualification pending.
 
 ## 1.4.0 — PERTURBATIO (main candidate)
 - Opt-in externally funded spatial pulse envelope, delayed propagation, reversible phase delay and vascular attenuation. No tissue energy deposition or direct damage.
