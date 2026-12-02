@@ -5,3 +5,6 @@ CMP-04: opt-in jointWarm retains preceding native substep linear/angular impulse
 
 
 CMP-08: common native world containing 1, 2, 4 or 8 independent five-body chains, 4 joints and one actuator ledger per chain, tested on one 4 ms actuation sample. Compare reference, scalar, WebAssembly and explicitly approximate jointWarm+residual modes; report errors, work, CPU/RSS and ledger closure. Whole four-step STABILITAS gait compares the three exact arithmetic modes, final full snapshot equality. These are isolated articulated fixtures, not a long population gait or civilisation benchmark.
+
+
+[Measured validation and remaining gates](COMPILATOR-VALIDATION.md). Historical compiler tests and benchmark preserved in their original files; rigid suite is tests/rigid-compiler.test.js.

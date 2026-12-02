@@ -194,3 +194,5 @@ CMP-01/02/03/05/07 initial increment: compact scratch, directional rows and mass
 CMP-04/06: optional bounded joint warm guesses within public step, energy nonincrease admission; residual-based island stopping with explicit dimensional tolerances. General persistent warm cache and rigorous bounds remain open.
 
 CMP-08: population scaling and whole-gait differential benchmark; bounded eight-chain fixture, independent funding; exact and approximate modes separated.
+
+CMP-01–08 measured results: [COMPILATOR-VALIDATION.md](COMPILATOR-VALIDATION.md). Exact arithmetic mode equivalence on measured fixtures; 1.61x whole-gait gain; active-chain warm/residual optimization negative result. No stable promotion.
