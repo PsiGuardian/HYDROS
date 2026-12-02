@@ -491,6 +491,12 @@ test('INS-02/03/04/05/06/08: actual joint loads accumulate reduced fatigue and r
  assert.deepEqual(removed.state.mechanics.bodies,maintained.mechanics.bodies);
  assert.deepEqual(v.audit(removed.state).constituentG,base.constituentG);assert.equal(v.audit(maintained).workRemainingUJ-v.audit(removed.state).workRemainingUJ,20000);
  assert.deepEqual(v.restore(v.checkpoint(removed.state)),removed.state);assert.equal(JSON.stringify(world),saved);
+ for(const kind of ['attach-joint','funded-attach-joint']){
+  const prior=JSON.parse(s.journal.find(j=>j.receipt.result.jointId==='ins-joint').command);
+  const retry={...prior,id:'ins-fresh-id-'+kind,kind,jointId:'fresh-'+kind,a:prior.b,b:prior.a,expectedRevision:removed.state.revision};
+  if(kind==='attach-joint'){delete retry.constitutiveMode;delete retry.fatigue;delete retry.connectorBodyId;delete retry.gripGroup;}
+  assert.throws(()=>v.step(removed.state,retry),/damaged material connection requires genuine replacement/);
+ }
  assert.throws(()=>v.step(world,{...cmd,gripGroup:'missing'}),/held connector required/);assert.equal(JSON.stringify(world),saved);
  const fragile=make(1e-6),failed=tick(fragile,0);
  assert.equal(failed.receipt.result.instrumentLoads[0].failed,true);assert.ok(!failed.state.mechanics.joints.some(j=>j.id==='ins-joint'));
@@ -600,3 +606,24 @@ test('ATT-10: composite instrument transmits measured loads through two passive 
 });
 
 test('ATT-07: abrasion eligibility respects native shape resolution and dose quantization',async()=>{const {wearFragmentBounds}=await import('../attritio.js');const r=wearFragmentBounds(2000,.05);assert.ok(r.minG>=40&&r.minG<=41);assert.equal(r.maxG,100);assert.ok(wearFragmentBounds(2000,.001).maxG<wearFragmentBounds(2000,.001).minG);});
+
+test('ATTRITIO consolidation: recursive native convex cutting and subsequent instrumented dynamics retain every stock',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const cut=(id,newBodyId,normalXYZ,offsetM,partitionRatio)=>({command:{id,kind:'cut-solid-body',actor:'agent',bodyId:'blank',newBodyId,cutMode:'convex-plane-v1',normalXYZ,offsetM,partitionRatio,toolBodyId:'b',gripGroup:'att-recut-tool'},witnesses:[{kind:'body-present',bodyId:newBodyId}]});
+ const plan={version:1,id:'att-recut',expectedRevision:0,maxDurationS:.002,budgets:[{actorId:'agent',maxWorkUJ:100000}],stages:[
+ {command:{id:'att-recut-stock',kind:'materialize-solid-stock',actor:'agent',slotId:'blank',shape:{kind:'box',halfM:[.05,.05,.05]}}},
+ {command:{id:'att-recut-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'att-recut-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}},
+ cut('att-recut-first','piece',[1,0,0],.01,{numerator:3,denominator:5}),
+ cut('att-recut-second','tip',[0,0,1],0,{numerator:1,denominator:2}),
+ {command:{id:'att-recut-dynamics',kind:'advance',durationS:.002,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,-1,0],torqueNm:z}],toolLoadPairs:['blank','piece','tip'].map(workpieceBodyId=>({toolBodyId:'b',workpieceBodyId})),observeToolFriction:true},witnesses:[{kind:'grip-active',group:'att-recut-tool'}]}]};
+ const prepared=fabrica.prepare(s,plan),out=v.restore(prepared.checkpoint),r=prepared.receipt;
+ assert.deepEqual(['blank','piece','tip'].map(id=>out.matter.slots.find(x=>x.id===id).grams[2][0]),[600,800,600]);
+ assert.deepEqual(['blank','piece','tip'].map(id=>out.mechanics.bodies.find(x=>x.id===id).massKg),[.6,.8,.6]);
+ assert.ok(r.stages.slice(2,4).every(x=>x.receipt.result.inertiaResidualKgM2<1e-12));
+ assert.ok(r.stages[4].receipt.result.toolContactLoads.some(x=>x.impulseMagnitudeSumNs>0));
+ assert.ok(r.workUJ>=72000);assert.equal(v.audit(s).workRemainingUJ-v.audit(out).workRemainingUJ,r.workUJ);
+ assert.deepEqual(v.audit(out).constituentG,v.audit(s).constituentG);assert.equal(prepared.observation.cuts.length,2);
+ assert.equal(JSON.stringify(s),snap);assert.equal(prepared.committed,false);
+});

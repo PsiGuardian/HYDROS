@@ -691,6 +691,15 @@ function stepWorld(state,command){
   const funded=command.kind==='funded-attach-joint';
   req(command.constitutiveMode===undefined||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1'&&command.contactIndex==='centroid','connector constitutive mode');
   req(!s.journal.some(j=>j.receipt.kind==='funded-attach-joint'&&j.receipt.result.fatigue&&j.receipt.result.jointId===command.jointId),'instrument joint identity retired');
+  // A new constraint identifier is not evidence that damaged material was
+  // repaired. Until material-lineage-aware replacement exists, refuse the
+  // same damaged endpoint pair, including the untracked attach path.
+  const damaged=new Set(instrumentHistory(s).filter(r=>r.damage>0).map(r=>r.jointId));
+  req(!s.journal.some(j=>{
+   if(j.receipt.kind!=='funded-attach-joint'||!damaged.has(j.receipt.result.jointId))return false;
+   const q=JSON.parse(j.command);
+   return q.a===command.a&&q.b===command.b||q.a===command.b&&q.b===command.a;
+  }),'damaged material connection requires genuine replacement');
   const fatigue=command.fatigue===undefined?null:validateInstrumentFatigue(command.fatigue);
   req(!fatigue||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1','fatigue requires material connector');
   req(s.version===5,'cinematica world required');const a=actor(s,command.actor),owner=actorBody(s,a.id),b=body(s,command.a),c=body(s,command.b);req(mapped(s,b.id)&&mapped(s,c.id)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'joint capacity');const points=convexWorldManifold(b,c),p=command.contactIndex==='centroid'&&points.length>=3?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});
