@@ -157,3 +157,7 @@ CIN-05/06/08 validation extension: ground-friction differential, passive perturb
 CIN-06 reduced active feedback: bounded PD effort from observed hinge/slider state, funded via antagonist command; supported hinge recovery test. Whole-body balance, fall recovery and learned gait remain open.
 
 CIN-04/07: v5 explicit actorSegments ownership, two independent segment grips on one material body, aggregate actor limits and replay validation. No anatomy or automatic limb identification.
+
+
+## MORPHOS FORM II — exigences complémentaires
+Voir [FORM-II-INTEROPERABILITY.md](FORM-II-INTEROPERABILITY.md) pour les critères supplémentaires associés à T-03, K-01–K-04, L-02–L-04, M-04, X-2/X-4 et W-02/W-06. Aucun nouveau solveur ni contrat opérationnel revendiqué. LOCOMOTIO reste le prochain sous-lot de MANIPULATION ; jalons inchangés.
