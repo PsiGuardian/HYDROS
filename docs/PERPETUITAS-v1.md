@@ -12,3 +12,6 @@ Initial CI caught an admissible value in a rejection test and out-of-range floor
 
 
 Ablation: first continuous physical-time parameter set completes 16 steps at both 4 and 2 ms and after initial 0.04 m/s lateral perturbation; long target stops at 23 steps on swing-clearance-lost after four recovery entries. No default promotion. Compare legacy steering, continuous steering, stride-only (no support adjustment or anticipation), and per-substep gain vs physical-time law in four separate 256-step jobs. Coupled controller gains are not isolated by the first experiment. Same floor, budget and native guards. See first run 46872884633.
+
+
+[Measured validation and remaining gates](PERPETUITAS-VALIDATION.md).

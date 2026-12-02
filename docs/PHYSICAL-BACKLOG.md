@@ -246,3 +246,5 @@ PER-01–04: optional continuous stride and support feedback, predicted envelope
 PER-06: exact per-solve kinetic memoization in serial packed stabilization, native work witnesses unchanged.
 
 PER-07/08: dedicated endurance target jobs and synchronized isolated ensemble, native shared-world population control remains open. Targets are not achievements until measured.
+
+PER-01–08: [measured qualification](PERPETUITAS-VALIDATION.md). 459 native + 11 WASM tests pass; 16-step refined/perturbed and isolated two-member tests pass. Long continuous time-law targets refuse at 23 steps; ablations 91/100/102, historical 247 remains best. No default or stable promotion. Shared-world endurance, recovery robustness and real-time open.
