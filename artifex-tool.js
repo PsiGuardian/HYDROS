@@ -33,3 +33,19 @@ export function toolContactEnvelope(s,{actorId,toolBodyId,bodyId,gripGroup,cutAr
  const forceLimitN=Math.min(a.forceN,gripForceLimitN,toolForceLimitN),torqueLimitNm=Math.min(a.torqueNm,gripTorqueLimitNm);
  return {model:'uniaxial-elastic-envelope-v1',tool:instrument,workpiece,contactAreaM2,activeAreaM2,cutAreaM2,processZoneM,tractionForceN,toolForceLimitN,gripForceLimitN,forceLimitN,leverM,torqueNm,torqueLimitNm,workUJ,admissible:tractionForceN<=forceLimitN&&torqueNm<=torqueLimitNm,limitations:'uniform traction and elastic process-zone estimate; no measured cutting force, fracture energy, wear or stress distribution'};
 }
+
+// Reduced contact-area bound for a passive material connector. These are
+// admission ceilings, not computed failure criteria or a resolved stress field.
+export function connectorContactEnvelope(s,aId,bId){
+ const a=s.mechanics.bodies.find(b=>b.id===aId),b=s.mechanics.bodies.find(b=>b.id===bId);
+ req(a&&b&&a!==b&&s.mappedIds.includes(a.id)&&s.mappedIds.includes(b.id),'material connector endpoints');
+ const pts=convexWorldManifold(a,b);
+ req(pts.length>=3&&pts.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'supported connector face required');
+ const centre=mul(pts.reduce((a,p)=>add(a,p.pointM),[0,0,0]),1/pts.length),normal=pts[0].normal;
+ const contactAreaM2=Math.abs(pts.reduce((n,p,i)=>n+dot(cross(sub(p.pointM,centre),sub(pts[(i+1)%pts.length].pointM,centre)),normal),0))*.5;
+ req(Number.isFinite(contactAreaM2)&&contactAreaM2>1e-10,'nondegenerate connector face required');
+ const materials=[homogeneous(s,aId),homogeneous(s,bId)],stressPa=Math.min(...materials.map(m=>m.rupturePa));
+ const radiusM=Math.max(...pts.map(p=>norm(sub(p.pointM,centre)))),forceCeilingN=stressPa*contactAreaM2,torqueCeilingNm=forceCeilingN*radiusM;
+ req(Number.isFinite(forceCeilingN)&&Number.isFinite(torqueCeilingNm),'connector envelope overflow');
+ return {model:'uniform-traction-ceiling-v1',materials,contactAreaM2,centreM:centre,stressPa,radiusM,forceCeilingN,torqueCeilingNm,limitations:'upper admission scales for uniform traction on actual face; not guaranteed connector strength or fatigue life'};
+}

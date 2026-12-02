@@ -427,3 +427,31 @@ test('ART-04/05/06: native contact and material envelope controls an explicitly 
  assert.throws(()=>v.step(make(2000,false),cmd),/missing or unsupported uniaxial constitutive data/);
  assert.equal(JSON.stringify(s),snap);
 });
+
+test('ART-08/09/10: material-capped passive articulated composite tool and revision-bound dynamic preparation',()=>{
+ const c=cfg(0);c.supports=[];
+ c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='rock'?{...e,properties:{...e.properties,young:{value:100000,lower:100000,upper:100000,status:'estimated',source:'synthetic'},ruptureStress:{value:10000,lower:10000,upper:10000,status:'estimated',source:'synthetic'}}}:e);
+ const a=c.matter.slots.find(x=>x.id==='a'),b0=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,.1,0];b0.positionM=[0,0,0];
+ for(const [id,pos] of [['c',[.1,0,0]],['d',[-.1,0,0]]]){c.matter.slots.push({...structuredClone(b0),id,positionM:pos});c.bodies.push(b(id));}
+ c.matter.actors[0].positionM=a.positionM;c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const cap=fabrica.observeConnector(s,'b','c');assert.ok(Math.abs(cap.forceCeilingN-100)<1e-9);assert.ok(cap.torqueCeilingNm>7);
+ const joint=(id,target,next)=>({id,kind:'native',command:{kind:'funded-attach-joint',actor:'agent',connectorBodyId:'b',gripGroup:'art-composite',a:'b',b:target,jointId:id,jointKind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:90,maxTorqueNm:5,maxMotorEffort:0,constitutiveMode:'uniform-traction-ceiling-v1'},witnesses:[{kind:'joint-present',jointId:id}],next});
+ const program={version:1,id:'art-composite-program',expectedRevision:0,maxDurationS:.08,maxCommands:20,maxTransitions:24,budgets:[{actorId:'agent',maxWorkUJ:200000}],entry:'hold',nodes:[
+ {id:'hold',kind:'native',command:{kind:'funded-constrain',actor:'agent',body:'b',group:'art-composite',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},next:'bc'},
+ joint('bc','c','bd'),joint('bd','d','tick0'),
+ ...Array.from({length:16},(_,i)=>({id:'tick'+i,kind:'native',command:{kind:'advance',durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,1,0],torqueNm:z}]},witnesses:[{kind:'grip-active',group:'art-composite'},{kind:'joint-present',jointId:'bc'},{kind:'joint-present',jointId:'bd'}],next:i===15?'release':'tick'+(i+1)})),
+ {id:'release',kind:'native',command:{kind:'release-constraint',actor:'agent',group:'art-composite'},next:'done'},
+ {id:'done',kind:'finish',conditions:[{kind:'joint-present',jointId:'bc'},{kind:'joint-present',jointId:'bd'},{kind:'grip-released',group:'art-composite'}]}]};
+ const prepared=fabrica.prepareDynamic(s,program),out=v.restore(prepared.checkpoint);
+ assert.equal(prepared.committed,false);assert.equal(prepared.frames.length,20);
+ assert.equal(prepared.receipt.stages.filter(x=>x.command.kind==='advance').length,16);
+ assert.ok(prepared.receipt.workUJ>60000);assert.equal(v.audit(s).workRemainingUJ-v.audit(out).workRemainingUJ,prepared.receipt.workUJ);
+ assert.ok(out.mechanics.bodies.find(b=>b.id==='c').positionM[1]>0&&out.mechanics.bodies.find(b=>b.id==='d').positionM[1]>0);
+ assert.deepEqual(prepared.observation.assemblies.find(x=>x.bodyIds.includes('b')).bodyIds,['b','c','d']);
+ assert.equal(prepared.observation.assemblies.find(x=>x.bodyIds.includes('b')).nativeStockMassG,6000);
+ assert.ok(prepared.frames.every((f,i)=>f.previous.revision+1===f.observation.revision&&(!i||f.previous.revision===prepared.frames[i-1].observation.revision)));
+ assert.deepEqual(v.audit(out).constituentG,v.audit(s).constituentG);assert.equal(JSON.stringify(s),snap);
+ const bad=structuredClone(program);bad.nodes.find(n=>n.id==='bc').command.maxForceN=101;
+ assert.throws(()=>fabrica.prepareDynamic(s,bad),/connector constitutive ceiling exceeded/);assert.equal(JSON.stringify(s),snap);
+});

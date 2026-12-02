@@ -2,7 +2,8 @@
 import {cinematicaPhysicalWorldPort as pw} from './physical-world.js';
 import {physicalObservationPortV5 as physical} from './physical-observation.js';
 import {physicalCompositionPort as composition} from './exsecutio.js';
-import {toolContactEnvelope} from './artifex-tool.js';
+import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
+import {dynamicCompositionPort as dynamic} from './compositio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS FABRICATIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const sum=a=>a.reduce((n,x)=>n+x,0);
@@ -43,4 +44,11 @@ export function prepareFabrication(s,plan){
  const delta=sorted([...new Set([...old.keys(),...now.keys()])]).filter(id=>JSON.stringify(old.get(id))!==JSON.stringify(now.get(id))).map(id=>({slotId:id,before:old.get(id)??null,after:now.get(id)??null}));
  return {contractVersion:1,committed:false,expectedRevision:s.revision,finalRevision:out.state.revision,checkpoint:pw.checkpoint(out.state),receipt:out.receipt,observation:after,delta};
 }
-export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));}});
+export function prepareDynamicFabrication(s,program){
+ const before=observeFabrication(s),candidate=dynamic.prepareMotus(s,program),state=pw.restore(candidate.checkpoint),after=observeFabrication(state);
+ req(JSON.stringify(before.balances.constituentG)===JSON.stringify(after.balances.constituentG)&&before.balances.workRemainingUJ-after.balances.workRemainingUJ===candidate.receipt.workUJ,'dynamic fabrication closure');
+ const old=new Map(before.slots.map(x=>[x.slotId,x])),now=new Map(after.slots.map(x=>[x.slotId,x]));
+ const delta=sorted([...new Set([...old.keys(),...now.keys()])]).filter(id=>JSON.stringify(old.get(id))!==JSON.stringify(now.get(id))).map(id=>({slotId:id,before:old.get(id)??null,after:now.get(id)??null}));
+ return {...candidate,domain:'fabrication-inventory',observation:after,delta};
+}
+export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));}});

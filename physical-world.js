@@ -2,7 +2,7 @@ import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
 import {partitionFaceWithinRoundoff,partitionBox} from './differentiatio.js';
 import {commonBoxAnchorMigration} from './physiologia.js';
 import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometry.js';
-import {toolContactEnvelope} from './artifex-tool.js';
+import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -595,6 +595,7 @@ function stepWorld(state,command){
   const out=matter.step(s.matter,{...c,id:command.id,expectedRevision:s.matter.revision});s.matter=out.state;r=out.receipt;
  }else if(command.kind==='attach-joint'||command.kind==='funded-attach-joint'){
   const funded=command.kind==='funded-attach-joint';
+  req(command.constitutiveMode===undefined||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1'&&command.contactIndex==='centroid','connector constitutive mode');
   req(s.version===5,'cinematica world required');const a=actor(s,command.actor),owner=actorBody(s,a.id),b=body(s,command.a),c=body(s,command.b);req(mapped(s,b.id)&&mapped(s,c.id)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'joint capacity');const points=convexWorldManifold(b,c),p=command.contactIndex==='centroid'&&points.length>=3?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});
   let installation=null;
   if(funded){
@@ -603,8 +604,10 @@ function stepWorld(state,command){
    req([b.id,c.id].includes(connector.id)&&!actorForBody(s,connector.id)&&solidFreeStock(s,slot(s,connector.id))&&[b,c].every(x=>!actorForBody(s,x.id)&&zero(x.velocityMps)&&zero(x.angularMomentum)),'resting material connector and workpieces required');
    const gs=s.mechanics.grips.filter(g=>g.group===command.gripGroup);
    req(gs.length&&gs.every(g=>g.status==='active'&&g.b===connector.id&&actorOwnsBody(s,a.id,g.a)),'held connector required');
+   const constitutive=command.constitutiveMode?connectorContactEnvelope(s,b.id,c.id):null;
+   req(!constitutive||command.maxForceN<=constitutive.forceCeilingN&&command.maxTorqueNm<=constitutive.torqueCeilingNm,'connector constitutive ceiling exceeded');
    const grams=slot(s,connector.id).grams.flat().reduce((n,g)=>n+g,0),workUJ=fabricationDebit(s,a,grams);
-   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,model:'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
+   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,...(constitutive?{constitutive}:{}),model:constitutive?'passive native articulation with reduced material admission ceilings; not a fracture model':'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
   }
   s.mechanics=cin.attachJoint(s.mechanics,{id:command.jointId,ownerBody:owner.id,a:b.id,b:c.id,kind:command.jointKind,contactIndex:command.contactIndex,axisWorld:command.axisWorld,min:command.min,max:command.max,limitTolerance:command.limitTolerance,maxAxisErrorRad:command.maxAxisErrorRad,maxGapM:command.maxGapM,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,maxMotorEffort:command.maxMotorEffort});r={jointId:command.jointId,status:'attached',...(installation??{})};
  }else if(command.kind==='detach-joint'){
