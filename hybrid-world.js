@@ -15,6 +15,8 @@ export function stepHybridWorld(state,options={}){
 export const hybridWorldPort=Object.freeze({version:3,create:createHybridWorld,step:stepHybridWorld});
 
 // v4 is opt-in; legacy v3 still admits sphere/cuboid bodies only.
-export function createConvexHybridWorld(config){const s=createConvexPersistentWorld(config);req(s.bodies.length<=128,'body cap');return {...s,version:4};}
-export function stepConvexHybridWorld(state,options={}){req(state?.version===4&&Array.isArray(state.bodies)&&state.bodies.length<=128,'state or body cap');const {skinM=1e-4,maxSteps=4096,...solver}=options;req(Number.isFinite(skinM)&&skinM>=1e-6&&skinM<=.001&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'sweep options');const out=stepPersistentRigidWorld({...state,version:2},solver,{skinM,maxSteps,query:linearTimeOfImpact,convex:true});return {state:{...out.state,version:4},report:out.report};}
+// JSON has no negative zero. Normalize the public v4 state at its boundary.
+function canonicalV4(state){return JSON.parse(JSON.stringify({...state,version:4}));}
+export function createConvexHybridWorld(config){const s=createConvexPersistentWorld(config);req(s.bodies.length<=128,'body cap');return canonicalV4(s);}
+export function stepConvexHybridWorld(state,options={}){req(state?.version===4&&Array.isArray(state.bodies)&&state.bodies.length<=128,'state or body cap');const {skinM=1e-4,maxSteps=4096,...solver}=options;req(Number.isFinite(skinM)&&skinM>=1e-6&&skinM<=.001&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'sweep options');const out=stepPersistentRigidWorld({...state,version:2},solver,{skinM,maxSteps,query:linearTimeOfImpact,convex:true});return {state:canonicalV4(out.state),report:out.report};}
 export const convexHybridWorldPort=Object.freeze({version:4,create:createConvexHybridWorld,step:stepConvexHybridWorld,manifold:convexWorldManifold});
