@@ -25,3 +25,10 @@ test('CMP-06: measured residual gate skips converged loaded contact and rejects 
  const opts={durationS:.004,iterations:48,skinM:.001,kernel:'scalar',islands:true},tol={minIterations:2,linearMps:1e-8,angularRadps:1e-8,frictionImpulseNs:1e-8};
  const a=p.step(s,opts),b=p.step(s,{...opts,residual:tol});assert.deepEqual(a.state,b.state);assert.ok(b.report.execution.some(e=>e.residual.stoppedIslands>0));assert.ok(b.report.execution.every(e=>e.residual.maxAcceptedLinearMps<=tol.linearMps));assert.ok(b.report.work<a.report.work);assert.throws(()=>p.step(s,{...opts,residual:{...tol,minIterations:99}}),/residual options/);
 });
+
+import {createCompilerPopulation} from '../examples/compiler-population-fixture.js';
+test('CMP-08: multi-chain native population and independent funding agree across exact kernels',()=>{
+ const {state,options}=createCompilerPopulation(2),a=p.step(state,options);
+ for(const kernel of ['scalar','wasm']){const b=p.step(state,{...options,kernel});assert.deepEqual(strip(b),strip(a));assert.equal(b.state.actuators.reduce((n,x)=>n+x.spentUJ,0),b.report.workUJ);}
+ assert.throws(()=>createCompilerPopulation(9),/cap/);
+});

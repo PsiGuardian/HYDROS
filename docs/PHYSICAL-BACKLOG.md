@@ -192,3 +192,5 @@ EFF-01–08 measured results and residual gates: [EFFICIENTIA-VALIDATION.md](EFF
 CMP-01/02/03/05/07 initial increment: compact scratch, directional rows and masses, experimental f64 dot kernel. Full block compilation remains open; see COMPILATOR-v1.md.
 
 CMP-04/06: optional bounded joint warm guesses within public step, energy nonincrease admission; residual-based island stopping with explicit dimensional tolerances. General persistent warm cache and rigorous bounds remain open.
+
+CMP-08: population scaling and whole-gait differential benchmark; bounded eight-chain fixture, independent funding; exact and approximate modes separated.

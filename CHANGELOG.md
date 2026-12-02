@@ -87,3 +87,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - COMPILATOR candidate: packed directional Jacobians, fixed-axis effective masses, scalar and WebAssembly f64 dot kernels, reusable fixed-point scratch.
 
 - Optional joint warm guesses and local constraint residual stopping; separate historical and rigid compiler benchmarks.
+
+- COMPILATOR population and complete-gait differential benchmarks, independent actuator funding regression.
