@@ -200,3 +200,30 @@ test('ORG-08: intact relative attenuation and externally funded spatial field su
  assert.deepEqual(aet.observe(b,'ring'),aet.observe(s,'ring'));assert.deepEqual(psi.observe(b),ext);
  assert.deepEqual(pw.restore(pw.checkpoint(b)),b);
 });
+
+test('ORG-06: exact differentiated functional allocation is capped by actual regional deficits and native unallocated work',()=>{
+ const s=differentiationFixture(),c=difSplit(s),a=pw.step(s,{...c,vascularPartition:{...c.vascularPartition,differentiation:functionProfile}}).state;
+ const snap=JSON.stringify(a),before=prf.observe(a,'ring'),balance=pw.audit(a);
+ const command=cmd(a,'functional-allocate','allocate-functional-work',{actor:'agent',networkId:'ring',maxWorkUJ:7});
+ const b=pw.step(a,command),r=b.receipt.result,after=prf.observe(b.state,'ring');
+ assert.equal(r.allocatedUJ,7);assert.equal(r.workUJ,0);
+ assert.deepEqual(r.shares.map(x=>[x.bodyId,x.allocatedUJ]),[['a',0],['b',1],['child',0],['c',3],['d',3]]);
+ assert.equal(after.regionalRemainingUJ-before.regionalRemainingUJ,7);
+ assert.equal(after.actorUnallocatedUJ,before.actorUnallocatedUJ-7);
+ assert.equal(pw.audit(b.state).workRemainingUJ,balance.workRemainingUJ);assert.equal(pw.audit(b.state).workSpentUJ,balance.workSpentUJ);
+ assert.equal(JSON.stringify(a),snap);assert.ok(pw.step(b.state,command).retry);
+ const filled=pw.step(b.state,cmd(b.state,'functional-fill','allocate-functional-work',{actor:'agent',networkId:'ring',maxWorkUJ:1000000}));
+ assert.equal(filled.receipt.result.allocatedUJ,23993);
+ assert.ok(prf.observe(filled.state,'ring').regions.every(x=>x.deficitUJ===0));
+ const no=pw.step(filled.state,cmd(filled.state,'functional-no-deficit','allocate-functional-work',{actor:'agent',networkId:'ring',maxWorkUJ:1}));
+ assert.equal(no.receipt.result.allocatedUJ,0);assert.deepEqual(pw.restore(pw.checkpoint(no.state)),no.state);
+});
+test('ORG-06: allocation cannot draw reserved work or issue new work',()=>{
+ let s=differentiationFixture();
+ const reserve=prf.observe(s,'ring').actorUnallocatedUJ;
+ s=pw.step(s,cmd(s,'reserve-all','allocate-regional-work',{actor:'agent',networkId:'ring',bodyId:'a',direction:'allocate',workUJ:reserve})).state;
+ const before=prf.observe(s,'ring'),r=pw.step(s,cmd(s,'allocation-without-reserve','allocate-functional-work',{actor:'agent',networkId:'ring',maxWorkUJ:1000}));
+ assert.equal(r.receipt.result.allocatedUJ,0);assert.equal(r.receipt.result.unallocatedAfterUJ,0);
+ assert.deepEqual(prf.observe(r.state,'ring'),before);
+ assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
+});

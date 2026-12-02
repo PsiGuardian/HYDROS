@@ -3,7 +3,7 @@ import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
 import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair,planStructuralRepair,settleStructuralRepair} from './regeneratio.js';
-import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork} from './perfusio.js';
+import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork,allocateFunctionalWork} from './perfusio.js';
 import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges,effectiveVascularPolicy,extendVascularNetwork} from './vascularis.js';
 import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
 import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
@@ -478,6 +478,7 @@ function stepWorld(state,command){
   for(const e of r.edgesAfter){const x=body(s,e.a),y=body(s,e.b);access(a,x,y);const points=convexWorldManifold(x,y);req(points.length&&points.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'reconfiguration requires confirmed contact');}
   req(energy(s)===before,'reconfiguration mechanical energy closure');
  }
+ else if(command.kind==='allocate-functional-work')r=allocateFunctionalWork(s,command);
  else if(command.kind==='allocate-regional-work')r=allocateRegionalWork(s,command);
  else if(command.kind==='circulate-material')r=circulateMaterial(s,command);
  else if(command.kind==='transfer-body-material')r=convertIntakeLot(s,command,growRestingAnatomy(s,command,true,true));

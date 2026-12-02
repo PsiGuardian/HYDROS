@@ -1,5 +1,6 @@
 // PERFUSIO: regional allocations of one native actor work reserve, in integer uJ.
 import {rhythmosContractionAmplitude} from './rhythmos.js';
+import {allocateDeficits} from './organogenesis-allocation.js';
 import {partitionRegionalRecord,mergeRegionalRecords,partitionCumulative,regionalPartitionRatio,validateDifferentiation,differentiatedCumulative} from './differentiatio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS PERFUSIO: '+m)};
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
@@ -149,3 +150,24 @@ export function allocateRegionalWork(s,c){
  return {contractVersion:1,actorId:c.actor,networkId:c.networkId,bodyId:c.bodyId,direction:c.direction,workUJ:c.workUJ,regionalRemainingUJ:r.remainingUJ,actorRemainingUJ:before,physicalTimeDeltaS:0};
 }
 export const perfusioPort=Object.freeze({version:1,observe:observePerfusio});
+
+// ORG-06: assign only currently unallocated actor work, according to native
+// differentiated regional target deficits. This is a reservation, not flow.
+export function allocateFunctionalWork(s,c){
+ auditPerfusio(s);
+ req(keys(c,['id','kind','expectedRevision','actor','networkId','maxWorkUJ'])&&nat(c.maxWorkUJ)&&c.maxWorkUJ>0,'functional allocation declaration');
+ const ctx=context(s,c.networkId);req(ctx&&ctx.a.id===c.actor,'functional allocation authority');
+ const before=ctx.a.workUJ,spent=ctx.a.spentUJ,unallocatedBefore=before-actorReserved(s,c.actor);
+ req(nat(unallocatedBefore),'unallocated reserve');
+ const rows=ctx.l.regions.map((r,i)=>({bodyId:r.bodyId,deficitUJ:Math.max(0,ctx.n.regions[i].targetWorkUJ-r.remainingUJ)}));
+ const plan=allocateDeficits(rows,Math.min(c.maxWorkUJ,unallocatedBefore));
+ for(const q of plan.shares){
+  const r=ctx.l.regions.find(x=>x.bodyId===q.bodyId);
+  req(nat(r.allocatedUJ+q.allocatedUJ)&&nat(r.remainingUJ+q.allocatedUJ),'functional allocation overflow');
+  r.allocatedUJ+=q.allocatedUJ;r.remainingUJ+=q.allocatedUJ;
+ }
+ auditPerfusio(s);
+ const unallocatedAfter=ctx.a.workUJ-actorReserved(s,c.actor);
+ req(before===ctx.a.workUJ&&spent===ctx.a.spentUJ&&unallocatedBefore-unallocatedAfter===plan.allocatedUJ,'functional allocation closure');
+ return {contractVersion:1,actorId:c.actor,networkId:c.networkId,maxWorkUJ:c.maxWorkUJ,allocatedUJ:plan.allocatedUJ,shares:plan.shares,unallocatedBeforeUJ:unallocatedBefore,unallocatedAfterUJ:unallocatedAfter,actorRemainingUJ:before,workUJ:0,physicalTimeDeltaS:0,model:'exact allocation of existing unreserved native work by regional target deficits; not material transport'};
+}
