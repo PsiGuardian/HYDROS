@@ -17,11 +17,16 @@ function validateGoal(q){
   req(keys(q,['kind','bodyId','directionXYZ','minM'])&&token(q.bodyId)&&num(q.minM,1e-12,1e6)&&Array.isArray(q.directionXYZ)&&q.directionXYZ.length===3&&q.directionXYZ.every(x=>num(x,-1e6,1e6))&&Math.hypot(...q.directionXYZ)>0,'progress objective');
  }else req(['body-at','body-speed-at-most','contact','grip-active','grip-released','material-bound-link','link-active','stock-at-least','joint-present','body-present','body-absent'].includes(q.kind),'unsupported objective');
 }
-function assess(before,after,q){
+function assess(before,after,q,motion=[]){
  if(q.kind!=='directional-progress')return {...observeCompositionCondition(after,q),objective:copy(q)};
- const a=body(before,q.bodyId),b=body(after,q.bodyId),d=Math.hypot(...q.directionXYZ);
- const measured=a&&b?b.positionM.reduce((n,x,i)=>n+(x-a.positionM[i])*q.directionXYZ[i]/d,0):null;
- return {kind:q.kind,objective:copy(q),measured,passed:measured!==null&&after.mechanics.timeS>before.mechanics.timeS&&measured>=q.minM};
+ const d=Math.hypot(...q.directionXYZ),a=body(before,q.bodyId),b=body(after,q.bodyId);
+ const continuous=!!a&&!!b&&motion.every(m=>{const r=m.bodies.find(r=>r.bodyId===q.bodyId);return r?.before&&r?.after;});
+ const evidence=continuous?motion.filter(m=>m.kind==='advance').map(m=>{
+  const r=m.bodies.find(r=>r.bodyId===q.bodyId);
+  return {revision:m.revision,deltaM:r.after.reduce((n,x,i)=>n+(x-r.before[i])*q.directionXYZ[i]/d,0)};
+ }):[];
+ const measured=continuous?evidence.reduce((n,e)=>n+e.deltaM,0):null;
+ return {kind:q.kind,objective:copy(q),measured,evidence,passed:measured!==null&&evidence.length>0&&after.mechanics.timeS>before.mechanics.timeS&&measured>=q.minM};
 }
 function summary(s){
  return {revision:s.revision,timeS:s.mechanics.timeS,bodies:s.mechanics.bodies.map(b=>({id:b.id,massKg:b.massKg,positionM:copy(b.positionM),velocityMps:copy(b.velocityMps),shape:copy(b.shape)})),actors:s.matter.actors.map(a=>({id:a.id,workUJ:a.workUJ,forceN:a.forceN,gripN:a.gripN,torqueNm:a.torqueNm})),materials:copy(s.matter.materials),gravityMps2:s.matter.gravityMps2};
@@ -37,14 +42,15 @@ function trial(context,c,candidate,index,checkpoint){
  const world=pw.restore(copy(checkpoint));
  const program={...copy(candidate.program),id:'prx:'+c.id+':'+index,expectedRevision:world.revision};
  try{
-  const out=composition.execute(world,program),before=pw.audit(world),after=pw.audit(out.state);
+  const tracked=[...new Set(c.objectives.filter(q=>q.kind==='directional-progress').map(q=>q.bodyId))];
+  const out=composition.observeMotion(world,program,tracked),before=pw.audit(world),after=pw.audit(out.state);
   req(equal(before.constituentG,after.constituentG)&&before.workRemainingUJ-after.workRemainingUJ===out.receipt.workUJ,'experimental conservation');
-  const objectives=c.objectives.map(q=>assess(world,out.state,q));
+  const objectives=c.objectives.map(q=>assess(world,out.state,q,out.motion));
   return {contextId:context.id,candidateId:candidate.id,status:objectives.every(q=>q.passed)?'effective':'objective-unmet',objectives,workUJ:out.receipt.workUJ,durationS:out.receipt.physicalDurationS,commands:out.receipt.stages.length,receipt:out.receipt,final:summary(out.state)};
  }catch(e){
   // Only recognized contract refusals are experimental outcomes. Unexpected
   // programming errors and internal closure failures abort the campaign.
-  if(!(e instanceof RangeError)||!/^HYDROS (COMPOSITIO|EXSECUTIO):/.test(e.message))throw e;
+  if(!(e instanceof RangeError)||!/^HYDROS (COMPOSITIO|EXSECUTIO):/.test(e.message)||/aggregate work closure|native frame adjacency|unexpected native retry/.test(e.message))throw e;
   return {contextId:context.id,candidateId:candidate.id,status:'refused',reason:e.message,objectives:[],workUJ:null,durationS:null,commands:null};
  }
 }

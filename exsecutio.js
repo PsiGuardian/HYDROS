@@ -114,7 +114,7 @@ export function executePhysicalComposition(world,plan){
    req(state.matter.actors.length===original.size&&state.matter.actors.every(a=>original.has(a.id)&&nat(a.spentUJ-original.get(a.id))&&a.spentUJ-original.get(a.id)<=(caps.get(a.id)??0)),'actor work budget exceeded');
    const witnesses=(stage.witnesses??[]).map(q=>checkWitness(previous,state,q,out.receipt,cmd));
    stages.push({index:i,command:cmd,receipt:out.receipt,witnesses,physicalTimeS:state.mechanics.timeS});
-  }catch(e){throw RangeError('HYDROS EXSECUTIO: stage '+i+' ('+stage.command.kind+') refused: '+String(e));}
+  }catch(e){if(!(e instanceof RangeError))throw e;throw RangeError('HYDROS EXSECUTIO: stage '+i+' ('+stage.command.kind+') refused: '+String(e));}
  }
  const after=pw.audit(state),debits=state.matter.actors.map(a=>({actorId:a.id,spentUJ:a.spentUJ-original.get(a.id),maxWorkUJ:caps.get(a.id)??0}));
  const workUJ=debits.reduce((n,a)=>n+a.spentUJ,0);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,vascularisPort as vas,physicalCompositionPort as composition,dynamicCompositionPort as dynamic} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,vascularisPort as vas,physicalCompositionPort as composition,dynamicCompositionPort as dynamic,physicalExperimentPort as praxis} from '../index.js';
 const z=[0,0,0],shape={kind:'box',halfM:[.125,.125,.125]};
 function fixture({moving=false,reserved=false}={}){
  const reg=new HydrosMaterials();reg.registerSubstance({id:'matrix',revision:1,properties:{density:{value:2000,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -194,4 +194,17 @@ test('CMP-08: transformed anatomical segment becomes an actual admissible manipu
  assert.equal(out.state.mechanics.grips.find(x=>x.group==='child-hold').a,'child-1');
  assert.equal(out.receipt.workUJ,0);assert.deepEqual(pw.audit(out.state).constituentG,pw.audit(s).constituentG);
  assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(s),snap);
+});
+
+test('PRX-03: anatomical centroid change after an advance is not credited as directional motion',()=>{
+ const cfg=structuredClone(fixture().genesis);cfg.matter.gravityMps2=0;
+ const s=pw.create(cfg),snap=JSON.stringify(s),q=split(s);delete q.id;delete q.expectedRevision;
+ const program={version:1,maxDurationS:.004,maxCommands:2,maxTransitions:3,budgets:[{actorId:'agent',maxWorkUJ:0}],entry:'tick',nodes:[
+ {id:'tick',kind:'native',command:{kind:'advance',durationS:.004,substeps:1,iterations:32,skinM:.001},next:'divide'},
+ {id:'divide',kind:'native',command:q,next:'done'},
+ {id:'done',kind:'finish',conditions:[]}]};
+ const r=praxis.compare([{id:'native',world:s}],{version:1,id:'centroid',maxWorkUJ:0,maxDurationS:.004,objectives:[{kind:'directional-progress',bodyId:'b',directionXYZ:[-1,0,0],minM:.01}],candidates:[{id:'divide',program}]}).results[0];
+ assert.equal(r.status,'objective-unmet');assert.equal(r.objectives[0].measured,0);assert.equal(r.objectives[0].evidence.length,1);
+ assert.ok(r.final.bodies.find(b=>b.id==='b').positionM[0]<s.mechanics.bodies.find(b=>b.id==='b').positionM[0]-.01);
+ assert.equal(JSON.stringify(s),snap);
 });
