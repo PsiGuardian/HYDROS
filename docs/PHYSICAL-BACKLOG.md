@@ -122,3 +122,5 @@ Total : 44 tâches de jalons, 5 transversales et 5 physiologiques. Publication d
 C-01: linear TOI query added (world integration, angular/accelerated CCD remain open). C-03/C-04: residual diagnostics and stack refinement fixture added; full coupled friction validation and collapse benchmarks remain open. C-02 remains open. See ORIENTED-WORLD.md.
 
 C-02 increment: finite supporting-edge closest points and persistentWorldPort v2 with conservative matched warm starts; numerical feature continuity and independent edge validation remain open.
+
+C-01 increment: event-driven continuousWorldPort for a bounded zero-gravity sphere/fixed-obstacle world. Angular cuboid and accelerated CCD, integration with persistent loaded contacts and certified degeneracy handling remain open.

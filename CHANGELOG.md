@@ -29,3 +29,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Linear continuous time-of-impact queries for spheres and nonrotating oriented cuboids; contact constraint residual diagnostics and stack refinement regression. No world CCD integration or stable release claim.
 
 - Finite supporting edge contact points and opt-in persistent oriented world v2 with local-anchor matching, bounded warm starts and explicit diagnostics.
+
+- Event-driven continuous multicorps candidate for zero-gravity mobile spheres and fixed obstacles; earliest TOI, impact, remaining-time rescan, momentum/energy diagnostics and bounded atomic refusal.
