@@ -3,7 +3,7 @@ import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
 import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair,planStructuralRepair,settleStructuralRepair} from './regeneratio.js';
-import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork,allocateFunctionalWork} from './perfusio.js';
+import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork,allocateFunctionalWork,rebalanceRegionalReservations} from './perfusio.js';
 import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges,effectiveVascularPolicy,extendVascularNetwork} from './vascularis.js';
 import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
 import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
@@ -396,7 +396,7 @@ function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fi
 function syncActuatorLedgers(s){if(s.version<4)return;for(const x of s.actorBindings){const a=actor(s,x.actorId),r=s.mechanics.actuators.find(y=>y.body===x.bodyId);req(r,'actuator binding');r.remainingUJ=a.workUJ;r.spentUJ=a.spentUJ;r.initialUJ=a.initialWorkUJ;}}
 function advance(s,c){
  req(num(c.durationS,1e-6,1)&&Number.isInteger(c.substeps)&&c.substeps>=1&&c.substeps<=L.substeps&&Number.isInteger(c.iterations)&&c.iterations>=1&&c.iterations<=64,'advance options');
- const h=c.durationS/c.substeps,end=s.mechanics.timeS+c.durationS;
+ const previousTimeS=s.mechanics.timeS,h=c.durationS/c.substeps,end=previousTimeS+c.durationS;
  const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+l.stiffnessNpm/b.massKg);}}req([...rates.values()].every(r=>h*Math.sqrt(2*r)<=.1),'aggregate link step guard');req(end>s.mechanics.timeS&&end<=1e9,'clock');
  // Only exact rest in zero gravity, no links and no broadphase candidates is admitted.
  if(s.version<3&&c.adaptive!==false&&zero(s.mechanics.gravityMps2)&&s.links.every(x=>x.broken)&&s.mechanics.bodies.every(b=>zero(b.velocityMps)&&zero(b.angularMomentum))){
@@ -433,8 +433,8 @@ function advance(s,c){
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
  if(s.version>=3)for(const x of s.actorBindings)actor(s,x.actorId).positionM=body(s,x.bodyId).positionM.slice();
  const locomotionReport=locomotion?finishWorldLocomotion(s,locomotion,nativeSamples):null;
- const metabolism=chargeMetabolicSample(s,spentBefore),regionalVital=chargeRegionalVital(s),regeneration=recordDamage(s,regionalVital,activeBefore?s.links.filter(l=>l.broken&&activeBefore.has(l.id)):[]);
- const delta=energy(s)-before;return {mode:'numeric',...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ const metabolism=chargeMetabolicSample(s,spentBefore),regionalVital=chargeRegionalVital(s),regeneration=recordDamage(s,regionalVital,activeBefore?s.links.filter(l=>l.broken&&activeBefore.has(l.id)):[]),physiologicalRebalance=rebalanceRegionalReservations(s,previousTimeS);
+ const delta=energy(s)-before;return {mode:'numeric',...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(physiologicalRebalance?{physiologicalRebalance}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');

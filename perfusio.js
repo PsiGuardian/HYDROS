@@ -176,3 +176,30 @@ export function allocateFunctionalWork(s,c){
  req(before===ctx.a.workUJ&&spent===ctx.a.spentUJ&&unallocatedBefore-unallocatedAfter===plan.allocatedUJ,'functional allocation closure');
  return {contractVersion:1,actorId:c.actor,networkId:c.networkId,maxWorkUJ:c.maxWorkUJ,allocatedUJ:plan.allocatedUJ,shares:plan.shares,unallocatedBeforeUJ:unallocatedBefore,unallocatedAfterUJ:unallocatedAfter,actorRemainingUJ:before,workUJ:0,physicalTimeDeltaS:0,model:'exact allocation of existing unreserved native work by regional target deficits; not material transport'};
 }
+
+// Reallocate existing reservations, never the material or transported work.
+// Cumulative physical-time budget avoids manufacturing allowance by substeps.
+export function rebalanceRegionalReservations(s,previousTimeS){
+ if(!s.perfusion)return null;
+ const reports=[];
+ for(const n of s.perfusion){
+  const c=context(s,n.networkId),rate=c.v.pump.regulation?.rebalanceRateUJPerS;
+  if(rate===undefined||s.motorPassiveActorIds?.includes(c.a.id))continue;
+  const budget=Math.floor(s.mechanics.timeS*rate)-Math.floor(previousTimeS*rate);
+  req(nat(budget),'rebalance physical clock');
+  const before=c.a.workUJ,spent=c.a.spentUJ,reserved=actorReserved(s,c.a.id);
+  const deficit=c.l.regions.map((r,i)=>({bodyId:r.bodyId,deficitUJ:Math.max(0,c.n.regions[i].targetWorkUJ-r.remainingUJ)}));
+  const surplus=c.l.regions.map((r,i)=>({bodyId:r.bodyId,deficitUJ:Math.max(0,r.remainingUJ-c.n.regions[i].targetWorkUJ)}));
+  const amount=Math.min(budget,sum(deficit.map(x=>x.deficitUJ)),sum(surplus.map(x=>x.deficitUJ)));
+  const released=allocateDeficits(surplus,amount),allocated=allocateDeficits(deficit,amount);
+  for(const q of released.shares){
+   const r=c.l.regions.find(x=>x.bodyId===q.bodyId);r.remainingUJ-=q.allocatedUJ;r.releasedUJ+=q.allocatedUJ;
+  }
+  for(const q of allocated.shares){
+   const r=c.l.regions.find(x=>x.bodyId===q.bodyId);r.remainingUJ+=q.allocatedUJ;r.allocatedUJ+=q.allocatedUJ;
+  }
+  req(c.a.workUJ===before&&c.a.spentUJ===spent&&actorReserved(s,c.a.id)===reserved&&released.allocatedUJ===allocated.allocatedUJ,'rebalance reservation closure');
+  reports.push({networkId:n.networkId,actorId:c.a.id,rateBudgetUJ:budget,reallocatedUJ:amount,released:released.shares,allocated:allocated.shares,physicalTransportG:0,workUJ:0,model:'reservation reallocation for subsequent demand; not physical advection'});
+ }
+ return reports.length?reports:null;
+}

@@ -3,7 +3,7 @@ const MAX=1000000,req=(x,m)=>{if(!x)throw RangeError('HYDROS PHYSIOLOGIA: '+m)};
 const ppm=x=>Number.isSafeInteger(x)&&x>=0&&x<=MAX;
 const clamp=x=>Math.max(0,Math.min(MAX,x));
 export function validateRegulation(p){
- req(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===3&&ppm(p.targetFillPPM)&&p.targetFillPPM>0&&p.targetFillPPM<MAX&&ppm(p.minConductancePPM)&&ppm(p.minHeadPPM),'regulation policy');
+ req(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['targetFillPPM','minConductancePPM','minHeadPPM','rebalanceRateUJPerS'].includes(k))&&(p.rebalanceRateUJPerS===undefined||Number.isSafeInteger(p.rebalanceRateUJPerS)&&p.rebalanceRateUJPerS>0&&p.rebalanceRateUJPerS<=1e9)&&ppm(p.targetFillPPM)&&p.targetFillPPM>0&&p.targetFillPPM<MAX&&ppm(p.minConductancePPM)&&ppm(p.minHeadPPM),'regulation policy');
  return p;
 }
 export function regionalPressureSignal(c,p){

@@ -280,3 +280,24 @@ test('PHY-02: recursive vascularized secondary divisions conserve pressure, work
  assert.deepEqual(pw.audit(s).constituentG,before.constituentG);assert.equal(pw.audit(s).workRemainingUJ,before.workRemainingUJ);
  assert.equal(vas.observe(s,'ring').compartments.length,4);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
+
+test('PHY-06/07: bounded autonomous redistribution reserves surplus for subsequent vital demand, not fictitious transport',()=>{
+ const cfg=structuredClone(differentiationFixture().genesis);
+ cfg.vascularPolicy[0].pump.regulation={targetFillPPM:200000,minConductancePPM:250000,minHeadPPM:250000,rebalanceRateUJPerS:8000};
+ const n=cfg.perfusioPolicy[0];
+ for(const r of n.regions){r.initialWorkUJ=({a:30000,b:0,c:10000,d:10000})[r.bodyId];r.targetWorkUJ=10000;r.vitalRateUJPerS=r.bodyId==='b'?800:0;}
+ let s=pw.create(cfg);const base=pw.audit(s),snapshot=JSON.stringify(s);
+ const a=tick(s,'physio-rebalance-0'),v=prf.observe(a.state,'ring'),report=a.receipt.result.physiologicalRebalance[0];
+ assert.equal(report.reallocatedUJ,1000);assert.equal(report.physicalTransportG,0);
+ assert.equal(v.regions.find(x=>x.bodyId==='a').remainingUJ,29000);
+ assert.equal(v.regions.find(x=>x.bodyId==='b').remainingUJ,1000);
+ assert.equal(v.regions.find(x=>x.bodyId==='b').unmetVitalUJ,100);
+ assert.equal(pw.audit(a.state).workRemainingUJ,base.workRemainingUJ);assert.equal(JSON.stringify(s),snapshot);
+ s=tick(a.state,'physio-rebalance-1').state;
+ const p=prf.observe(s,'ring');
+ assert.equal(p.regions.find(x=>x.bodyId==='b').vitalSpentUJ,100);
+ assert.equal(p.regions.find(x=>x.bodyId==='b').unmetVitalUJ,100);
+ assert.equal(pw.audit(s).workRemainingUJ,base.workRemainingUJ-100);
+ assert.deepEqual(pw.audit(s).constituentG,base.constituentG);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
