@@ -27,3 +27,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le dÃ
 
 ## Unreleased â€” CONTACT consolidation
 - Linear continuous time-of-impact queries for spheres and nonrotating oriented cuboids; contact constraint residual diagnostics and stack refinement regression. No world CCD integration or stable release claim.
+
+- Finite supporting edge contact points and opt-in persistent oriented world v2 with local-anchor matching, bounded warm starts and explicit diagnostics.

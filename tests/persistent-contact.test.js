@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {persistentWorldPort as p,rigidClosestEdges} from '../index.js';
+const b=(id,positionM,extra={})=>({id,positionM,fixed:false,massKg:1,velocityMps:[0,0,0],angularMomentum:[0,0,0],orientation:[1,0,0,0],shape:{kind:'box',halfM:[.5,.5,.5]},friction:.5,restitution:0,...extra});
+const floor=b('floor',[0,-.5,0],{fixed:true,shape:{kind:'box',halfM:[5,.5,5]}});
+const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-9);
+test('finite supporting edges: skew interior and clamped endpoint',()=>{let r=rigidClosestEdges([-1,0,0],[1,0,0],[0,-1,2],[0,1,2]);assert.deepEqual(r.pointA,[0,0,0]);assert.deepEqual(r.pointB,[0,0,2]);near(r.distanceSquaredM2,4);r=rigidClosestEdges([0,0,0],[1,0,0],[2,1,0],[2,2,0]);assert.deepEqual(r.pointA,[1,0,0]);assert.deepEqual(r.pointB,[2,1,0]);near(r.distanceSquaredM2,2);});
+test('persistent world: cache is serialized, matched and bounded across steps',()=>{let s=p.create({gravityMps2:[0,-9.81,0],bodies:[floor,b('a',[0,.5,0])]});let matches=0;for(let i=0;i<20;i++){const old=JSON.stringify(s),r=p.step(s,{durationS:.005,iterations:32});assert.deepEqual(r,p.step(JSON.parse(old),{durationS:.005,iterations:32}));assert.equal(JSON.stringify(s),old);assert.ok(Math.abs(r.report.closureJ)<1e-8);assert.ok(r.report.maxFrictionExcessNs<1e-10);matches+=r.report.warmMatches;s=r.state;}assert.ok(matches>0);assert.ok(s.cache.length>0);assert.ok(Math.abs(s.bodies[1].positionM[1]-.5)<.005);const bad=structuredClone(s);bad.cache[0].jn=-1;assert.throws(()=>p.step(bad,{durationS:.005}),/cache/);});
+test('persistent world: no stale impulse after separation',()=>{let s=p.create({gravityMps2:[0,-9.81,0],bodies:[floor,b('a',[0,.5,0])]});s=p.step(s,{durationS:.005,iterations:32}).state;assert.ok(s.cache.length>0);s.bodies[1].positionM=[0,2,0];const r=p.step(s,{durationS:.005});assert.equal(r.report.warmMatches,0);assert.equal(r.state.cache.length,0);});
