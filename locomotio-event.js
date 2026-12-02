@@ -82,6 +82,13 @@ function validateStabilitas(s){
  req(Array.isArray(s.originM)&&s.originM.length===3&&s.originM.every(x=>Number.isFinite(x))&&Array.isArray(s.contactLatch)&&s.contactLatch.length===2&&s.contactLatch.every(x=>['unknown','loaded','unloaded'].includes(x))&&Array.isArray(s.clearLatch)&&s.clearLatch.length===2&&s.clearLatch.every(x=>typeof x==='boolean'),'observations');
  req(integer(s.lossCount,0,s.event.tick)&&integer(s.recoverySamples,0,s.event.tick)&&integer(s.recoveryWitness,0,s.recoverySamples)&&integer(s.attempts,0,c.maxRecoveryAttempts)&&integer(s.recoveryTotal,s.attempts,s.event.tick),'counters');
  req(Array.isArray(s.holdHipM)&&s.holdHipM.length===2&&s.holdHipM.every((q,i)=>{const j=data.obs.joints.find(j=>j.id===p.legs[i].advance.jointId);return num(q,j.min,j.max);}), 'hold coordinates');
+ if(c.steering){
+  const k=c.steering;req(num(k.nominalStrideM,.002,.1)&&num(k.maxBiasM,0,k.nominalStrideM-.001)&&num(k.advanceFraction,.01,1)&&num(k.headingGainMPerRad,0,10)&&num(k.lateralGain,0,100)&&num(k.velocityGainS,0,10),'steering gains');
+  const lo=k.nominalStrideM-k.maxBiasM,hi=k.nominalStrideM+k.maxBiasM;
+  req(lo*k.advanceFraction>=.001&&hi<=.1&&p.settleToleranceM<=lo&&num(p.strideM,lo-1e-12,hi+1e-12)&&Math.abs(p.advanceThresholdM-p.strideM*k.advanceFraction)<1e-10,'steering stride range');
+  req(p.legs.every(l=>{const j=data.obs.joints.find(j=>j.id===l.advance.jointId);return j.min<=-hi&&j.max>=hi;}),'steering joint range');
+  if(s.event.tick===0)req(data.ids.get(p.feet[0]).positionM[2]<data.ids.get(p.feet[1]).positionM[2],'steering foot order');
+ }
  req((s.mode==='stalled')===(s.event.status==='stalled'),'status agreement');
  req(s.lastFeet===null||Array.isArray(s.lastFeet)&&s.lastFeet.length===2&&s.lastFeet.every((f,i)=>f.id===p.feet[i]&&Number.isFinite(f.meanVerticalReactionN)&&Number.isFinite(f.clearanceM)),'last feet');
  return data;
@@ -119,12 +126,19 @@ export function stepStabilitas(s){
   if(next.event.witnessSamples>=p.holdSamples){
    const done=e.phase==='settle',phase=done?'unload':phases[phases.indexOf(e.phase)+1];transition={from:e.phase,to:phase,swingFootId:p.feet[i],completedStep:done,witnessSamples:next.event.witnessSamples};
    next.event={...next.event,phase,phaseSamples:0,witnessSamples:0,completedSteps:e.completedSteps+(done?1:0),swing:done?1-i:i};next.lossCount=0;
-   if(done){next.holdHipM=[0,1].map(k=>k===i?p.strideM:-p.strideM);next.attempts=0;}
+   if(done){
+    next.holdHipM=[0,1].map(k=>k===i?p.strideM:-p.strideM);next.attempts=0;
+    // At completed-step boundaries only: adapt the next coordinate target, never a body pose.
+    if(c.steering){const k=c.steering,raw=k.headingGainMPerRad*d.headingRad+k.lateralGain*d.lateralOffsetM+k.velocityGainS*d.lateralVelocityMps,bias=Math.max(-k.maxBiasM,Math.min(k.maxBiasM,raw)),stride=k.nominalStrideM+(next.event.swing===0?1:-1)*bias;
+     next.event.profile={...p,strideM:stride,advanceThresholdM:stride*k.advanceFraction};
+     transition.steering={requestedBiasM:raw,boundedBiasM:bias,nextStrideM:stride,headingRad:d.headingRad,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps};
+    }
+   }
   }else if(next.lossCount>=c.lossSamples)beginRecovery('swing-clearance-lost');
   else if(next.event.phaseSamples>=p.maxPhaseSamples)beginRecovery('phase-timeout');
  }
  validateStabilitas(next);
  return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition}});
 }
-export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventLocomotio(s.event),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,direction:direction(s)});}
+export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventLocomotio(s.event),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,direction:direction(s)});}
 export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});

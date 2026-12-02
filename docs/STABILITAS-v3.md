@@ -4,3 +4,7 @@ Direction observations use COM lateral displacement from initial origin, lateral
 
 
 Terrain observation extension: [TERRAIN SUPPORT v1](TERRAIN-SUPPORT-v1.md), geometric probes and clearance, not yet a terrain-adaptive gait. Benchmark: npm run benchmark:stabilitas; includes isolated feedback comparison and independent mechanics refinement with fixed feedback period.
+
+
+### Optional steering
+Experimental differential stride control is now available through config.steering. The earlier guard-only description applies to profiles without steering. At completed-step boundaries, calculate b=clamp(k_heading*headingRad+k_lateral*lateralOffsetM+k_velocity*lateralVelocityMps, ±maxBiasM). Next stride = nominalStrideM + b for foot index 0, nominalStrideM - b for index 1. Both horizontal targets for the next step use the resulting magnitude; advance threshold follows advanceFraction. Measured prior horizontal targets remain held during unload/lift. The mode assumes initial foot0 lies on negative-Z side of foot1, initial +X advance axes, and fixture geometry. It is an indirect feedback via stride modulation and physical ground reactions, not a lateral force or yaw servo; no pose assignment. Gains tuned on the fixture and not calibrated for anatomy. Receipt records requested/bounded bias and chosen stride. Eight-step controlled/uncontrolled comparison tests peak and endpoint lateral deviation, native momentum and energy ledger. No claim of global convergence or general heading stabilization.

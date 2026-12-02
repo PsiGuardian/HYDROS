@@ -1,8 +1,8 @@
 import {createEventFixture} from './locomotio-event-fixture.js';
 import {stabilitasPort as p} from '../locomotio-event.js';
-export function createStabilitasFixture({sampleS=.004,actuationSteps=2,floorFriction=1,workUJ=1e8,extensionM=-.06,maxPhaseSamples=Math.round(.48/sampleS),maxRecoveryAttempts=2,lossSamples=Math.ceil(.032/sampleS),maxLateralM=.25,maxHeadingRad=.5}={}){
+export function createStabilitasFixture({sampleS=.004,actuationSteps=2,floorFriction=1,workUJ=1e8,extensionM=-.06,maxPhaseSamples=Math.round(.48/sampleS),maxRecoveryAttempts=2,lossSamples=Math.ceil(.032/sampleS),maxLateralM=.25,maxHeadingRad=.5,steering=false}={}){
  const e=createEventFixture({floorFriction,workUJ,sampleS,holdSamples:Math.round(.008/sampleS),maxPhaseSamples});
- return p.create(e.mechanics,{...e.profile,actuationSteps,extensionM},{headingBodyId:'pelvis',maxLateralM,maxHeadingRad,lossSamples,recoveryHoldSamples:Math.ceil(.012/sampleS),recoveryMaxSamples:Math.ceil(.48/sampleS),maxRecoveryAttempts});
+ return p.create(e.mechanics,{...e.profile,actuationSteps,extensionM},{headingBodyId:'pelvis',maxLateralM,maxHeadingRad,lossSamples,recoveryHoldSamples:Math.ceil(.012/sampleS),recoveryMaxSamples:Math.ceil(.48/sampleS),maxRecoveryAttempts,...(steering?{steering:{nominalStrideM:.025,maxBiasM:.01,advanceFraction:.48,headingGainMPerRad:.05,lateralGain:.1,velocityGainS:.005}}:{})});
 }
 export function runStabilitasFixture(options={},goal=4,maxSamples=1200){
  let s=createStabilitasFixture(options),start=p.observe(s).direction.centreOfMassM,workUJ=0,activationUJ=0,mechanicalWorkUJ=0,maxMomentumResidual=0,maxClosureJ=0,maxLateralM=0,maxHeadingRad=0,transitions=[];

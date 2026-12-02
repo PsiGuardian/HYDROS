@@ -172,3 +172,5 @@ LOC-04/08 validation: 4 and 8 alternating steps in the baseline fixture; 2 ms re
 STA-01/04: STABILITAS v3 hysteresis and bounded double-support recovery. STA-02/03 direction observation/guard only, no lateral/yaw control. STA-05/07 refined fixture; STA-08 batch feedback. STA-06 terrain still open. See STABILITAS-v3.md.
 
 STA-06 terrain sensor candidate: native finite box top-face height/slope, clearance and endpoint envelope; no gait adaptation yet. STA-08 benchmark for batch feedback and independent mechanics sampling. See TERRAIN-SUPPORT-v1.md.
+
+STA-02/03 increment: optional observed-state differential stride controller and eight-step controlled comparison; general active steering and anatomy remain open.

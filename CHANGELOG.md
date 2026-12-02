@@ -71,3 +71,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - STABILITAS experimental v3: contact/clearance hysteresis, bounded recovery, measured direction guard, batch joint feedback and temporal refinement fixture.
 
 - Native terrain top-face geometry observation and endpoint candidate, exact directional body projection, dedicated STABILITAS benchmark.
+
+- Optional STABILITAS stride steering from measured heading/lateral offset/velocity, bounded at completed-step boundaries; regression for recovery exhaustion.
