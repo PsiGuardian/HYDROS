@@ -4,7 +4,7 @@ import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbati
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
 import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair,planStructuralRepair,settleStructuralRepair} from './regeneratio.js';
 import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork} from './perfusio.js';
-import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges,effectiveVascularPolicy} from './vascularis.js';
+import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges,effectiveVascularPolicy,extendVascularNetwork} from './vascularis.js';
 import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
 import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {actuatedManipulationPort as act} from './actuated-manipulation.js';
@@ -459,6 +459,17 @@ function stepWorld(state,command){
   r=settleRepair(s,command,plan,transfer);
  }
  else if(command.kind==='emit-psi-pulse')r=issuePerturbation(s,command);
+ else if(command.kind==='extend-vascular-network'){
+  req(s.version===5,'cinematica world required');
+  const before=energy(s),a=actor(s,command.actor),n=effectiveVascularPolicy(s,command.networkId);
+  req(n.actorId===a.id&&n.compartments.every(c=>zero(body(s,c.bodyId).velocityMps)&&zero(body(s,c.bodyId).angularMomentum)),'extension requires resting owned network');
+  const x=body(s,command.edge?.a),y=body(s,command.edge?.b);access(a,x,y);
+  const pts=convexWorldManifold(x,y);
+  req(pts.length>=3&&pts.every(q=>Number.isFinite(q.depthM)&&q.depthM<=.0001)&&pts.slice(1).some((q,i)=>pts.slice(i+2).some(z=>norm(cross(sub(q.pointM,pts[0].pointM),sub(z.pointM,pts[0].pointM)))>1e-12)),'extension requires confirmed face contact');
+  const ledger=matter.audit(s.matter);
+  r=extendVascularNetwork(s,command);
+  req(JSON.stringify(matter.audit(s.matter))===JSON.stringify(ledger)&&energy(s)===before,'extension conservation');
+ }
  else if(command.kind==='reconfigure-vascular-network'){
   req(s.version===5,'cinematica world required');
   const before=energy(s),a=actor(s,command.actor),n=s.genesis.vascularPolicy?.find(n=>n.id===command.networkId);

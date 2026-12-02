@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas,organogenesisPort as org} from '../index.js';
 const z=[0,0,0],shape=g=>({kind:'box',halfM:[.05,.05+g*.00005,.05]});
 export function createPulsatioFixture({workUJ=1000000,headPa=1000}={}){
  const reg=new HydrosMaterials();for(const [id,density] of [['matrix',2000],['water',1000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -59,4 +59,32 @@ test('DIF-01/04: post-subdivision active circulation uses effective pressure law
  const r=pw.step(a,cmd(a,'pump-1','circulate-material',{networkId:'ring',sourceShape:shapeFor(q.from,-q.grams),targetShape:shapeFor(q.to,q.grams)})),after=vas.observe(r.state,'ring');
  assert.equal(after.ledger.samples,2);assert.equal(after.phase,'relaxation');assert.equal(after.ledger.edgeTransportG.find(x=>x.edgeId==='bc').grams,q.grams);
  assert.deepEqual(pw.audit(r.state).constituentG,[8000,200]);assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
+});
+
+function passiveAnastomosisFixture(){
+ const cfg=structuredClone(createPulsatioFixture().genesis);
+ delete cfg.vascularPolicy[0].pump;cfg.vascularPolicy[0].edges.pop();
+ for(const x of cfg.matter.slots){const g=x.id==='a'?20:x.id==='d'?80:50;x.grams[1][1]=g;cfg.bodies.find(b=>b.id===x.id).shape=shape(g);}
+ return pw.create(cfg);
+}
+const anastomosis=s=>cmd(s,'org-anastomosis','extend-vascular-network',{actor:'agent',networkId:'ring',edge:{id:'da',a:'d',b:'a',conductanceGPerPaS:.1,maxRateGps:100}});
+test('ORG-04: passive anastomosis admits actual face contact and then carries native liquid',()=>{
+ const s=passiveAnastomosisFixture(),snapshot=JSON.stringify(s),before=pw.audit(s),prior=vas.observe(s,'ring');
+ const c=anastomosis(s),a=pw.step(s,c),v=vas.observe(a.state,'ring');
+ assert.equal(v.edges.length,4);assert.equal(v.topologyRevision,1);assert.deepEqual(v.ledger.fractions.slice(0,3),prior.ledger.fractions);
+ assert.equal(JSON.stringify(s),snapshot);assert.equal(pw.audit(a.state).workRemainingUJ,before.workRemainingUJ);
+ assert.deepEqual(pw.audit(a.state).constituentG,before.constituentG);assert.ok(pw.step(a.state,c).retry);
+ const q=sample(a.state,0);assert.equal(q.p.selected.edgeId,'da');assert.equal(q.p.selected.from,'d');assert.equal(q.p.selected.to,'a');assert.ok(q.p.selected.grams>0);
+ const b=pw.step(q.a,q.c),g=org.observe(b.state,'agent').functionalGroups[0];
+ assert.equal(g.lastSample.edgeId,'da');assert.equal(g.lastSample.transportedG,q.p.selected.grams);assert.equal(g.activityEvidence,'last-sample-transport');
+ assert.equal(pw.audit(b.state).workRemainingUJ,before.workRemainingUJ-q.p.selected.grams*10);assert.deepEqual(pw.audit(b.state).constituentG,before.constituentG);
+ assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+});
+test('ORG-04: powered ring, diagonal point contact and duplicate edge are refused atomically',()=>{
+ const a=createPulsatioFixture(),as=JSON.stringify(a);
+ assert.throws(()=>pw.step(a,anastomosis(a)),/passive network authority/);assert.equal(JSON.stringify(a),as);
+ const s=passiveAnastomosisFixture(),snap=JSON.stringify(s),c=anastomosis(s);
+ assert.throws(()=>pw.step(s,{...c,edge:{...c.edge,a:'a',b:'c'}}),/confirmed face contact/);
+ assert.throws(()=>pw.step(s,{...c,edge:{...c.edge,a:'a',b:'b'}}),/new passive edge law/);
+ assert.equal(JSON.stringify(s),snap);
 });

@@ -16,7 +16,13 @@ function declarations(s){
  const base=s.genesis?.vascularPolicy;
  const overrides=s.vascularTopology??[];
  req(Array.isArray(overrides)&&overrides.length<=32&&new Set(overrides.map(r=>r.networkId)).size===overrides.length,'topology overrides');
- for(const r of overrides){const n=base?.find(x=>x.id===r.networkId);req(keys(r,['networkId','topologyRevision','edges'])&&n&&nat(r.topologyRevision,1024)&&r.topologyRevision>0&&Array.isArray(r.edges)&&r.edges.length===n.edges.length&&r.edges.every((e,i)=>keys(e,['id','a','b','conductanceGPerPaS','maxRateGps'])&&e.id===n.edges[i].id&&e.conductanceGPerPaS===n.edges[i].conductanceGPerPaS&&e.maxRateGps===n.edges[i].maxRateGps),'topology identity and law');}
+ for(const r of overrides){
+  const n=base?.find(x=>x.id===r.networkId);
+  req(keys(r,['networkId','topologyRevision','edges','addedEdgeIds'])&&n&&nat(r.topologyRevision,1024)&&r.topologyRevision>0&&Array.isArray(r.edges)&&r.edges.length>=n.edges.length&&r.edges.length<=64,'topology override');
+  const added=r.addedEdgeIds??[];
+  req(Array.isArray(added)&&added.length===r.edges.length-n.edges.length&&(!added.length||!n.pump)&&new Set(added).size===added.length&&r.edges.slice(n.edges.length).every((e,i)=>e.id===added[i]),'passive extension identity');
+  req(r.edges.slice(0,n.edges.length).every((e,i)=>keys(e,['id','a','b','conductanceGPerPaS','maxRateGps'])&&e.id===n.edges[i].id&&e.conductanceGPerPaS===n.edges[i].conductanceGPerPaS&&e.maxRateGps===n.edges[i].maxRateGps),'topology identity and law');
+ }
  const partitions=s.vascularPartitions??[];
  req(Array.isArray(partitions)&&partitions.length<=32&&new Set(partitions.map(x=>x.networkId)).size===partitions.length,'vascular partitions');
  for(const r of partitions)req(base?.some(n=>n.id===r.networkId)&&!overrides.some(n=>n.networkId===r.networkId),'partition topology authority');
@@ -153,7 +159,7 @@ export function reconfigureVascularEdges(s,c){
  const edges=n.edges.map((e,i)=>({...e,a:c.edges[i].a,b:c.edges[i].b}));
  req(edges.some((e,i)=>e.a!==n.edges[i].a||e.b!==n.edges[i].b),'unchanged topology');
  const prior=s.vascularTopology?.find(x=>x.networkId===n.id),topologyRevision=(prior?.topologyRevision??0)+1;
- const next={networkId:n.id,topologyRevision,edges};
+ const next={networkId:n.id,topologyRevision,edges,...(prior?.addedEdgeIds?{addedEdgeIds:copy(prior.addedEdgeIds)}:{})};
  s.vascularTopology=[...(s.vascularTopology??[]).filter(x=>x.networkId!==n.id),next];
  const discardedFractionalDemand=copy(r.fractions);r.fractions=edges.map(e=>({edgeId:e.id,from:null,carryG:0}));
  auditVascularLedger(s);
@@ -243,4 +249,22 @@ export function settlePassivePartition(s,plan,merge=false){
  const storageAfterJ=passiveStorage(s,plan.next),pressureAfterPa=plan.next.compartments.filter(c=>c.bodyId===q.bodyId||c.bodyId===q.newBodyId).map(c=>compartment(s,plan.next,c).pressurePa);
  req(Math.abs(storageAfterJ-plan.storageBeforeJ)<=1e-10*Math.max(1,Math.abs(plan.storageBeforeJ))&&pressureAfterPa.every(p=>Math.abs(p-plan.pressureBeforePa)<=1e-10*Math.max(1,Math.abs(p))),'compartment pressure and storage closure');
  return {networkId:q.networkId,kind:merge?'fusion':'partition',partition:copy(q),compartmentsBefore:copy(plan.n.compartments),compartmentsAfter:copy(plan.next.compartments),edgesBefore:copy(plan.n.edges),edgesAfter:copy(plan.next.edges),pressureBeforePa:plan.pressureBeforePa,pressureAfterPa,storageBeforeJ:plan.storageBeforeJ,storageAfterJ,retainedTransportG:r.transportedG,retainedHandlingWorkUJ:r.handlingWorkUJ,...(plan.n.pump?{retainedPumpWorkUJ:r.pumpWorkUJ,retainedSamples:r.samples,retainedPumpSamples:r.pumpSamples,phase:r.samples%(plan.n.pump.contractSamples+plan.n.pump.relaxSamples)<plan.n.pump.contractSamples?'contraction':'relaxation',retainedHydraulicLossJ:r.hydraulicLossJ,retiredEdgeTransportG:copy(r.retiredEdgeTransportG??[])}:{}),...(regionalReserveMigration?{regionalReserveMigration}:{}),...(regionalIntegrityMigration?{regionalIntegrityMigration}:{}),physicalTimeDeltaS:0};
+}
+
+// ORG-04: admit an extra passive transport edge across existing contact.
+// This creates no vessel material, volume, energy or pumping authority.
+export function extendVascularNetwork(s,c){
+ auditVascularLedger(s);
+ req(keys(c,['id','kind','expectedRevision','actor','networkId','edge']),'extension command');
+ const n=declarations(s).find(n=>n.id===c.networkId),r=s.vascular.find(r=>r.networkId===c.networkId);
+ req(n&&r&&n.actorId===c.actor&&!n.pump&&!s.vascularPartitions?.some(p=>p.networkId===n.id),'passive network authority or active partition');
+ req(r.lastTimeS===s.mechanics.timeS,'extension requires sample boundary');
+ const e=c.edge;
+ req(keys(e,['id','a','b','conductanceGPerPaS','maxRateGps'])&&id(e.id)&&e.a!==e.b&&n.compartments.some(x=>x.bodyId===e.a)&&n.compartments.some(x=>x.bodyId===e.b)&&!n.edges.some(x=>x.id===e.id||x.a===e.a&&x.b===e.b||x.a===e.b&&x.b===e.a)&&num(e.conductanceGPerPaS,1e-9,1e3)&&num(e.maxRateGps,1e-6,1e6)&&n.edges.length<64,'new passive edge law');
+ const prior=s.vascularTopology?.find(x=>x.networkId===n.id),topologyRevision=(prior?.topologyRevision??0)+1;
+ const edges=[...n.edges,copy(e)],addedEdgeIds=[...(prior?.addedEdgeIds??[]),e.id];
+ s.vascularTopology=[...(s.vascularTopology??[]).filter(x=>x.networkId!==n.id),{networkId:n.id,topologyRevision,edges,addedEdgeIds}];
+ r.fractions.push({edgeId:e.id,from:null,carryG:0});
+ auditVascularLedger(s);
+ return {contractVersion:1,networkId:n.id,actorId:n.actorId,topologyRevision,edgesBefore:copy(n.edges),edgesAfter:copy(edges),addedEdge:copy(e),retainedTransportG:r.transportedG,retainedHandlingWorkUJ:r.handlingWorkUJ,physicalTimeDeltaS:0,mechanicalEnergyChangeJ:0,model:'passive transport law over existing physical contact; no new vessel construction'};
 }
