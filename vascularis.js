@@ -1,7 +1,7 @@
 import {convexWorldManifold} from './rigid-contact.js';
 import {validateRegulation,observePressureRegulation,edgeRegulation} from './physiologia.js';
 import {pumpFocusDeclarations,pumpFocusPhase,pumpContractionCount,stronglyConnected} from './organogenesis-pump.js';
-import {partitionFraction,partitionInteger,validateDifferentiation} from './differentiatio.js';
+import {partitionFraction,partitionInteger,validateDifferentiation,partitionFaceWithinRoundoff} from './differentiatio.js';
 import {exposureAt} from './perturbatio.js';
 import {vascularAttenuation} from './aeternitas.js';
 import {effectivePerfusioPolicy,observePerfusio,perfusioHead,regionalFlowBudget,migratePerfusioPartition,auditPerfusio} from './perfusio.js';
@@ -203,7 +203,8 @@ function partitionedNetwork(s,n,q){
   right={...c,bodyId:q.newBodyId,referenceG:r1,minG:m1,maxG:x1,stiffnessPaPerG:c.stiffnessPaPerG/(1-f)};
  }
  if(q.differentiation!==undefined){
-  const base=effectivePerfusioPolicy(s,n.id,(s.vascularPartitions??[]).filter(p=>p.networkId===n.id).slice(0,(s.vascularPartitions??[]).filter(p=>p.networkId===n.id).findIndex(p=>p.newBodyId===q.newBodyId)<0?undefined:(s.vascularPartitions??[]).filter(p=>p.networkId===n.id).findIndex(p=>p.newBodyId===q.newBodyId)))?.regions.find(r=>r.bodyId===q.bodyId);
+  const prior=(s.vascularPartitions??[]).filter(p=>p.networkId===n.id),at=prior.findIndex(p=>p.newBodyId===q.newBodyId);
+  const base=effectivePerfusioPolicy(s,n.id,at<0?prior:prior.slice(0,at))?.regions.find(r=>r.bodyId===q.bodyId);
   const d=validateDifferentiation(q.differentiation,base);
   req(num(q.splitTimeS,0,s.mechanics.timeS),'functional split clock');
   left.role=d.roles[0];right.role=d.roles[1];
@@ -233,7 +234,7 @@ function contactNetwork(s,n){
  const bodies=new Map(s.mechanics.bodies.map(b=>[b.id,b])),a=s.matter.actors.find(a=>a.id===n.actorId);
  for(const e of n.edges){
   const x=bodies.get(e.a),y=bodies.get(e.b);req(x&&y&&[x,y].every(b=>Math.hypot(...b.positionM.map((v,i)=>v-a.positionM[i]))<=a.reachM),'partition edge reach');
-  const points=convexWorldManifold(x,y);req(points.length&&points.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'partition edge confirmed contact');
+  const points=convexWorldManifold(x,y);req(points.length?points.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001):partitionFaceWithinRoundoff(x,y),'partition edge confirmed contact '+e.id);
  }
 }
 export function preparePassivePartition(s,c){

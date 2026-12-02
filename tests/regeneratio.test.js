@@ -274,6 +274,9 @@ test('PHY-02: recursive vascularized secondary divisions conserve pressure, work
  assert.deepEqual(v.compartments.filter(x=>['b','grandchild','child'].includes(x.bodyId)).map(x=>x.liquidG),[12,12,24]);
  assert.deepEqual(p.regions.filter(x=>['b','grandchild','child'].includes(x.bodyId)).map(x=>x.remainingUJ),[2500,2500,5000]);
  assert.deepEqual(g.regions.filter(x=>['b','grandchild','child'].includes(x.bodyId)).map(x=>x.damageCapacity),[250000,250000,500000]);
+ const advanced=tick(s,'recursive-clock').state;
+ assert.deepEqual(prf.observe(advanced,'ring').regions.filter(x=>['b','grandchild','child'].includes(x.bodyId)).map(x=>x.vitalDueUJ),[25,25,50]);
+ assert.deepEqual(pw.restore(pw.checkpoint(advanced)),advanced);
  const snap=JSON.stringify(s);assert.throws(()=>pw.step(s,cmd(s,'bad-merge','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})),/descendant partitions closed/);assert.equal(JSON.stringify(s),snap);
  s=pw.step(s,cmd(s,'phy-merge-grand','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'grandchild',seamJointId:'grandseam'})).state;
  s=pw.step(s,cmd(s,'phy-merge-child','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})).state;

@@ -41,7 +41,8 @@ function dueAt(s,n,d){
   const parent=clocks.get(q.bodyId),ratio=regionalPartitionRatio(q);req(parent,'parent demand clock');
   const split=t=>q.differentiation?differentiatedCumulative(parent(t),parent(q.splitTimeS),ratio,q.differentiation.vitalRateUJPerS):partitionCumulative(parent(t),ratio);
   // Before the split instant only homogeneous historical attribution exists.
-  const historical=t=>q.differentiation&&t<q.splitTimeS?partitionCumulative(parent(t),ratio):split(t);
+  const memo=new Map();
+  const historical=t=>{if(!memo.has(t))memo.set(t,q.differentiation&&t<q.splitTimeS?partitionCumulative(parent(t),ratio):split(t));return memo.get(t);};
   clocks.set(q.bodyId,t=>historical(t)[0]);clocks.set(q.newBodyId,t=>historical(t)[1]);
  }
  return clocks.get(d.bodyId)(s.mechanics.timeS);

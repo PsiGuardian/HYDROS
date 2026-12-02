@@ -111,3 +111,12 @@ export function activeAnatomicalPartitions(journal){
  }
  return open;
 }
+
+// A contact witness restricted to representationally coincident box faces.
+// It does not modify positions, collision tolerances, or mechanical forces.
+export function partitionFaceWithinRoundoff(a,b){
+ if(![a,b].every(x=>x?.shape?.kind==='box'&&JSON.stringify(x.orientation)==='[1,0,0,0]'&&x.positionM.every(Number.isFinite)&&x.shape.halfM.every(h=>Number.isFinite(h)&&h>0)))return false;
+ const gaps=a.positionM.map((x,i)=>Math.abs(x-b.positionM[i])-(a.shape.halfM[i]+b.shape.halfM[i]));
+ const tolerances=a.positionM.map((x,i)=>Math.min(1e-10,4*Number.EPSILON*Math.max(1,Math.abs(x),Math.abs(b.positionM[i]),a.shape.halfM[i]+b.shape.halfM[i])));
+ return gaps.some((g,i)=>g>=-tolerances[i]&&g<=tolerances[i]&&gaps.every((h,j)=>i===j||h< -tolerances[j]));
+}

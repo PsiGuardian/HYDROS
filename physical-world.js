@@ -1,4 +1,5 @@
 import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
+import {partitionFaceWithinRoundoff} from './differentiatio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -281,7 +282,8 @@ function growRestingAnatomy(s,c,articulated=false,metabolic=false){
  access(a,source,target);
  // Use native contact evidence, not just abstract reach or a shared cell.
  const contact=convexWorldManifold(source,target);
- req(contact.length>0&&contact.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'growth requires confirmed nonpenetrating contact');
+ const partitionLiquid=metabolic&&c.phase==='liquid'&&c.purpose==='distribution'&&s.vascularPartitions?.some(p=>[p.bodyId,p.newBodyId].some(id=>ids.has(id)));
+ req(contact.length?contact.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001):partitionLiquid&&partitionFaceWithinRoundoff(source,target),'growth requires confirmed nonpenetrating contact');
  const from=slot(s,source.id),to=slot(s,target.id),i=c.constituent;
  req(Number.isInteger(i)&&i>=0&&i<s.matter.materials.length&&nat(c.grams,1e12)&&c.grams>0,'growth quantity');
  const phase=metabolic?c.phase:'solid',kPhase=phase==='liquid'?1:0;
