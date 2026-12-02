@@ -1,0 +1,27 @@
+name: ADAPTATIO qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/adaptatio-*.js'
+      - 'tests/adaptatio.test.js'
+      - 'locomotio-event.js'
+      - 'adaptatio.js'
+      - '.github/workflows/adaptatio-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualification:
+    strategy:
+      fail-fast: false
+      matrix:
+        campaign: [short, '256', '1024', '4096', '16384']
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: matrix.campaign == 'short'
+        run: node --test tests/adaptatio.test.js
+      - run: node examples/adaptatio-benchmark.js ${{ matrix.campaign }}
