@@ -93,7 +93,7 @@ test('DIF-06: fractional gram and unsupported active migration refuse atomically
   assert.throws(()=>pw.step(s,{...split(s),partitionRatio}),/DIFFERENTIATIO/);assert.equal(JSON.stringify(s),before);
  }
  const v=vascularFixture(),snapshot=JSON.stringify(v);
- assert.throws(()=>pw.step(v,{...vascularSplit(v),partitionRatio:{numerator:2,denominator:5}}),/rational vascular partition not implemented/);
+ assert.throws(()=>pw.step(v,{...vascularSplit(v),partitionRatio:{numerator:2,denominator:5}}),/nonintegral homogeneous partition/);
  assert.equal(JSON.stringify(v),snapshot);
 });
 test('DIF-06: 32 rational splits and inverse fusions retain accounts and deterministic replay',()=>{
@@ -104,4 +104,17 @@ test('DIF-06: 32 rational splits and inverse fusions retain accounts and determi
  }
  assert.equal(pw.audit(s).workRemainingUJ,before.workRemainingUJ);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('DIF-06: rational vascular compartment keeps pressure, stored compliance and native liquid',()=>{
+ const cfg=structuredClone(vascularFixture().genesis);
+ cfg.matter.slots.find(x=>x.id==='b').grams=[[15000,0,0],[0,8125,0]];
+ const s=joints(pw.create(cfg)),a=pw.step(s,{...vascularSplit(s),partitionRatio:{numerator:2,denominator:5}}),v=vas.observe(a.state,'blood'),r=a.receipt.result.vascularMigration;
+ assert.deepEqual(v.compartments.slice(0,2).map(c=>c.liquidG),[3250,4875]);
+ assert.deepEqual(v.compartments.slice(0,2).map(c=>c.maxG),[8000,12000]);
+ assert.ok(r.pressureAfterPa.every(x=>Math.abs(x-r.pressureBeforePa)<1e-8));
+ assert.ok(Math.abs(r.storageAfterJ-r.storageBeforeJ)<1e-10);
+ assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);
+ const b=pw.step(a.state,merge(a.state));assert.deepEqual(pw.audit(b.state).constituentG,pw.audit(s).constituentG);
+ assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
 });

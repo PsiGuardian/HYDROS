@@ -61,7 +61,7 @@ function closure(s,before,oldBodies,newBodies,rational=false){
 }
 export function splitAnatomicalBody(s,c){
  req(keys(c,['id','kind','expectedRevision','actor','bodyId','newBodyId','axis','seamJointId','vascularPartition','partitionRatio'])&&id(c.newBodyId)&&id(c.seamJointId)&&[0,1,2].includes(c.axis),'split declaration');
- const ratio=c.partitionRatio;if(ratio!==undefined){partitionFraction(ratio);req(c.vascularPartition===undefined,'rational vascular partition not implemented');}
+ const ratio=c.partitionRatio;if(ratio!==undefined)partitionFraction(ratio);
  const vascular=preparePassivePartition(s,c),{a,owner,joints}=check(s,c,[c.bodyId],vascular?[c.bodyId]:null),old=body(s,c.bodyId);
  req(!body(s,c.newBodyId)&&!slot(s,c.newBodyId)&&!s.mechanics.joints.some(j=>j.id===c.seamJointId)&&!s.journal.some(j=>j.receipt.kind==='split-anatomical-body'&&(j.receipt.result.newBodyId===c.newBodyId||j.receipt.result.seamJointId===c.seamJointId)),'fresh topology identity');
  const before=matter.audit(s.matter),oldFrames=new Map(joints.map(j=>[j.id,frame(s,j)]));

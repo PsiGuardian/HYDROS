@@ -4,7 +4,7 @@ import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbati
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
 import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair} from './regeneratio.js';
 import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork} from './perfusio.js';
-import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges} from './vascularis.js';
+import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges,effectiveVascularPolicy} from './vascularis.js';
 import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
 import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {actuatedManipulationPort as act} from './actuated-manipulation.js';
@@ -206,7 +206,7 @@ function circulateMaterial(s,c){
   req(nat(pumpUJ,1e15)&&a.workUJ>=pumpUJ,'pump work budget');
   a.workUJ-=pumpUJ;a.spentUJ+=pumpUJ;
   // Verify actual mass-driven compliance change, not merely the planned value.
-  const n=s.genesis.vascularPolicy.find(n=>n.id===plan.networkId),density=s.matter.materials[n.constituent].density;
+  const n=effectiveVascularPolicy(s,plan.networkId),density=s.matter.materials[n.constituent].density;
   const stored=n.compartments.reduce((sum,c)=>{const g=slot(s,c.bodyId).grams[n.constituent][1];return sum+.5*c.stiffnessPaPerG*(g-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2/(1000*density);},0);
   req(Math.abs(stored-plan.complianceEnergyBeforeJ-(q?.complianceDeltaJ??0))<=1e-9*Math.max(1,stored,plan.complianceEnergyBeforeJ),'pump compliance witness');
  }

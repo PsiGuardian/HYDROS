@@ -32,3 +32,31 @@ test('PUL: 64 samples in directed ring, funded flow and exact replay',()=>{
  const v=vas.observe(s,'ring');assert.equal(v.ledger.samples,64);assert.ok(v.ledger.edgeTransportG.every(e=>e.grams>0));assert.equal(v.ledger.pumpSamples,32);
  assert.ok(Math.abs(v.ledger.pumpWorkUJ/1e6-v.ledger.complianceDeltaJ-v.ledger.hydraulicLossJ)<1e-9);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
+
+test('DIF-01/04: active directed ring subdivision preserves pump history and phase, inverse fusion archives seam',()=>{
+ const cfg=structuredClone(createPulsatioFixture().genesis);cfg.vascularPolicy[0].compartments.forEach(c=>c.minG=24);
+ let s=pw.create(cfg);const first=sample(s,0);s=pw.step(first.a,first.c).state;
+ const prior=vas.observe(s,'ring'),snap=JSON.stringify(s),command=cmd(s,'active-split','split-anatomical-body',{actor:'agent',bodyId:'b',newBodyId:'child',seamJointId:'seam',axis:2,vascularPartition:{networkId:'ring',seamEdgeId:'seam-flow',childEdgeIds:['bc'],conductanceGPerPaS:.1,maxRateGps:100}});
+ const a=pw.step(s,command),v=vas.observe(a.state,'ring'),r=a.receipt.result.vascularMigration;
+ assert.equal(v.compartments.length,5);assert.equal(v.edges.length,5);assert.equal(v.edges.find(e=>e.id==='bc').a,'child');
+ assert.deepEqual(v.ledger.edgeTransportG.slice(0,4),prior.ledger.edgeTransportG);
+ assert.deepEqual(v.ledger.edgeTransportG[4],{edgeId:'seam-flow',grams:0});
+ assert.equal(v.ledger.samples,prior.ledger.samples);assert.equal(v.phase,prior.phase);assert.equal(v.ledger.pumpWorkUJ,prior.ledger.pumpWorkUJ);
+ assert.equal(r.retainedPumpSamples,prior.ledger.pumpSamples);assert.ok(Math.abs(v.complianceEnergyJ-prior.complianceEnergyJ)<1e-10);
+ assert.equal(JSON.stringify(s),snap);assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);
+ assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ const b=pw.step(a.state,cmd(a.state,'active-fuse','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})),after=vas.observe(b.state,'ring');
+ assert.equal(after.compartments.length,4);assert.equal(after.phase,prior.phase);assert.deepEqual(after.ledger.edgeTransportG,prior.ledger.edgeTransportG);
+ assert.deepEqual(after.ledger.retiredEdgeTransportG,[{edgeId:'seam-flow',grams:0}]);assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+});
+test('DIF-01/04: post-subdivision active circulation uses effective pressure law and spends native work',()=>{
+ const cfg=structuredClone(createPulsatioFixture().genesis);cfg.vascularPolicy[0].compartments.forEach(c=>c.minG=24);
+ let s=pw.create(cfg);const first=sample(s,0);s=pw.step(first.a,first.c).state;
+ s=pw.step(s,cmd(s,'active-split','split-anatomical-body',{actor:'agent',bodyId:'b',newBodyId:'child',seamJointId:'seam',axis:2,vascularPartition:{networkId:'ring',seamEdgeId:'seam-flow',childEdgeIds:['bc'],conductanceGPerPaS:.1,maxRateGps:100}})).state;
+ const a=pw.step(s,cmd(s,'advance-1','advance',{durationS:.125,substeps:1,iterations:32,skinM:.001})).state,plan=vas.plan(a,'ring'),q=plan.selected;
+ assert.ok(q);assert.equal(q.from,'child');assert.equal(q.to,'c');
+ const shapeFor=(id,dg)=>{const b=a.mechanics.bodies.find(b=>b.id===id),x=a.matter.slots.find(x=>x.id===id),volume=x.grams[0][0]/2000000+(x.grams[1][1]+dg)/1000000;return {kind:'box',halfM:[b.shape.halfM[0],volume/(8*b.shape.halfM[0]*b.shape.halfM[2]),b.shape.halfM[2]]};};
+ const r=pw.step(a,cmd(a,'pump-1','circulate-material',{networkId:'ring',sourceShape:shapeFor(q.from,-q.grams),targetShape:shapeFor(q.to,q.grams)})),after=vas.observe(r.state,'ring');
+ assert.equal(after.ledger.samples,2);assert.equal(after.phase,'relaxation');assert.equal(after.ledger.edgeTransportG.find(x=>x.edgeId==='bc').grams,q.grams);
+ assert.deepEqual(pw.audit(r.state).constituentG,[8000,200]);assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
+});
