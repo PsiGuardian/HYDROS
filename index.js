@@ -139,3 +139,5 @@ export * from './exsecutio.js';
 export * from './compositio.js';
 
 export * from './praxis-experiment.js';
+
+export * from './fabricatio.js';
