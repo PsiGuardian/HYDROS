@@ -54,4 +54,10 @@ export function prepareDynamicFabrication(s,program){
  const delta=sorted([...new Set([...old.keys(),...now.keys()])]).filter(id=>JSON.stringify(old.get(id))!==JSON.stringify(now.get(id))).map(id=>({slotId:id,before:old.get(id)??null,after:now.get(id)??null}));
  return {...candidate,domain:'fabrication-inventory',observation:after,delta};
 }
-export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);}});
+export function prepareMaintenance(s,program){
+ const before=materialLineage(s),candidate=prepareDynamicFabrication(s,program),state=pw.restore(candidate.checkpoint),after=materialLineage(state);
+ req(candidate.expectedRevision===before.revision&&candidate.finalRevision===after.revision,'maintenance lineage revision closure');
+ const oldIds=new Set(before.nodes.map(n=>n.id));
+ return {...candidate,maintenance:{contractVersion:1,baseRevision:before.revision,finalRevision:after.revision,addedNodes:after.nodes.filter(n=>!oldIds.has(n.id)),addedEdges:after.edges.filter(e=>!oldIds.has(e.to)),live:after.live,unsupportedRevisions:after.unsupportedRevisions,uncorrelatedMatterIds:after.uncorrelatedMatterIds}};
+}
+export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,prepareMaintenance,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);}});

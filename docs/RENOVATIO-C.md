@@ -1,0 +1,2 @@
+# RENOVATIO C — revision-bound maintenance projection
+fabricationPort.prepareMaintenance wraps the existing COMPOSITIO/MOTUS native candidate preparation. It returns the checkpoint, observations, receipts, inventory delta, and a versioned lineage delta with new nodes and edges, live provenance and explicit unsupported migration markers. It neither publishes the candidate nor claims that ZETA or MORPHOS have adopted the contract. The integrated recovery scenario checks the candidate revision and exact root shares. CI pending.
