@@ -70,7 +70,7 @@ export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
  // No extrapolation through long unsampled periods; consume only this bounded interval.
  const durationS=Math.min(.25,dt),map=new Map(view.compartments.map(c=>[c.bodyId,c]));
- if(view.pump)req(Math.abs(dt-view.pump.sampleS)<=1e-9,'pump sample cadence');
+ if(view.pump&&dt!==0)req(Math.abs(dt-view.pump.sampleS)<=1e-9,'pump sample cadence');
  const candidates=view.edges.map((e,i)=>{
   const headPa=view.pump&&view.phase==='contraction'&&e.id===view.pump.edgeId?view.pump.headPa:0;
   const forward=view.pump||e.pressureDifferencePa>=0,from=map.get(forward?e.a:e.b),to=map.get(forward?e.b:e.a),dp=view.pump?Math.max(0,e.pressureDifferencePa+headPa):Math.abs(e.pressureDifferencePa);
@@ -78,7 +78,7 @@ export function planVascularSample(s,networkId){
   // Limit transfer to the amount at equal pressures, never overshoot.
   const equilibriumG=dp/(from.stiffnessPaPerG+to.stiffnessPaPerG);
   const cap=Math.min(equilibriumG,from.liquidG,to.capacityRemainingG),prior=view.ledger.fractions[i];
-  const carryBefore=prior.from===from.bodyId&&dp>0?prior.carryG:0;
+  const carryBefore=prior.from===from.bodyId&&dp>0&&dt>0?prior.carryG:0;
   // Only fractional mass demand is remembered, never actual material.
   // Discard credit on reversal, blocked capacity, or subgram equilibrium.
   const demand=cap>=1?Math.min(cap,rateGps*durationS+carryBefore):0;
