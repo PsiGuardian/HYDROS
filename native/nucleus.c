@@ -36,27 +36,30 @@ static inline double kinetic(double *s,int n,int i){double im=s[6*n+i];if(im==0)
 __attribute__((export_name("grip_abi"))) int grip_abi(void){return 1;}
 // row: endpoints, kind, arms, axis, target/mu, caps, limit rates,
 // accumulated normal/stop, linear/tangent, angular, two 3x3 response blocks.
-static int solve_core(double *s,int n,double *rows,int count,int iterations,const unsigned *indices){
- for(int it=0;it<iterations;it++)for(int k=0;k<count;k++){
-  double *r=rows+43*(indices?indices[k]:k);int i=(int)r[0],j=(int)r[1],kind=(int)r[2];V a=load(r+3),b=load(r+6),u=load(r+9);double *K=r+25,*A=r+34;
+static int solve_row(double *s,int n,double *r,double *bias){
+  int i=(int)r[0],j=(int)r[1],kind=(int)r[2];V a=load(r+3),b=load(r+6),u=load(r+9);double *K=r+25,*A=r+34;
   V rel=relative(s,n,i,j,a,b),lin=load(r+19),ang=load(r+22);
   if(kind==0){double d=mass(K,u);if(!(d>0))return 1;double next=max(0,r[18]+(r[12]-dot(rel,u))/d);linear(s,n,i,j,a,b,mul(u,next-r[18]));r[18]=next;
-   rel=relative(s,n,i,j,a,b);V t=sub(rel,mul(u,dot(rel,u)));double speed=norm(t);V jt=lin;if(speed>1e-14){V q=mul(t,1/speed);d=mass(K,q);if(!(d>0))return 2;jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[13]*next);linear(s,n,i,j,a,b,sub(jt,lin));store(r+19,jt);continue;}
-  if(kind==4){double speed=norm(rel);if(speed>1e-14){V q=mul(rel,1/speed);double d=mass(K,q);if(!(d>0))return 4;V next=sub(lin,mul(q,speed/d));if(norm(next)>r[14]){next=clamp(next,r[14]);r[13]=1;}double before=kinetic(s,n,i)+kinetic(s,n,j);linear(s,n,i,j,a,b,sub(next,lin));r[12]+=kinetic(s,n,i)+kinetic(s,n,j)-before;store(r+19,next);}continue;}
-  if(kind==5){V w=sub(omega(s,n,j),omega(s,n,i)),rel=sub(w,mul(u,dot(w,u)));double speed=norm(rel);if(speed>=1e-14){V q=mul(rel,1/speed);double d=mass(A,q);if(d>0){V next=clamp(sub(ang,mul(q,speed/d)),r[15]);angular(s,n,i,j,sub(next,ang));store(r+22,next);}}continue;}
-  if(kind==3)rel=sub(rel,mul(u,dot(rel,u)));double speed=norm(rel);
+   rel=relative(s,n,i,j,a,b);V t=sub(rel,mul(u,dot(rel,u)));double speed=norm(t);V jt=lin;if(speed>1e-14){V q=mul(t,1/speed);d=mass(K,q);if(!(d>0))return 2;jt=sub(jt,mul(q,speed/d));}jt=clamp(jt,r[13]*next);linear(s,n,i,j,a,b,sub(jt,lin));store(r+19,jt);return 0;}
+  if(kind==4){double speed=norm(rel);if(speed>1e-14){V q=mul(rel,1/speed);double d=mass(K,q);if(!(d>0))return 4;V next=sub(lin,mul(q,speed/d));if(norm(next)>r[14]){next=clamp(next,r[14]);r[13]=1;}double before=kinetic(s,n,i)+kinetic(s,n,j);linear(s,n,i,j,a,b,sub(next,lin));r[12]+=kinetic(s,n,i)+kinetic(s,n,j)-before;store(r+19,next);}return 0;}
+  if(kind==5){V w=sub(omega(s,n,j),omega(s,n,i)),rel=sub(w,mul(u,dot(w,u)));double speed=norm(rel);if(speed>=1e-14){V q=mul(rel,1/speed);double d=mass(A,q);if(d>0){V next=clamp(sub(ang,mul(q,speed/d)),r[15]);angular(s,n,i,j,sub(next,ang));store(r+22,next);}}return 0;}
+  if(kind==3)rel=sub(rel,mul(u,dot(rel,u)));if(bias)rel=sub(rel,load(bias));double speed=norm(rel);
   if(speed>1e-14){V q=mul(rel,1/speed);double d=mass(K,q);if(!(d>0))return 3;V next=clamp(sub(lin,mul(q,speed/d)),max(0,r[14]-(kind==3?absd(r[18]):0)));linear(s,n,i,j,a,b,sub(next,lin));lin=next;store(r+19,lin);}
-  if(kind==1)continue;
-  V w=sub(omega(s,n,j),omega(s,n,i));if(kind==2)w=sub(w,mul(u,dot(w,u)));double spin=norm(w);
+  if(kind==1)return 0;
+  V w=sub(omega(s,n,j),omega(s,n,i));if(kind==2)w=sub(w,mul(u,dot(w,u)));if(bias)w=sub(w,load(bias+3));double spin=norm(w);
   if(spin>1e-14){V q=mul(w,1/spin);double d=mass(A,q);if(d>0){V next=clamp(sub(ang,mul(q,spin/d)),max(0,r[15]-(kind==2?absd(r[18]):0)));angular(s,n,i,j,sub(next,ang));ang=next;store(r+22,ang);}}
   double rate=kind==2?dot(sub(omega(s,n,j),omega(s,n,i)),u):dot(relative(s,n,i,j,a,b),u);double target=max(r[16],min(r[17],rate)),d=mass(kind==2?A:K,u);
   if(d>0){double cap=max(0,kind==2?r[15]-norm(ang):r[14]-norm(lin)),next=max(-cap,min(cap,r[18]+(target-rate)/d));V dj=mul(u,next-r[18]);if(kind==2)angular(s,n,i,j,dj);else linear(s,n,i,j,a,b,dj);r[18]=next;}
- }
+ return 0;
+}
+static int solve_core(double *s,int n,double *rows,int count,int iterations,const unsigned *indices,double *bias){
+ for(int it=0;it<iterations;it++)for(int k=0;k<count;k++){int index=indices?indices[k]:k;double *r=rows+43*index;int kind=(int)r[2],i=(int)r[0],j=(int)r[1];double *b=bias&&kind>=1&&kind<=3?bias+8*index:0;double before=b?kinetic(s,n,i)+kinetic(s,n,j):0;int status=solve_row(s,n,r,b);if(status)return status;if(b){double d=kinetic(s,n,i)+kinetic(s,n,j)-before;b[6]+=max(0,d);b[7]+=d;}}
  return 0;
 }
 
-__attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int count,int iterations){return solve_core(s,n,rows,count,iterations,0);}
-__attribute__((export_name("solve_rows"))) int solve_rows(double *s,int n,double *rows,int count,int iterations,const unsigned *indices){return solve_core(s,n,rows,count,iterations,indices);}
+__attribute__((export_name("solve"))) int solve(double *s,int n,double *rows,int count,int iterations){return solve_core(s,n,rows,count,iterations,0,0);}
+__attribute__((export_name("solve_rows"))) int solve_rows(double *s,int n,double *rows,int count,int iterations,const unsigned *indices){return solve_core(s,n,rows,count,iterations,indices,0);}
+__attribute__((export_name("solve_equilibrium"))) int solve_equilibrium(double *s,int n,double *rows,int count,int iterations,double *bias){return solve_core(s,n,rows,count,iterations,0,bias);}
 // ACCELERATOR: ordered sweep over exact JS-prepared AABB endpoints.
 // Input rows: original index, fixed flag, lo[3], hi[3]. Output uint32 pairs.
 __attribute__((export_name("sweep_pairs"))) int sweep_pairs(double *a,int n,unsigned *out,int cap,unsigned *work){

@@ -115,3 +115,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - CONTINUUM optional shared SIMD WASM pool with indexed row scheduling and private direct workspace.
 
 - CONTINUUM full gait, prolonged target, population and shared SIMD differential qualification.
+
+- EQUILIBRIUM candidate: bounded funded joint error velocity targets, reciprocal native/packed constraints and detailed drift refusal.
