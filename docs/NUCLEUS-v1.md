@@ -5,3 +5,6 @@ NUC-05/06: reproducible optional native C build, no imports, complete directiona
 
 
 NUC-07: Node-only experimental createNucleusWorkerPool from nucleus-node.js. Explicit bounded worker pool and trusted optional WASM bytes, then kernel:'nucleus-parallel'. Split actual native packed constraint graph on mobile endpoints; fixed bodies may be replicated but no mobile state is shared across components. Copy each group into SharedArrayBuffer, execute bounded batches via Node worker_threads and synchronize with Atomics.wait, validate/merge in original native row order. Single component uses serial kernel. Worker refusal/timeout throws without committing a native state; pool closes. No browser main-thread blocking support. No persistent sleep or arbitrary partitioning of interacting bodies. Worker creation and memory overhead may dominate; benchmark measures it. Always close pool after use. This is a synchronous Node experiment, not final browser/game execution architecture.
+
+
+[Measured validation and remaining gates](NUCLEUS-VALIDATION.md).

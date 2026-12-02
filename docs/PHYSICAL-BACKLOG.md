@@ -202,3 +202,5 @@ NUC-01–04 initial candidate: private packed body/constraint state and 3x3 resp
 NUC-05/06: optional complete packed directional iteration in scalar and SIMD WebAssembly, reproducible C source/build and dedicated native validation workflow. NUC-08 population and gait benchmarks.
 
 NUC-07: optional Node worker pool on actual packed connected components, reciprocal native output and bounded synchronization; differential test and benchmark. Browser worker orchestration remains open.
+
+NUC-01–08: [measured validation and remaining gates](NUCLEUS-VALIDATION.md). Serial WASM/SIMD benchmark and native 445 tests passed. 3.01x whole-gait gain vs COMPILATOR; still 3.20x slower than real time. No stable promotion.
