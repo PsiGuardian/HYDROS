@@ -13,7 +13,7 @@ const options=s=>({...physical,topology:cin.compileTopology(s.event.mechanics),c
 const make=({variant='continuous',sampleS=.004,perturbed=false}={})=>{
  let s=createStabilitasFixture({workUJ:5e10,steering:variant==='legacy'?true:steering,perpetuitas:variant==='legacy'?null:variant==='stride-only'?{...config,supportGainMPerN:0,anticipationS:0}:config,sampleS});
  // Explicit finite floor and budget; actual hard direction and joint caps unchanged.
- s.event.mechanics.bodies.find(b=>b.fixed).shape.halfM=[250,.125,250];
+ s.event.mechanics.bodies.find(b=>b.fixed).shape.halfM=[100,.125,100];
  if(perturbed)for(const b of s.event.mechanics.bodies.filter(b=>!b.fixed))b.velocityMps[2]+=.04;
  return s;
 };

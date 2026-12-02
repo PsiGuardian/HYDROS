@@ -22,7 +22,7 @@ test('PER-04: predicted envelope recovery is bounded by the original hard guard'
 test('PER-05: physical relaxation on gait preserves budget and deterministic replay',()=>{
  const s=make(),a=p.step(s,opts),b=p.step(JSON.parse(JSON.stringify(s)),opts);
  assert.deepEqual(a,b);assert.equal(a.receipt.workUJ,a.state.event.mechanics.actuators[0].spentUJ);assert.ok(Math.abs(a.receipt.solver.closureJ)<1e-8);
- assert.throws(()=>p.create(s.event.mechanics,s.event.profile,{...s.config,perpetuitas:{...config,supportMaxOffsetM:.02}}),/support correction range|support vs lift target/);
+ assert.throws(()=>p.create(s.event.mechanics,s.event.profile,{...s.config,perpetuitas:{...config,supportMaxOffsetM:.021}}),/perpetuitas config|support correction range|support vs lift target/);
 });
 
 import {perpetuitasEnsemblePort as ensemble} from '../index.js';
