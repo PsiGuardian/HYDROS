@@ -1,4 +1,5 @@
 // PERTURBATIO: externally funded fictional field, no direct force or tissue damage.
+import {effectiveVascularPolicy} from './vascularis.js';
 const MAX=1000000,req=(x,m)=>{if(!x)throw RangeError('HYDROS PERTURBATIO: '+m)};
 const nat=(x,m)=>Number.isSafeInteger(x)&&x>=0&&x<=m;
 const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
@@ -46,6 +47,6 @@ export function exposureAt(s,positionM){
 }
 export function observePerturbatio(s){
  auditPerturbatio(s);req(s.perturbations,'undeclared state');
- return {version:1,physicalTimeS:s.mechanics.timeS,externalRemainingUJ:s.perturbations.remainingUJ,externalSpentUJ:s.perturbations.spentUJ,regions:(s.genesis.vascularPolicy??[]).flatMap(n=>n.compartments.map(c=>({networkId:n.id,bodyId:c.bodyId,...exposureAt(s,s.mechanics.bodies.find(b=>b.id===c.bodyId).positionM)}))),model:'bounded spatial envelope; no direct tissue energy deposition'};
+ return {version:1,physicalTimeS:s.mechanics.timeS,externalRemainingUJ:s.perturbations.remainingUJ,externalSpentUJ:s.perturbations.spentUJ,regions:(s.genesis.vascularPolicy??[]).flatMap(base=>effectiveVascularPolicy(s,base.id).compartments.map(c=>({networkId:base.id,bodyId:c.bodyId,...exposureAt(s,s.mechanics.bodies.find(b=>b.id===c.bodyId).positionM)}))),model:'bounded spatial envelope; no direct tissue energy deposition'};
 }
 export const perturbatioPort=Object.freeze({version:1,observe:observePerturbatio});

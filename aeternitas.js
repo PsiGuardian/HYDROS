@@ -1,5 +1,8 @@
 // AETERNITAS: opt-in reversible constitutive response of declared
 // active motor and hydraulic capacities to native REGENERATIO damage.
+import {effectiveVascularPolicy} from './vascularis.js';
+import {effectivePerfusioPolicy} from './perfusio.js';
+import {observeRegeneratio} from './regeneratio.js';
 const MAX=1000000,req=(x,m)=>{if(!x)throw RangeError('HYDROS AETERNITAS: '+m)};
 const ppm=x=>Number.isSafeInteger(x)&&x>=0&&x<=MAX;
 const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
@@ -11,20 +14,19 @@ export function auditAeternitas(s){
  req(s.version===5&&Array.isArray(p)&&p.length<=32&&new Set(p.map(n=>n.networkId)).size===p.length,'policy');
  for(const n of p)req(keys(n,['networkId','minimumMotorPPM','minimumVascularPPM','viableIntegrityPPM'])&&s.regeneration?.some(r=>r.networkId===n.networkId)&&ppm(n.minimumMotorPPM)&&ppm(n.minimumVascularPPM)&&ppm(n.viableIntegrityPPM)&&n.viableIntegrityPPM>0,'regional response law');
 }
-function response(p,damage){
- const intact=MAX-damage;
+function response(p,intact){
  // The floor is declared, not inferred from material chemistry.
  const factor=m=>m+Math.floor((MAX-m)*intact/MAX);
  return {integrityPPM:intact,motorPPM:factor(p.minimumMotorPPM),vascularPPM:factor(p.minimumVascularPPM)};
 }
 function network(s,networkId){
  const p=s.genesis?.aeternitasPolicy?.find(n=>n.networkId===networkId);if(!p)return null;
- const n=s.genesis.vascularPolicy.find(n=>n.id===networkId),l=s.regeneration.find(n=>n.networkId===networkId),r=s.perfusion.find(n=>n.networkId===networkId);
- const regional=s.genesis.perfusioPolicy.find(n=>n.networkId===networkId);
+ const n=effectiveVascularPolicy(s,networkId),l=observeRegeneratio(s,networkId),r=s.perfusion.find(n=>n.networkId===networkId);
+ const regional=effectivePerfusioPolicy(s,networkId);
  const regions=l.regions.map(d=>{
   const c=n.compartments.find(x=>x.bodyId===d.bodyId),a=r.regions.find(x=>x.bodyId===d.bodyId),q=regional.regions.find(x=>x.bodyId===d.bodyId);
   const liquidG=s.matter.slots.find(x=>x.id===d.bodyId).grams[n.constituent][1];
-  const f=response(p,d.damage),reserveDeficitUJ=Math.max(0,q.targetWorkUJ-a.remainingUJ),liquidDeficitG=Math.max(0,c.minG-liquidG);
+  const f=response(p,d.integrityPPM),reserveDeficitUJ=Math.max(0,q.targetWorkUJ-a.remainingUJ),liquidDeficitG=Math.max(0,c.minG-liquidG);
   return {bodyId:d.bodyId,...f,remainingWorkUJ:a.remainingUJ,reserveDeficitUJ,liquidDeficitG,damage:d.damage,status:f.integrityPPM<p.viableIntegrityPPM?'integrity-limited':reserveDeficitUJ||liquidDeficitG?'resource-limited':'snapshot-adequate'};
  });
  return {version:1,networkId,actorId:n.actorId,physicalTimeS:s.mechanics.timeS,regions,status:regions.every(r=>r.status==='snapshot-adequate')?'snapshot-adequate':'at-risk',model:'declared reversible capacity attenuation; no lifetime guarantee'};

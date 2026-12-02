@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,regeneratioPort as reg,perfusioPort as prf,physicalObservationPortV5 as obs,vascularisPort as vas,organogenesisPort as org} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,regeneratioPort as reg,perfusioPort as prf,physicalObservationPortV5 as obs,vascularisPort as vas,organogenesisPort as org,aeternitasPort as aet,perturbatioPort as psi} from '../index.js';
 const z=[0,0,0],shape=g=>({kind:'box',halfM:[.05,.05+g*.00005,.05]});
 function createPulsatioFixture({workUJ=1000000,headPa=1000}={}){
  const reg=new HydrosMaterials();for(const [id,density] of [['matrix',2000],['water',1000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -181,4 +181,22 @@ test('ORG-03/09: functional groups are a read-only projection of actual differen
  assert.throws(()=>org.previewPartition(a.state,preview.command),/fresh native partition/);
  const restored=pw.restore(pw.checkpoint(a.state));assert.deepEqual(org.observe(restored,'agent'),view);
  view.functionalGroups[0].regions[0].liquidG=999;assert.notEqual(org.observe(a.state,'agent').functionalGroups[0].regions[0].liquidG,999);
+});
+
+test('ORG-08: intact relative attenuation and externally funded spatial field survive native differentiation',()=>{
+ const cfg=structuredClone(differentiationFixture().genesis);
+ cfg.aeternitasPolicy=[{networkId:'ring',minimumMotorPPM:0,minimumVascularPPM:0,viableIntegrityPPM:900000}];
+ cfg.perturbatioPolicy={initialWorkUJ:100000,costUJPerMs:10,maxRadiusM:1,propagationMps:100,maxDurationMs:1000,maxPhaseDelaySamples:2};
+ let s=pw.create(cfg);s=pw.step(s,cmd(s,'org-field','emit-psi-pulse',{originM:[.1,.5,0],radiusM:.2,amplitudePPM:1000000,durationMs:1000})).state;
+ const old=aet.observe(s,'ring').regions.find(x=>x.bodyId==='b'),ext=psi.observe(s),before=vas.observe(s,'ring'),snap=JSON.stringify(s);
+ const a=pw.step(s,difSplit(s)),v=vas.observe(a.state,'ring'),w=a.receipt.result.vascularMigration.physiologicalMigration;
+ const children=aet.observe(a.state,'ring').regions.filter(x=>['b','child'].includes(x.bodyId));
+ assert.equal(children.length,2);assert.ok(children.every(r=>r.integrityPPM===old.integrityPPM&&r.motorPPM===old.motorPPM&&r.vascularPPM===old.vascularPPM));
+ assert.equal(v.ledger.samples,before.ledger.samples);assert.equal(w.clockReset,false);assert.equal(w.fieldReevaluated,true);
+ assert.equal(psi.observe(a.state).externalSpentUJ,ext.externalSpentUJ);assert.equal(psi.observe(a.state).externalRemainingUJ,ext.externalRemainingUJ);
+ assert.ok(psi.observe(a.state).regions.some(r=>r.bodyId==='child'));assert.equal(JSON.stringify(s),snap);
+ assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);
+ const b=pw.step(a.state,cmd(a.state,'org-field-fuse','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})).state;
+ assert.deepEqual(aet.observe(b,'ring'),aet.observe(s,'ring'));assert.deepEqual(psi.observe(b),ext);
+ assert.deepEqual(pw.restore(pw.checkpoint(b)),b);
 });
