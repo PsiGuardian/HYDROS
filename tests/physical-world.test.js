@@ -258,3 +258,46 @@ test('PRX-02/03/04/05/06/09: isolated common objective comparison, finite validi
  assert.throws(()=>praxis.prepareReuse(separated,campaign,'low'),/current context not qualified/);
  assert.equal(JSON.stringify(s),snap);assert.equal(v.audit(s).workRemainingUJ,1e10);
 });
+
+test('PRX-07/10: native material variation changes necessary substeps and qualifies reusable funded construction',()=>{
+ const make=young=>{
+  const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:young,lower:young,upper:young,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+  c.matter.slots.find(x=>x.id==='a').positionM=[0,.05,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.15-1e-10,0];c.matter.actors[0].positionM=[0,.05,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+  return cinematicaPhysicalWorldPort.create(c);
+ };
+ const a=make(2000),b=make(8000),snap=JSON.stringify([a,b]);
+ const program=adaptive=>({version:1,maxDurationS:.128,maxCommands:36,maxTransitions:37,budgets:[{actorId:'agent',maxWorkUJ:200000}],entry:'earth',nodes:[
+ {id:'earth',kind:'native',command:{kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}},next:'water'},
+ {id:'water',kind:'native',command:{kind:'matter',operation:{kind:'mix',actor:'agent',from:'water',to:'mix',constituent:1,phase:'liquid',grams:500}},next:'deposit'},
+ {id:'deposit',kind:'native',command:{kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}},next:'bond'},
+ {id:'bond',kind:'native',command:{kind:'funded-bond',actor:'agent',a:'a',b:'b',linkId:'prx-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5}},next:'tick0'},
+ ...Array.from({length:32},(_,i)=>({id:'tick'+i,...(adaptive?{kind:'primitive',primitive:{kind:'stable-advance',durationS:.004,minSubsteps:1,maxSubsteps:128,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.1,0,0],torqueNm:z}]}}:{kind:'native',command:{kind:'advance',durationS:.004,substeps:1,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.1,0,0],torqueNm:z}]}}),witnesses:[{kind:'link-active',linkId:'prx-link'}],next:i===31?'done':'tick'+(i+1)})),
+ {id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'material',maxWorkUJ:200000,maxDurationS:.128,objectives:[{kind:'material-bound-link',linkId:'prx-link',materialSlot:'joint',minG:600},{kind:'directional-progress',bodyId:'a',directionXYZ:[1,0,0],minM:1e-8}],candidates:[{id:'fixed-step',program:program(false)},{id:'adaptive',program:program(true)}]};
+ const report=praxis.compare([{id:'soft',world:a},{id:'stiff',world:b}],campaign);
+ const effective=report.results.filter(r=>r.candidateId==='adaptive');
+ assert.ok(effective.every(r=>r.status==='effective'&&r.commands===36&&r.workUJ>=127000));
+ assert.ok(report.results.filter(r=>r.candidateId==='fixed-step').every(r=>r.status==='refused'&&/aggregate link step guard/.test(r.reason)));
+ const steps=r=>r.receipt.stages.find(s=>s.command.kind==='advance').command.substeps;
+ assert.ok(steps(effective[1])>steps(effective[0]));assert.deepEqual(report.pareto,['adaptive']);
+ assert.equal(JSON.stringify([a,b]),snap);
+});
+test('PRX-08: two independent actors jointly move one material load with separately reconciled native budgets',()=>{
+ const c=cfg(0);c.supports=[];const a=c.matter.slots.find(x=>x.id==='a'),load=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,.1,0];load.positionM=[0,0,0];
+ c.matter.slots.push({...structuredClone(a),id:'c',positionM:[0,-.1,0]});c.bodies.push(b('c'));
+ c.matter.actors[0].positionM=a.positionM;c.matter.actors.push({...structuredClone(c.matter.actors[0]),id:'partner',positionM:[0,-.1,0]});
+ c.actorBindings=[{actorId:'agent',bodyId:'a'},{actorId:'partner',bodyId:'c'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const grip=(id,actor,hand,next)=>({id,kind:'primitive',primitive:{kind:'contact-grip',actor,manipulatorBody:hand,body:'b',group:id,points:4,preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},next});
+ const program={version:1,maxDurationS:.005,maxCommands:3,maxTransitions:4,budgets:[{actorId:'agent',maxWorkUJ:100000},{actorId:'partner',maxWorkUJ:100000}],entry:'first',nodes:[
+ grip('first','agent','a','second'),grip('second','partner','c','move'),
+ {id:'move',kind:'native',command:{kind:'advance',durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[10,0,0],torqueNm:z},{actor:'partner',forceN:[10,0,0],torqueNm:z}]},witnesses:[{kind:'grip-active',group:'first'},{kind:'grip-active',group:'second'}],next:'done'},
+ {id:'done',kind:'finish',conditions:[]}]};
+ const campaign={version:1,id:'cooperative',maxWorkUJ:200000,maxDurationS:.005,objectives:[{kind:'directional-progress',bodyId:'b',directionXYZ:[1,0,0],minM:1e-8},{kind:'grip-active',group:'first'},{kind:'grip-active',group:'second'}],candidates:[{id:'together',program}]};
+ const r=praxis.compare([{id:'native',world:s}],campaign).results[0];
+ assert.equal(r.status,'effective');assert.ok(r.receipt.debits.every(d=>d.spentUJ>0));
+ assert.equal(r.workUJ,r.receipt.debits.reduce((n,d)=>n+d.spentUJ,0));
+ const poor=structuredClone(campaign);poor.candidates[0].program.budgets[1].maxWorkUJ=0;
+ assert.equal(praxis.compare([{id:'native',world:s}],poor).results[0].status,'refused');
+ assert.equal(JSON.stringify(s),snap);
+});
