@@ -113,3 +113,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - CONTINUUM explicit bounded persistent primitive frame cache with exact invalidation; validation separated from discarded observations.
 
 - CONTINUUM optional shared SIMD WASM pool with indexed row scheduling and private direct workspace.
+
+- CONTINUUM full gait, prolonged target, population and shared SIMD differential qualification.

@@ -1,0 +1,32 @@
+name: CONTINUUM qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/continuum-benchmark.js'
+      - 'continuum-node.js'
+      - 'continuum-wasm-worker.js'
+      - 'native/nucleus.c'
+      - 'nucleus-kernel.js'
+      - 'rigid-contact.js'
+      - 'cinematica.js'
+      - 'actuated-manipulation.js'
+      - 'articulated-world.js'
+      - 'tests/nucleus-wasm.check.js'
+      - 'tools/build-nucleus.mjs'
+  workflow_dispatch:
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y clang lld
+      - run: npm run build:nucleus
+        env:
+          CLANG: /usr/bin/clang
+      - run: npm run test:nucleus-wasm
+      - run: npm run benchmark:continuum

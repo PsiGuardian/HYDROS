@@ -6,3 +6,6 @@ CON-04/05: createContinuumContext() returns a private process-local cache handle
 
 
 CON-07: optional Node shared SIMD binary built from the same C source with imported shared linear memory and indexed solve_rows export. Explicit createContinuumWasmPool in continuum-node.js, 2–8 workers, 64 MiB fixed memory, separate 128 KiB stacks and bounded index regions, initialization barrier, direct preparation of the packed buffers through a private allocator, per-component exclusive mobile ownership and immutable fixed bodies. No per-island numeric copy or merge; indices and messages remain. Single component uses main instance. Bounded timeout closes pool and rejects the private transaction. Use accelerator:true/kernel:'nucleus-parallel'; native grip fallback retained. No browser main-thread blocking support. Shared WASM path remains experimental pending qualification.
+
+
+CON-08: same-run interleaved comparison against ACCELERATOR SIMD for 1, 2, 4 and 8 chains; persistent context; separate geometry profile; four-worker shared SIMD comparison to copied SIMD; full gait four-step and sixteen-step target with same terminal snapshot and explicit incomplete/refusal outcome. No real-time or endurance claim until measured. Run npm run build:nucleus, npm run test:nucleus-wasm, npm run benchmark:continuum. Existing limits unchanged.
