@@ -79,3 +79,5 @@ export * from './convex-contact.js';
 export * from './physical-observation.js';
 
 export * from './dynamic-manipulation.js';
+
+export * from './actuated-manipulation.js';

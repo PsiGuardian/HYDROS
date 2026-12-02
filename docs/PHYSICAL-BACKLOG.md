@@ -141,3 +141,5 @@ Convex PHYSICAL WORLD v2 and observation v2 candidate: native mass/volume bindin
 M-01/M-02 increment: dynamicManipulationPort v1 / snapshot v5, reduced shared-point bilateral grip coupled to native contact iterations. No prescribed relocation; force/torque envelope, slip/loss, reaction telemetry. Dynamic jaw geometry, continuous actuator work, material transaction and consumer integration remain open.
 
 M-01/M-02: dynamicPhysicalWorldPort v3 binds native actors to material-backed mobile bodies; no prescribed carry or arbitrary target impulse in v3. Grip observations and deltas exposed via physicalObservationPortV3. Continuous actuation, true articulated grippers, tool contacts and consumer validation remain open.
+
+M-01–M-04 increment: actuatedManipulationPort v1 / snapshot v6 with sampled force/torque work ledger, multipoint grips, reduced hinge angular rows and native tool pushing. Continuous convergence, joint limits, material binding and calibrated tool geometry remain open.

@@ -53,3 +53,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Dynamic point grip candidate in the common hybrid constraint solver; native contact admission, bounded reciprocal impulses/torques, overload and release, explicit external centre impulse and observations.
 
 - Dynamic physical world v3 and observation v3 candidate: actor-bound material bodies, native grasp/release, funded external centre impulses, synchronized poses and grip transaction deltas.
+
+- Sampled funded force/torque actuation, multipoint grips and reduced contact-admitted hinges in shared solver (experimental snapshot v6).
