@@ -21,6 +21,7 @@ function validate(s){
  req(new Set(s.joints.map(j=>j.id)).size===s.joints.length,'duplicate joint');
  for(const j of s.joints){const a=ids.get(j.a),b=ids.get(j.b);req(id(j.id)&&a&&b&&a!==b&&!(a.fixed&&b.fixed)&&['ball','hinge','slider'].includes(j.kind)&&v(j.anchorALocalM)&&v(j.anchorBLocalM)&&num(j.maxGapM,1e-5,.05)&&num(j.maxForceN,0,1e8)&&num(j.maxTorqueNm,0,1e10),'joint');
  const key=JSON.stringify([j.a,j.b].sort());req(!pairs.has(key),'duplicate pair');pairs.add(key);
+ req(j.kind!=='ball'||j.initialUJ===0,'passive ball joint budget');
  req(nat(j.initialUJ)&&nat(j.remainingUJ)&&nat(j.spentUJ)&&j.initialUJ===j.remainingUJ+j.spentUJ&&num(j.maxMotorEffort,0,j.kind==='hinge'?j.maxTorqueNm:j.kind==='slider'?j.maxForceN:0),'motor ledger');
  if(j.kind!=='ball'){const bound=j.kind==='hinge'?3:100;req(unitVec(j.axisALocal)&&unitVec(j.axisBLocal)&&unitVec(j.refALocal)&&unitVec(j.refBLocal)&&Math.abs(dot(j.axisALocal,j.refALocal))<1e-8&&Math.abs(dot(j.axisBLocal,j.refBLocal))<1e-8&&num(j.min,-bound,0)&&num(j.max,0,bound)&&j.min<j.max&&num(j.limitTolerance,1e-5,.05)&&num(j.maxAxisErrorRad,.001,.2),'axis or limits');}
  }return ids;
