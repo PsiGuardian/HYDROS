@@ -162,8 +162,8 @@ function homoeostasisTargets(s){
   return [{...l.lateral,target:lateral},{...l.yaw,target:yaw}];
  });
 }
-function homoeostasisDiagnostic(s,feet,measurements){
- const e=s.event,p=e.profile,i=e.swing,f=feet[i],d=direction(s);
+function homoeostasisDiagnostic(s,feet,measurements,i){
+ const e=s.event,p=e.profile,f=feet[i],d=direction(s);
  return {swingFootId:p.feet[i],clearanceM:f.clearanceM,clearanceMarginM:f.clearanceM-p.advanceClearanceM,loadMarginN:p.unloadN-f.meanVerticalReactionN,stanceMarginN:feet[1-i].meanVerticalReactionN-p.supportN,lateralOffsetM:d.lateralOffsetM,lateralVelocityMps:d.lateralVelocityMps,tracks:measurements.filter(m=>s.config.homoeostasis.legs.some(l=>[l.lateral.jointId,l.yaw.jointId].includes(m.jointId)))};
 }
 function stabilitasTargets(s){
@@ -207,7 +207,7 @@ export function stepStabilitas(s,execution={}){
   else if(next.event.phaseSamples>=p.maxPhaseSamples)beginRecovery('phase-timeout');
  }
  validateStabilitas(next);
- return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements)}:{})}});
+ return copy({state:next,receipt:{...o.receipt,tick:e.tick,phase:e.phase,mode:s.mode,swingFootId:p.feet[e.swing],feet,contactLatch,clearLatch,direction:d,transition,...(c.perpetuitas?{perpetuitas:{strideM:p.strideM,liftTargetsM:t.slice(0,4).filter((_,i)=>i%2===1).map(x=>x.target),predictedLateralM:d.lateralOffsetM+c.perpetuitas.anticipationS*d.lateralVelocityMps}}:{}),...(c.homoeostasis?{homoeostasis:homoeostasisDiagnostic(next,feet,o.receipt.measurements,e.swing)}:{})}});
 }
 export function observeStabilitas(s){validateStabilitas(s);return copy({...observeEventCore(s.event,s.config.incline??null),version:3,mode:s.mode,reason:s.reason,attempts:s.attempts,recoveryTotal:s.recoveryTotal,contactLatch:s.contactLatch,clearLatch:s.clearLatch,lastFeet:s.lastFeet,nextStrideM:s.event.profile.strideM,steeringEnabled:!!s.config.steering,supportModel:s.config.incline?'longitudinal-planar-ramp':'horizontal-plane',direction:direction(s)});}
 export const stabilitasPort=Object.freeze({version:3,create:createStabilitas,step:stepStabilitas,observe:observeStabilitas,commands:stabilitasCommands});
