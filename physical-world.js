@@ -2,7 +2,7 @@ import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
-import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair} from './regeneratio.js';
+import {createRegeneratio,auditRegeneratio,recordDamage,planRepair,settleRepair,planStructuralRepair,settleStructuralRepair} from './regeneratio.js';
 import {createPerfusio,auditPerfusio,settlePerfusio,chargeRegionalVital,allocateRegionalWork} from './perfusio.js';
 import {createVascularLedger,auditVascularLedger,planVascularSample,commitVascularSample,reconfigureVascularEdges,effectiveVascularPolicy} from './vascularis.js';
 import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
@@ -366,6 +366,31 @@ function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work b
 function access(a,...bs){req(bs.every(b=>norm(sub(a.positionM,b.positionM))<=a.reachM),'reach');}
 function bondedSlot(s,i){return typeof i==='string'&&s.links.some(l=>!l.broken&&l.materialSlot===i);}
 function active(s,i){return s.links.some(l=>!l.broken&&(l.a===i||l.b===i));}
+function restoreStructuralLink(s,c){
+ req(condensed(s)&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','networkId','bodyId','linkId','areaM2','thicknessM','law'].includes(k)),'structural repair declaration');
+ const i=s.links.findIndex(l=>l.id===c.linkId),l=s.links[i];
+ req(l?.broken&&typeof l.materialSlot==='string'&&(c.bodyId===l.a||c.bodyId===l.b),'broken material-backed link required');
+ const a=body(s,l.a),b=body(s,l.b),agent=actor(s,c.actor),x=slot(s,l.materialSlot);
+ req([a,b].every(y=>actorOwnsBody(s,c.actor,y.id)&&!y.fixed&&zero(y.velocityMps)&&zero(y.angularMomentum))&&!mapped(s,x.id)&&!bondedSlot(s,x.id),'resting owned endpoints and available bond stock required');
+ access(agent,a,b,x);
+ req(num(c.areaM2,1e-8,1e4)&&num(c.thicknessM,1e-6,.1),'structural repair geometry');
+ const points=convexWorldManifold(a,b);req(points.length>=3&&points.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'structural repair face contact');
+ const centre=mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length),normal=points[0].normal;
+ const area=Math.abs(points.reduce((sum,c,i)=>sum+dot(cross(sub(c.pointM,centre),sub(points[(i+1)%points.length].pointM,centre)),normal),0))*.5;
+ req(c.areaM2<=area+1e-12&&norm(sub(centre,x.positionM))<=c.thicknessM,'structural repair contact area or deposit');
+ const constituent=x.grams.findIndex(g=>g[0]>0);
+ req(constituent>=0&&x.grams.every((g,i)=>g[1]===0&&g[2]===0&&(i===constituent||g[0]===0)),'homogeneous solid repair stock required');
+ const material=evaluateMixtureBond(s.matter,x.id,c.law),grams=Math.ceil(c.areaM2*c.thicknessM*s.matter.materials[constituent].density*1000);
+ req(nat(grams,1e12)&&grams>0&&grams<=x.grams[constituent][0]&&c.areaM2*c.thicknessM<=material.volumeM3+1e-12,'insufficient repair stock');
+ const stiffnessNpm=material.youngPa*c.areaM2/c.thicknessM,breakForceN=material.cohesionPa*c.areaM2;
+ req(stiffnessNpm>0&&breakForceN>0&&stiffnessNpm<=l.stiffnessNpm*(1+1e-12)&&breakForceN<=l.breakForceN*(1+1e-12),'repair cannot exceed prior capacity');
+ const plan=planStructuralRepair(s,c,grams,constituent),before=energy(s),ledger=matter.audit(s.matter);
+ const repaired=axial.create(a,b,{id:l.id,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:Math.min(stiffnessNpm,l.stiffnessNpm),breakForceN:Math.min(breakForceN,l.breakForceN)});
+ s.links[i]={...repaired,materialSlot:l.materialSlot};
+ const funding=settleStructuralRepair(s,c,plan),after=matter.audit(s.matter);
+ req(JSON.stringify(after.constituentG)===JSON.stringify(ledger.constituentG)&&after.workRemainingUJ===ledger.workRemainingUJ-plan.workUJ&&after.workSpentUJ===ledger.workSpentUJ+plan.workUJ&&energy(s)===before,'structural repair closure');
+ return {contractVersion:1,linkId:l.id,actorId:c.actor,bodyId:c.bodyId,networkId:c.networkId,materialSlot:l.materialSlot,previousCapacity:{stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN},restoredCapacity:{stiffnessNpm:repaired.stiffnessNpm,breakForceN:repaired.breakForceN},...funding,workUJ:plan.workUJ,mechanicalCapacityRestored:true,storedJ:0,physicalTimeDeltaS:0,model:'reconditioned native solid bond at current relaxed length; funded work not thermalized'};
+}
 function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:.5*l.stiffnessNpm*(norm(sub(body(s,l.a).positionM,body(s,l.b).positionM))-l.restLengthM)**2),0);}
 function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,mixedRigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}
 function syncActuatorLedgers(s){if(s.version<4)return;for(const x of s.actorBindings){const a=actor(s,x.actorId),r=s.mechanics.actuators.find(y=>y.body===x.bodyId);req(r,'actuator binding');r.remainingUJ=a.workUJ;r.spentUJ=a.spentUJ;r.initialUJ=a.initialWorkUJ;}}
@@ -426,6 +451,7 @@ function stepWorld(state,command){
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);
  else if(command.kind==='split-anatomical-body')r=splitAnatomicalBody(s,command);
  else if(command.kind==='merge-anatomical-bodies')r=mergeAnatomicalBodies(s,command);
+ else if(command.kind==='restore-structural-link')r=restoreStructuralLink(s,command);
  else if(command.kind==='repair-tissue'){
   const plan=planRepair(s,command),purpose=actorOwnsBody(s,command.actor,command.from)?'distribution':'intake';
   const {networkId,...transferCommand}=command;

@@ -30,16 +30,19 @@ function effectiveRegeneratioPolicy(s,networkId){
 export function migrateRegeneratioPartition(s,q,merge=false){
  const l=s.regeneration?.find(n=>n.networkId===q.networkId);if(!l)return null;
  const i=l.regions.findIndex(r=>r.bodyId===q.bodyId),a=l.regions[i];req(a,'partition integrity source');
+ const structural=a.structuralRepairSpentUJ!==undefined||merge&&l.regions[i+1]?.structuralRepairSpentUJ!==undefined;
+ const fields=[...historyFields,...(structural?['structuralRepairSpentUJ','structuralReconditionedG']:[])];
+ const normalize=r=>structural?{...r,structuralRepairSpentUJ:r.structuralRepairSpentUJ??0,structuralReconditionedG:r.structuralReconditionedG??0}:r;
  let before,after;
  if(merge){
   const b=l.regions[i+1];req(b?.bodyId===q.newBodyId,'partition integrity siblings');
-  before=[copy(a),copy(b)];after=[mergeRegionalRecords(a,b,historyFields)];l.regions.splice(i,2,...after);
+  before=[copy(normalize(a)),copy(normalize(b))];after=[mergeRegionalRecords(normalize(a),normalize(b),fields)];l.regions.splice(i,2,...after);
  }else{
   req(!l.regions.some(r=>r.bodyId===q.newBodyId),'fresh integrity identity');
-  before=[copy(a)];after=partitionRegionalRecord(a,q,historyFields);l.regions.splice(i,1,...after);
+  before=[copy(normalize(a))];after=partitionRegionalRecord(normalize(a),q,fields);l.regions.splice(i,1,...after);
  }
- for(const k of historyFields)req(sum(before.map(r=>r[k]))===sum(after.map(r=>r[k])),'regional integrity history conservation');
- return {before,after:copy(after),extensiveFields:historyFields};
+ for(const k of fields)req(sum(before.map(r=>r[k]))===sum(after.map(r=>r[k])),'regional integrity history conservation');
+ return {before,after:copy(after),extensiveFields:fields};
 }
 export function createRegeneratio(s){
  return policies(s).map(n=>({networkId:n.networkId,regions:n.regions.map(d=>({bodyId:d.bodyId,damage:d.initialDamage,damageApplied:0,repairApplied:0,repairMaterialG:0,repairSpentUJ:0}))}));
@@ -53,6 +56,7 @@ export function auditRegeneratio(s){
   for(let j=0;j<n.regions.length;j++){
    const r=l.regions[j],d=n.regions[j],a=allocation.regions.find(x=>x.bodyId===d.bodyId);
    req(r.bodyId===d.bodyId&&nat(r.damage,capacity(d))&&['damageApplied','repairApplied','repairMaterialG','repairSpentUJ'].every(k=>nat(r[k]))&&nat(d.initialDamage+r.damageApplied)&&r.damage===d.initialDamage+r.damageApplied-r.repairApplied&&r.repairSpentUJ===r.repairMaterialG*d.repairUJPerG&&a.repairSpentUJ===r.repairSpentUJ&&r.repairApplied<=r.repairMaterialG*d.repairPointsPerG,'integrity balance');
+   req(r.structuralRepairSpentUJ===undefined?r.structuralReconditionedG===undefined&&a.structuralRepairSpentUJ===undefined:nat(r.structuralRepairSpentUJ)&&nat(r.structuralReconditionedG)&&r.structuralRepairSpentUJ===r.structuralReconditionedG*d.repairUJPerG&&a.structuralRepairSpentUJ===r.structuralRepairSpentUJ,'structural repair balance');
   }
  }
 }
@@ -92,5 +96,21 @@ export function settleRepair(s,c,plan,transfer){
  allocation.remainingUJ-=plan.workUJ;allocation.repairSpentUJ+=plan.workUJ;a.workUJ-=plan.workUJ;a.spentUJ+=plan.workUJ;
  r.damage-=plan.points;r.repairApplied+=plan.points;r.repairMaterialG+=c.grams;r.repairSpentUJ+=plan.workUJ;
  return {contractVersion:1,networkId:c.networkId,actorId:a.id,bodyId:c.to,repairMaterialG:c.grams,repairWorkUJ:plan.workUJ,handlingWorkUJ:transfer.workUJ,damageBefore:plan.damageBefore,damageAfter:r.damage,integrityPPM:integrity(d,r),pointsRestored:plan.points,transfer,physicalTimeDeltaS:0,mechanicalCapacityRestored:false};
+}
+// Recondition existing native bond stock; separate from incorporated tissue.
+export function planStructuralRepair(s,c,grams,constituent){
+ const {d,r,allocation,a}=context(s,c.networkId,c.bodyId);
+ req(c.actor===a.id&&constituent===d.repairConstituent&&nat(grams)&&grams>0,'structural repair authority or constituent');
+ const workUJ=grams*d.repairUJPerG;
+ req(nat(workUJ)&&workUJ>0&&workUJ<=allocation.remainingUJ&&workUJ<=a.workUJ,'local structural repair reserve');
+ return {grams,workUJ,damageBefore:r.damage};
+}
+export function settleStructuralRepair(s,c,plan){
+ const {r,allocation,a}=context(s,c.networkId,c.bodyId);
+ req(r.damage===plan.damageBefore&&allocation.remainingUJ>=plan.workUJ&&a.workUJ>=plan.workUJ,'structural repair funding witness');
+ allocation.remainingUJ-=plan.workUJ;allocation.structuralRepairSpentUJ=(allocation.structuralRepairSpentUJ??0)+plan.workUJ;
+ r.structuralRepairSpentUJ=(r.structuralRepairSpentUJ??0)+plan.workUJ;r.structuralReconditionedG=(r.structuralReconditionedG??0)+plan.grams;
+ a.workUJ-=plan.workUJ;a.spentUJ+=plan.workUJ;
+ return {structuralRepairWorkUJ:plan.workUJ,reconditionedMaterialG:plan.grams,regionalRemainingUJ:allocation.remainingUJ,tissueDamageUnchanged:true};
 }
 export const regeneratioPort=Object.freeze({version:1,observe:observeRegeneratio});
