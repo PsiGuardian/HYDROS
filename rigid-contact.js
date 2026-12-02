@@ -360,3 +360,11 @@ export function mixedRigidInertia(body){
 }
 export function mixedRigidEnvelope(body){const b=convexWorldBody(body);return axes.map(n=>radius(b,n));}
 export function mixedOrientedCandidates(bodies){check(Array.isArray(bodies)&&bodies.length<=128,'body count');const bs=Array.from(bodies,convexWorldBody);check(new Set(bs.map(b=>b.id)).size===bs.length,'duplicate');let work=0;return {pairs:worldPairs(bs,n=>{work+=n;check(work<=20000000,'work cap');}),work};}
+
+/** Exact directional projection for the represented homogeneous convex rigid body. */
+export function mixedRigidProjection(body,direction){
+ check(vec(direction,3,-1,1)&&Math.abs(norm(direction)-1)<=1e-8,'unit projection direction');
+ const b=convexWorldBody(body),centre=dot(b.positionM,direction);
+ if(b[convexData]){const p=b[convexData].v.map(v=>dot(rotate(b.orientation,v),direction));return {minM:centre+Math.min(...p),maxM:centre+Math.max(...p)};}
+ const h=radius(b,direction);return {minM:centre-h,maxM:centre+h};
+}

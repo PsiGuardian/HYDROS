@@ -89,3 +89,5 @@ export * from './cinematica.js';
 export * from './locomotio.js';
 
 export * from './locomotio-event.js';
+
+export * from './terrain-support.js';

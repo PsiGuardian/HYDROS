@@ -69,3 +69,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - LOCOMOTIO II: event-gated support/unload/lift/advance/land/settle, measured clearance and native load witnesses; bounded alternating-step test and frictionless control.
 
 - STABILITAS experimental v3: contact/clearance hysteresis, bounded recovery, measured direction guard, batch joint feedback and temporal refinement fixture.
+
+- Native terrain top-face geometry observation and endpoint candidate, exact directional body projection, dedicated STABILITAS benchmark.

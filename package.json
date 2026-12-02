@@ -26,7 +26,8 @@
     "benchmark:physical-world": "node examples/physical-world-benchmark.js",
     "version:check": "node tools/release-version.mjs --check",
     "version:sync": "node tools/release-version.mjs",
-    "benchmark:convex": "node examples/convex-benchmark.js"
+    "benchmark:convex": "node examples/convex-benchmark.js",
+    "benchmark:stabilitas": "node examples/stabilitas-benchmark.js"
   },
   "engines": {
     "node": ">=20"
