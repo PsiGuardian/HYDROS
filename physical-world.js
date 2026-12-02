@@ -43,7 +43,7 @@ function audit(s){
  const m=matter.audit(s.matter);
  req(s.genesis?.materialModel===undefined||condensed(s),'material model');
  if(s.version===5){auditMetabolicLedger(s);auditVascularLedger(s);auditPerfusio(s);auditRegeneratio(s);auditAeternitas(s);auditPerturbatio(s);}
- else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined&&s.genesis?.regeneratioPolicy===undefined&&s.regeneration===undefined&&s.genesis?.aeternitasPolicy===undefined&&s.genesis?.perturbatioPolicy===undefined&&s.perturbations===undefined&&s.vascularTopology===undefined,'metabolism requires v5');
+ else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined&&s.genesis?.vascularPolicy===undefined&&s.vascular===undefined&&s.genesis?.perfusioPolicy===undefined&&s.perfusion===undefined&&s.genesis?.regeneratioPolicy===undefined&&s.regeneration===undefined&&s.genesis?.aeternitasPolicy===undefined&&s.genesis?.perturbatioPolicy===undefined&&s.perturbations===undefined&&s.vascularTopology===undefined&&s.vascularPartitions===undefined,'metabolism requires v5');
  // Closed aggregate work ledger: reallocation changes individual initial
  // allocations, never the total issued at genesis. No implicit energy imports.
  if(s.version===5){

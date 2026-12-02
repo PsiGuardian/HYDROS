@@ -1,3 +1,4 @@
+import {convexWorldManifold} from './rigid-contact.js';
 import {exposureAt} from './perturbatio.js';
 import {vascularAttenuation} from './aeternitas.js';
 import {observePerfusio,perfusioHead,regionalFlowBudget} from './perfusio.js';
@@ -14,7 +15,10 @@ function declarations(s){
  const overrides=s.vascularTopology??[];
  req(Array.isArray(overrides)&&overrides.length<=32&&new Set(overrides.map(r=>r.networkId)).size===overrides.length,'topology overrides');
  for(const r of overrides){const n=base?.find(x=>x.id===r.networkId);req(keys(r,['networkId','topologyRevision','edges'])&&n&&nat(r.topologyRevision,1024)&&r.topologyRevision>0&&Array.isArray(r.edges)&&r.edges.length===n.edges.length&&r.edges.every((e,i)=>keys(e,['id','a','b','conductanceGPerPaS','maxRateGps'])&&e.id===n.edges[i].id&&e.conductanceGPerPaS===n.edges[i].conductanceGPerPaS&&e.maxRateGps===n.edges[i].maxRateGps),'topology identity and law');}
- const p=base?.map(n=>{const r=overrides.find(x=>x.networkId===n.id);return r?{...n,edges:r.edges}:n;});
+ const partitions=s.vascularPartitions??[];
+ req(Array.isArray(partitions)&&partitions.length<=32&&new Set(partitions.map(x=>x.networkId)).size===partitions.length,'vascular partitions');
+ for(const r of partitions)req(base?.some(n=>n.id===r.networkId)&&!overrides.some(n=>n.networkId===r.networkId),'partition topology authority');
+ const p=base?.map(n=>{const r=overrides.find(x=>x.networkId===n.id),q=partitions.find(x=>x.networkId===n.id);return q?partitionedNetwork(s,n,q):r?{...n,edges:r.edges}:n;});
  req(s.version===5&&s.genesis.materialModel==='condensed-rigid-v1'&&Array.isArray(p)&&p.length<=32&&new Set(p.map(n=>n.id)).size===p.length,'network policy');
  const used=new Set();
  for(const n of p){
@@ -47,7 +51,7 @@ function declarations(s){
 }
 export function createVascularLedger(s){return declarations(s).map(n=>({networkId:n.id,lastTimeS:s.mechanics.timeS,samples:0,transportedG:0,handlingWorkUJ:0,fractions:n.edges.map(e=>({edgeId:e.id,from:null,carryG:0})),...(n.pump?{pumpWorkUJ:0,hydraulicLossJ:0,complianceDeltaJ:0,pumpSamples:0,edgeTransportG:n.edges.map(e=>({edgeId:e.id,grams:0})),zeroFlowSamples:0}: {})}));}
 export function auditVascularLedger(s){
- if(s.genesis?.vascularPolicy===undefined){req(s.vascular===undefined&&s.vascularTopology===undefined,'undeclared vascular state');return;}
+ if(s.genesis?.vascularPolicy===undefined){req(s.vascular===undefined&&s.vascularTopology===undefined&&s.vascularPartitions===undefined,'undeclared vascular state');return;}
  const p=declarations(s);
  req(Array.isArray(s.vascular)&&s.vascular.length===p.length,'network ledger');
  for(let i=0;i<p.length;i++){
@@ -66,7 +70,7 @@ function compartment(s,n,c){
 export function observeVascularNetwork(s,networkId){
  auditVascularLedger(s);
  const n=declarations(s).find(x=>x.id===networkId);req(n,'network identity');
- const topology=s.vascularTopology?.find(r=>r.networkId===networkId);
+ const topology=s.vascularTopology?.find(r=>r.networkId===networkId),partition=s.vascularPartitions?.find(r=>r.networkId===networkId);
  const ledger=s.vascular.find(r=>r.networkId===networkId),compartments=n.compartments.map(c=>compartment(s,n,c));
  const map=new Map(compartments.map(c=>[c.bodyId,c]));
  const volumePerG=1/(1000*s.matter.materials[n.constituent].density);
@@ -82,7 +86,7 @@ export function observeVascularNetwork(s,networkId){
   const factorPPM=Math.floor(basePPM*(1000000-exposurePPM)/1000000);
   return {...copy(e),pressureDifferencePa:map.get(e.a).pressurePa-map.get(e.b).pressurePa,...(aeternitas||exposure?{vascularFactorPPM:factorPPM,effectiveConductanceGPerPaS:e.conductanceGPerPaS*(factorPPM/1000000),effectiveMaxRateGps:e.maxRateGps*(factorPPM/1000000)}:{})};
  });
- return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,...(topology?{topologyRevision:topology.topologyRevision}:{}),elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
+ return {version:1,networkId:n.id,actorId:n.actorId,constituent:{...s.matter.materials[n.constituent].ref},constituentIndex:n.constituent,physicalTimeS:s.mechanics.timeS,...(topology?{topologyRevision:topology.topologyRevision}:{}),...(partition?{compartmentPartition:copy(partition)}:{}),elapsedS:s.mechanics.timeS-ledger.lastTimeS,compartments,edges,ledger:copy(ledger),...(perfusion?{perfusion}:{}),...(aeternitas?{aeternitas}:{}),...(exposure?{perturbation:{regions:exposure,phaseDelaySamples:delay,...(n.pump?{effectivePhaseIndex:phaseIndex}:{})}}:{}),...(n.pump?{pump:copy(n.pump),volumePerG,complianceEnergyJ,phase:phaseIndex<n.pump.contractSamples?'contraction':'relaxation',flowStatus:ledger.zeroFlowSamples>=n.pump.contractSamples+n.pump.relaxSamples?'no-flow-cycle':'observing'}:{}),model:'declared linear gauge pressure; no solved fluid field'};
 }
 export function planVascularSample(s,networkId){
  const view=observeVascularNetwork(s,networkId),dt=view.elapsedS;
@@ -135,7 +139,7 @@ export function reconfigureVascularEdges(s,c){
  auditVascularLedger(s);
  req(keys(c,['id','kind','expectedRevision','actor','networkId','edges']),'topology command');
  const n=declarations(s).find(n=>n.id===c.networkId),r=s.vascular.find(r=>r.networkId===c.networkId);
- req(n&&r&&n.actorId===c.actor,'network authority');
+ req(n&&r&&n.actorId===c.actor&&!s.vascularPartitions?.some(p=>p.networkId===n.id),'network authority or active compartment partition');
  req(r.lastTimeS===s.mechanics.timeS,'reconfiguration requires sample boundary');
  req(Array.isArray(c.edges)&&c.edges.length===n.edges.length&&c.edges.every((e,i)=>keys(e,['edgeId','a','b'])&&e.edgeId===n.edges[i].id),'topology edge declaration');
  const edges=n.edges.map((e,i)=>({...e,a:c.edges[i].a,b:c.edges[i].b}));
@@ -146,4 +150,63 @@ export function reconfigureVascularEdges(s,c){
  const discardedFractionalDemand=copy(r.fractions);r.fractions=edges.map(e=>({edgeId:e.id,from:null,carryG:0}));
  auditVascularLedger(s);
  return {contractVersion:1,networkId:n.id,actorId:n.actorId,topologyRevision,edgesBefore:copy(n.edges),edgesAfter:copy(edges),discardedFractionalDemand,retainedTransportG:r.transportedG,retainedPumpWorkUJ:r.pumpWorkUJ??0,physicalTimeDeltaS:0,mechanicalEnergyChangeJ:0,model:'logical rewiring of existing contact-connected compartments, no vessel construction'};
+}
+
+function partitionedNetwork(s,n,q){
+ req(!n.pump&&s.genesis.perturbatioPolicy===undefined&&!s.genesis.perfusioPolicy?.some(x=>x.networkId===n.id)&&!s.genesis.regeneratioPolicy?.some(x=>x.networkId===n.id)&&!s.genesis.aeternitasPolicy?.some(x=>x.networkId===n.id),'passive network partition required');
+ const c=n.compartments.find(x=>x.bodyId===q.bodyId);
+ req(keys(q,['networkId','bodyId','newBodyId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps'])&&c&&id(q.newBodyId)&&!n.compartments.some(x=>x.bodyId===q.newBodyId)&&id(q.seamEdgeId)&&!n.edges.some(e=>e.id===q.seamEdgeId)&&Array.isArray(q.childEdgeIds)&&new Set(q.childEdgeIds).size===q.childEdgeIds.length&&q.childEdgeIds.every(id=>n.edges.some(e=>e.id===id&&(e.a===q.bodyId||e.b===q.bodyId)))&&num(q.conductanceGPerPaS,1e-9,1e3)&&num(q.maxRateGps,1e-6,1e6),'partition declaration');
+ req([c.referenceG,c.minG,c.maxG].every(g=>g%2===0)&&c.stiffnessPaPerG<=5e5,'exact compartment pressure partition');
+ const half={...c,referenceG:c.referenceG/2,minG:c.minG/2,maxG:c.maxG/2,stiffnessPaPerG:c.stiffnessPaPerG*2};
+ const compartments=n.compartments.flatMap(x=>x.bodyId===q.bodyId?[half,{...half,bodyId:q.newBodyId}]:[x]);
+ const edges=n.edges.map(e=>q.childEdgeIds.includes(e.id)?{...e,a:e.a===q.bodyId?q.newBodyId:e.a,b:e.b===q.bodyId?q.newBodyId:e.b}:e);
+ edges.push({id:q.seamEdgeId,a:q.bodyId,b:q.newBodyId,conductanceGPerPaS:q.conductanceGPerPaS,maxRateGps:q.maxRateGps});
+ return {...n,compartments,edges};
+}
+function passiveStorage(s,n){
+ const volumePerG=1/(1000*s.matter.materials[n.constituent].density);
+ return n.compartments.reduce((sum,c)=>sum+volumePerG*.5*c.stiffnessPaPerG*(s.matter.slots.find(x=>x.id===c.bodyId).grams[n.constituent][1]-c.referenceG+c.referencePressurePa/c.stiffnessPaPerG)**2,0);
+}
+function contactNetwork(s,n){
+ const bodies=new Map(s.mechanics.bodies.map(b=>[b.id,b])),a=s.matter.actors.find(a=>a.id===n.actorId);
+ for(const e of n.edges){
+  const x=bodies.get(e.a),y=bodies.get(e.b);req(x&&y&&[x,y].every(b=>Math.hypot(...b.positionM.map((v,i)=>v-a.positionM[i]))<=a.reachM),'partition edge reach');
+  const points=convexWorldManifold(x,y);req(points.length&&points.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'partition edge confirmed contact');
+ }
+}
+export function preparePassivePartition(s,c){
+ if(c.vascularPartition===undefined)return null;
+ auditVascularLedger(s);
+ const q=c.vascularPartition;
+ req(keys(q,['networkId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps']),'partition proposal');
+ const n=declarations(s).find(n=>n.id===q.networkId),r=s.vascular.find(r=>r.networkId===q.networkId);
+ req(n&&r&&n.actorId===c.actor&&!s.vascularPartitions?.some(p=>p.networkId===n.id)&&!s.vascularTopology?.some(p=>p.networkId===n.id)&&r.lastTimeS===s.mechanics.timeS,'partition requires base network sample boundary');
+ const partition={...copy(q),bodyId:c.bodyId,newBodyId:c.newBodyId};
+ req(!s.journal.some(j=>j.receipt.kind==='split-anatomical-body'&&j.receipt.result.vascularMigration?.partition?.networkId===n.id&&j.receipt.result.vascularMigration.partition.seamEdgeId===q.seamEdgeId),'fresh vascular seam identity');
+ const next=partitionedNetwork(s,n,partition);
+ return {partition,n,next,storageBeforeJ:passiveStorage(s,n),ledgerBefore:copy(r),pressureBeforePa:compartment(s,n,n.compartments.find(x=>x.bodyId===c.bodyId)).pressurePa};
+}
+export function preparePassiveFusion(s,c,original){
+ const partition=s.vascularPartitions?.find(p=>p.bodyId===c.bodyId&&p.newBodyId===c.otherBodyId);
+ if(!partition){req(!original.vascularMigration,'missing vascular partition');return null;}
+ auditVascularLedger(s);const n=declarations(s).find(n=>n.id===partition.networkId),r=s.vascular.find(r=>r.networkId===partition.networkId),next=s.genesis.vascularPolicy.find(n=>n.id===partition.networkId);
+ req(original.vascularMigration&&r.lastTimeS===s.mechanics.timeS&&n.actorId===c.actor,'fusion requires partition sample boundary');
+ return {partition:copy(partition),n,next,storageBeforeJ:passiveStorage(s,n),ledgerBefore:copy(r),pressureBeforePa:compartment(s,n,n.compartments.find(x=>x.bodyId===c.bodyId)).pressurePa};
+}
+export function settlePassivePartition(s,plan,merge=false){
+ if(!plan)return null;
+ const q=plan.partition,r=s.vascular.find(r=>r.networkId===q.networkId);
+ if(merge){s.vascularPartitions=s.vascularPartitions.filter(x=>x.networkId!==q.networkId);if(!s.vascularPartitions.length)delete s.vascularPartitions;}
+ else s.vascularPartitions=[...(s.vascularPartitions??[]),copy(q)];
+ // Fractional demand is not material. Preserve untouched edge credit only
+ // when the endpoints are unchanged; discard credit at transformed edges.
+ const oldFractions=copy(r.fractions);
+ r.fractions=plan.next.edges.map(e=>{
+  const old=plan.n.edges.find(x=>x.id===e.id);
+  return old&&old.a===e.a&&old.b===e.b&&!([e.a,e.b].some(id=>id===q.bodyId||id===q.newBodyId))?copy(oldFractions.find(x=>x.edgeId===e.id)):{edgeId:e.id,from:null,carryG:0};
+ });
+ auditVascularLedger(s);contactNetwork(s,plan.next);
+ const storageAfterJ=passiveStorage(s,plan.next),pressureAfterPa=plan.next.compartments.filter(c=>c.bodyId===q.bodyId||c.bodyId===q.newBodyId).map(c=>compartment(s,plan.next,c).pressurePa);
+ req(Math.abs(storageAfterJ-plan.storageBeforeJ)<=1e-10*Math.max(1,Math.abs(plan.storageBeforeJ))&&pressureAfterPa.every(p=>Math.abs(p-plan.pressureBeforePa)<=1e-10*Math.max(1,Math.abs(p))),'compartment pressure and storage closure');
+ return {networkId:q.networkId,kind:merge?'fusion':'partition',partition:copy(q),compartmentsBefore:copy(plan.n.compartments),compartmentsAfter:copy(plan.next.compartments),edgesBefore:copy(plan.n.edges),edgesAfter:copy(plan.next.edges),pressureBeforePa:plan.pressureBeforePa,pressureAfterPa,storageBeforeJ:plan.storageBeforeJ,storageAfterJ,retainedTransportG:r.transportedG,retainedHandlingWorkUJ:r.handlingWorkUJ,physicalTimeDeltaS:0};
 }

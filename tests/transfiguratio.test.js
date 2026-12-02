@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,vascularisPort as vas} from '../index.js';
 const z=[0,0,0],shape={kind:'box',halfM:[.125,.125,.125]};
 function fixture({moving=false,reserved=false}={}){
  const reg=new HydrosMaterials();reg.registerSubstance({id:'matrix',revision:1,properties:{density:{value:2000,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -43,4 +43,30 @@ test('TRF: nonzero common translation and mixed solid/liquid stock retain actual
  assert.ok(Math.hypot(...r.momentumDeltaKgMps)<1e-10);assert.ok(Math.hypot(...r.angularMomentumDeltaKgM2ps)<1e-10);assert.ok(Math.abs(r.mechanicalEnergyChangeJ)<1e-10);
  assert.deepEqual(a.state.matter.slots.find(x=>x.id==='child-1').grams,[[7813,0,0],[0,3906,0]]);
  const b=pw.step(a.state,merge(a.state));assert.deepEqual(b.state.mechanics.bodies,s.mechanics.bodies);assert.deepEqual(b.state.matter.slots,s.matter.slots);assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+});
+
+function vascularFixture(){
+ const cfg=structuredClone(fixture().genesis),reg=HydrosMaterials.restore(cfg.matter.registry);
+ reg.registerSubstance({id:'water',revision:1,properties:{density:{value:1000,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
+ cfg.matter.registry=reg.snapshot();cfg.matter.materials.push({ref:{id:'water',revision:1},latentUJPerG:null});cfg.matter.gravityMps2=0;
+ cfg.matter.slots=cfg.matter.slots.map(x=>({...x,grams:x.id==='b'?[[15626,0,0],[0,7812,0]]:x.id==='c'?[[19250,0,0],[0,6000,0]]:[[31250,0,0],[0,0,0]]}));
+ cfg.vascularPolicy=[{id:'blood',actorId:'agent',constituent:1,compartments:['b','c'].map(bodyId=>({bodyId,role:'tissue',referenceG:0,referencePressurePa:0,stiffnessPaPerG:1,minG:0,maxG:20000})),edges:[{id:'bc',a:'b',b:'c',conductanceGPerPaS:.1,maxRateGps:100}]}];
+ return joints(pw.create(cfg));
+}
+const vascularSplit=s=>({...split(s),vascularPartition:{networkId:'blood',seamEdgeId:'seam-flow',childEdgeIds:['bc'],conductanceGPerPaS:.1,maxRateGps:100}});
+test('TRF: passive vascular compartment subdivision and fusion preserve pressure, volume storage and native ledgers',()=>{
+ const s=vascularFixture(),c=vascularSplit(s),a=pw.step(s,c),r=a.receipt.result.vascularMigration,v=vas.observe(a.state,'blood');
+ assert.equal(v.compartments.length,3);assert.equal(v.edges.length,2);assert.equal(v.edges[0].a,'child-1');assert.equal(v.compartments[0].liquidG,3906);assert.equal(v.compartments[1].liquidG,3906);
+ assert.equal(r.pressureBeforePa,7812);assert.deepEqual(r.pressureAfterPa,[7812,7812]);assert.ok(Math.abs(r.storageAfterJ-r.storageBeforeJ)<1e-10);
+ assert.deepEqual(v.ledger.samples,0);assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);
+ assert.throws(()=>pw.step(s,{...c,vascularPartition:{...c.vascularPartition,childEdgeIds:[]}}),/partition edge confirmed contact/);
+ const b=pw.step(a.state,merge(a.state)),after=vas.observe(b.state,'blood');assert.deepEqual(after,vas.observe(s,'blood'));assert.deepEqual(b.state.mechanics.bodies,s.mechanics.bodies);assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+});
+test('TRF: passive subdivided network transports native liquid through new compartment and preserves material',()=>{
+ const s=vascularFixture(),a=pw.step(s,vascularSplit(s)).state,n=pw.step(a,cmd(a,'advance','advance',{durationS:.125,substeps:1,iterations:32,skinM:.001})).state,p=vas.plan(n,'blood'),q=p.selected;
+ assert.equal(q.from,'child-1');assert.equal(q.to,'c');assert.equal(q.grams,12);
+ const shapeFor=(id,change)=>{const b=n.mechanics.bodies.find(b=>b.id===id),x=n.matter.slots.find(x=>x.id===id),volume=x.grams[0][0]/2000000+(x.grams[1][1]+change)/1000000;return {kind:'box',halfM:[b.shape.halfM[0],volume/(8*b.shape.halfM[0]*b.shape.halfM[2]),b.shape.halfM[2]]};};
+ const r=pw.step(n,cmd(n,'flow','circulate-material',{networkId:'blood',sourceShape:shapeFor(q.from,-q.grams),targetShape:shapeFor(q.to,q.grams)}));
+ assert.equal(vas.observe(r.state,'blood').ledger.transportedG,12);assert.deepEqual(pw.audit(r.state).constituentG,pw.audit(s).constituentG);
+ assert.throws(()=>pw.step(r.state,merge(r.state)),/matching adjacent siblings/);assert.deepEqual(pw.restore(pw.checkpoint(r.state)),r.state);
 });
