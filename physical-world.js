@@ -1,3 +1,4 @@
+import {dynamicManipulationPort as grip} from './dynamic-manipulation.js';
 import {convexHybridWorldPort as hybrid} from './hybrid-world.js';
 import {convexMassProperties} from './convex-contact.js';
 // Opt-in unified reduced physical domain. Material slots are authoritative for mobile mass.
@@ -19,35 +20,37 @@ function slot(s,i){const x=s.matter.slots.find(x=>x.id===i);req(x,'slot');return
 function body(s,i){const x=s.mechanics.bodies.find(x=>x.id===i);req(x,'body');return x;}
 function actor(s,i){const x=s.matter.actors.find(x=>x.id===i);req(x,'actor');return x;}
 function mapped(s,id){return s.mappedIds.includes(id);}
-function model(s){return s.version===2?hybrid:rigid;}
+function model(s){return s.version===3?grip:s.version===2?hybrid:rigid;}
+function actorBody(s,actorId){const b=s.actorBindings.find(x=>x.actorId===actorId);req(b,'actor mechanical binding');return body(s,b.bodyId);}
 function shapeVolume(d){return d.kind==='sphere'?4*Math.PI*d.radiusM**3/3:d.kind==='box'?8*d.halfM?.reduce((a,b)=>a*b,1):convexMassProperties(d.vertices,d.triangles).volumeM3;}
 function audit(s){
- req([1,2].includes(s?.version)&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
+ req([1,2,3].includes(s?.version)&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
  req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=8192&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  const m=matter.audit(s.matter);
- req(s.mechanics?.version===(s.version===2?4:1)&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
+ req(s.mechanics?.version===(s.version===3?5:s.version===2?4:1)&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
  req(s.mappedIds.length===new Set(s.mappedIds).size&&new Set(s.mechanics.bodies.map(b=>b.id)).size===s.mechanics.bodies.length,'identity');
  req(s.mechanics.gravityMps2.every((g,i)=>g===[0,-s.matter.gravityMps2,0][i]),'gravity mismatch');
- model(s).create(s.mechanics);if(s.version===2)req(Array.isArray(s.mechanics.cache)&&s.mechanics.cache.length<=100000&&num(s.mechanics.lastStepS,0,1),'mechanical cache');for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');if(s.version===2){const v=shapeVolume(b.shape),p=matter.observe(s.matter,x.id);req(Math.abs(v-p.solidM3)<=1e-8*Math.max(v,p.solidM3),'shape volume mismatch');}}else req(b.fixed,'unbacked mobile mass');}
+ model(s).create(s.mechanics);if(s.version>=2)req(Array.isArray(s.mechanics.cache)&&s.mechanics.cache.length<=100000&&num(s.mechanics.lastStepS,0,1),'mechanical cache');for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');if(s.version>=2){const v=shapeVolume(b.shape),p=matter.observe(s.matter,x.id);req(Math.abs(v-p.solidM3)<=1e-8*Math.max(v,p.solidM3),'shape volume mismatch');}}else req(b.fixed,'unbacked mobile mass');}
  req(s.mappedIds.every(i=>s.mechanics.bodies.some(b=>b.id===i)),'missing mobile body');
  req(new Set(s.links.map(x=>x.id)).size===s.links.length,'link identity');
  for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
  req(new Set(s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).map(l=>l.materialSlot)).size===s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).length,'duplicate bond stock');
+ if(s.version===3){req(Array.isArray(s.actorBindings)&&s.actorBindings.length<=128&&new Set(s.actorBindings.map(x=>x.actorId)).size===s.actorBindings.length&&new Set(s.actorBindings.map(x=>x.bodyId)).size===s.actorBindings.length,'actor bindings');for(const x of s.actorBindings){const a=actor(s,x.actorId),b=body(s,x.bodyId);req(mapped(s,b.id)&&!b.fixed&&a.positionM.every((v,i)=>v===b.positionM[i]),'actor pose binding');req(num(a.torqueNm,0,1e10),'actor torque');}for(const g of grip.observe(s.mechanics)){const bind=s.actorBindings.find(x=>x.bodyId===g.a);req(bind&&mapped(s,g.b),'grip binding');const a=actor(s,bind.actorId);req(g.preloadN<=a.gripN&&g.friction===a.gripFriction&&g.maxForceN<=a.forceN&&g.maxTorqueNm<=a.torqueNm,'grip capacity');}}
  return {...m,revision:s.revision,physicalTimeS:s.mechanics.timeS,bodyCount:s.mechanics.bodies.length,linkCount:s.links.length};
 }
 function createWorld(config,version){
- req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version===2?128:L.bodies),'config');
+ req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version>=2?128:L.bodies),'config');
  const m=matter.create(config.matter),s={version,revision:0,matter:m,mappedIds:[],links:[],journal:[],genesis:copy(config)};
  for(const a of m.actors)req(num(a.gripN,0,1e9)&&num(a.gripFriction,0,2),'grip declaration');
  const mobile=Array.from(config.bodies,d=>{
   const x=slot(s,d.id),p=matter.observe(m,x.id);req(x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[1]&&!g[2])&&p.massG>0,'solid slot');
-  req(d.shape&&(version===2?['sphere','box','convex']:['sphere','box']).includes(d.shape.kind),'shape');
+  req(d.shape&&(version>=2?['sphere','box','convex']:['sphere','box']).includes(d.shape.kind),'shape');
   const volume=shapeVolume(d.shape);
   req(Number.isFinite(volume)&&Math.abs(volume-p.solidM3)<=1e-8*Math.max(volume,p.solidM3),'shape volume mismatch');
   s.mappedIds.push(x.id);return {...d,id:x.id,fixed:false,massKg:mass(x),positionM:x.positionM.slice()};
  });
  const supports=Array.from(config.supports,d=>{req(!m.slots.some(x=>x.id===d.id),'support identity');return {...d,fixed:true};});
- s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0]});audit(s);return s;
+ s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0]});if(version===3){req(Array.isArray(config.actorBindings),'actor bindings required');s.actorBindings=copy(config.actorBindings);}audit(s);return s;
 }
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
@@ -61,10 +64,10 @@ function advance(s,c){
  const h=c.durationS/c.substeps,end=s.mechanics.timeS+c.durationS;
  const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+l.stiffnessNpm/b.massKg);}}req([...rates.values()].every(r=>h*Math.sqrt(2*r)<=.1),'aggregate link step guard');req(end>s.mechanics.timeS&&end<=1e9,'clock');
  // Only exact rest in zero gravity, no links and no broadphase candidates is admitted.
- if(c.adaptive!==false&&zero(s.mechanics.gravityMps2)&&s.links.every(x=>x.broken)&&s.mechanics.bodies.every(b=>zero(b.velocityMps)&&zero(b.angularMomentum))){
-  const p=(s.version===2?mixedOrientedCandidates:orientedCandidates)(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
+ if(s.version!==3&&c.adaptive!==false&&zero(s.mechanics.gravityMps2)&&s.links.every(x=>x.broken)&&s.mechanics.bodies.every(b=>zero(b.velocityMps)&&zero(b.angularMomentum))){
+  const p=(s.version>=2?mixedOrientedCandidates:orientedCandidates)(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
  }
- const before=energy(s);let fracture=0,projection=0,impulse=0,free=0,workUnits=0;
+ const before=energy(s);let fracture=0,projection=0,impulse=0,free=0,workUnits=0;const gripReports=[];
  for(let k=0;k<c.substeps;k++){
   const kicks=new Map();for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const a=body(s,l.a),b=body(s,l.b),ia=a.fixed?0:1/a.massKg,ib=b.fixed?0:1/b.massKg;
    req(h*Math.sqrt(l.stiffnessNpm*(ia+ib))<=.1,'link step guard');
@@ -72,13 +75,15 @@ function advance(s,c){
    for(const [x,f] of [[a,r.forceOnAN],[b,r.forceOnBN]])if(!x.fixed)kicks.set(x.id,add(kicks.get(x.id)??[0,0,0],mul(f,h/x.massKg)));
   }
   for(const [i,dv] of kicks){const b=body(s,i);b.velocityMps=add(b.velocityMps,dv);}
-  const r=model(s).step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations,...(s.version===2?{skinM:c.skinM??.0001,maxSteps:c.maxSteps??4096}:{})});s.mechanics=r.state;workUnits+=r.report.work+s.links.length;req(workUnits<=L.work,'work cap');
+  const r=model(s).step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations,...(s.version>=2?{skinM:c.skinM??.0001,maxSteps:c.maxSteps??4096}:{})});s.mechanics=r.state;workUnits+=r.report.work+s.links.length;req(workUnits<=L.work,'work cap');
+  if(s.version===3)gripReports.push({outerSubstep:k,grips:r.report.grips});
   projection+=r.report.projectionChangeJ;impulse+=r.report.impulseChangeJ;free+=r.report.freeDriftJ;
   for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const r=axial.evaluate(l,body(s,l.a),body(s,l.b));s.links[i]=r.link;fracture+=r.fractureLossJ;}
  }
  s.mechanics.timeS=end;for(const i of s.mappedIds)slot(s,i).positionM=body(s,i).positionM.slice();
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
- const delta=energy(s)-before;return {mode:'numeric',work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ if(s.version===3)for(const x of s.actorBindings)actor(s,x.actorId).positionM=body(s,x.bodyId).positionM.slice();
+ const delta=energy(s)-before;return {mode:'numeric',...(s.version===3?{gripReports}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');
@@ -88,11 +93,21 @@ function stepWorld(state,command){
  if(command.kind==='matter'){
   const c=command.operation;req(c&&[c.from,c.to,c.slot].every(i=>!mapped(s,i)),'mapped solid mass requires mechanical remesh');req([c.from,c.to,c.slot].every(i=>!bondedSlot(s,i)),'active bond material reserved');
   const out=matter.step(s.matter,{...c,id:command.id,expectedRevision:s.matter.revision});s.matter=out.state;r=out.receipt;
+ }else if(command.kind==='grasp'){
+  req(s.version===3,'dynamic world required');const a=actor(s,command.actor),hand=actorBody(s,a.id),target=body(s,command.body);req(mapped(s,target.id)&&id(command.gripId)&&num(command.preloadN,0,a.gripN),'grip admission');
+  const points=convexWorldManifold(hand,target),p=points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});
+  s.mechanics=grip.attach(s.mechanics,{id:command.gripId,a:hand.id,b:target.id,contactIndex:command.contactIndex,preloadN:command.preloadN,friction:a.gripFriction,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,releaseDistanceM:command.releaseDistanceM});r={gripId:command.gripId,status:'active',actor:a.id,body:target.id};
+ }else if(command.kind==='release-grip'){
+  req(s.version===3,'dynamic world required');const hand=actorBody(s,command.actor),g=s.mechanics.grips.find(x=>x.id===command.gripId);req(g?.a===hand.id,'grip ownership');s.mechanics=grip.release(s.mechanics,g.id);r={gripId:g.id,status:'released'};
+ }else if(command.kind==='actuate'){
+  req(s.version===3,'dynamic world required');const a=actor(s,command.actor),hand=actorBody(s,a.id);const out=grip.actuate(s.mechanics,{body:hand.id,impulseNs:command.impulseNs,effortIntervalS:command.effortIntervalS,maxForceN:a.forceN,workBudgetJ:a.workUJ/1e6});const w=work(a,out.receipt.workJ);s.mechanics=out.state;r={...out.receipt,actor:a.id,workUJ:w};
  }else if(command.kind==='carry'){
+  req(s.version!==3,'prescribed carry disabled; use dynamic grasp and actuation');
   const b=body(s,command.body),a=actor(s,command.actor);req(mapped(s,b.id)&&!active(s,b.id),'carry binding or link');
   const out=manipulation.carry(b,s.mechanics.bodies,{path:command.path,actorPositionM:a.positionM,reachM:a.reachM,maxForceN:a.forceN,maxGripN:a.gripN,friction:a.gripFriction,gravityMps2:s.mechanics.gravityMps2,durationS:command.durationS,workBudgetJ:a.workUJ/1e6});req(out.accepted,out.reason);
   const w=work(a,out.workJ);replaceBody(s,out.body);r={body:b.id,positionM:out.body.positionM,workUJ:w,workJ:out.workJ,potentialChangeJ:out.gravityPotentialChangeJ,peakForceN:out.peakForceN};
  }else if(command.kind==='impulse'){
+  req(s.version!==3,'direct target impulse disabled; actuate bound body');
   const b=body(s,command.body),a=actor(s,command.actor);req(mapped(s,b.id),'impulse binding');access(a,b,{positionM:command.pointM});
   req(num(command.maxTorqueNm,0,1e12)&&num(a.torqueNm,0,1e12),'torque');
   const out=manipulation.impulse(b,{impulseNs:command.impulseNs,pointM:command.pointM,durationS:command.durationS,maxForceN:a.forceN,maxTorqueNm:Math.min(a.torqueNm,command.maxTorqueNm),workBudgetJ:a.workUJ/1e6});req(out.accepted,out.reason);
@@ -104,7 +119,7 @@ function stepWorld(state,command){
   const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor),x=slot(s,command.materialSlot);access(agent,a,b,x);
   req(a.id!==b.id&&!(a.fixed&&b.fixed)&&id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!mapped(s,x.id)&&!bondedSlot(s,x.id),'bond identity');
   req(num(command.areaM2,1e-8,1e4)&&num(command.thicknessM,1e-6,.1),'bond geometry');
-  const points=(s.version===2?convexWorldManifold:rigidManifold)(a,b);req(points.length>=3,'face contact required');
+  const points=(s.version>=2?convexWorldManifold:rigidManifold)(a,b);req(points.length>=3,'face contact required');
   const centre=mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length),normal=points[0].normal;
   const area=Math.abs(points.reduce((sum,c,i)=>sum+dot(cross(sub(c.pointM,centre),sub(points[(i+1)%points.length].pointM,centre)),normal),0))*.5;
   req(command.areaM2<=area+1e-12&&norm(sub(centre,x.positionM))<=command.thicknessM,'contact area or local deposit');
@@ -117,12 +132,12 @@ function stepWorld(state,command){
   const e=.5*l.stiffnessNpm*(norm(sub(a.positionM,b.positionM))-l.restLengthM)**2;l.broken=true;r={link:l.id,exportedStoredEnergyJ:e};
  }else if(command.kind==='advance')r=advance(s,command);
  else throw new RangeError('HYDROS PHYSICAL WORLD: unsupported operation');
- if(s.version===2&&command.kind!=='advance'){s.mechanics.cache=[];s.mechanics.lastStepS=0;}
+ if(s.version>=2&&command.kind!=='advance'){s.mechanics.cache=[];s.mechanics.lastStepS=0;}
  s.revision++;const receipt={id:command.id,kind:command.kind,revision:s.revision,result:r};s.journal.push({id:command.id,command:encoded,receipt});audit(s);return {state:s,receipt:copy(receipt),retry:false};
 }
 
 function checkpoint(s){audit(s);const checkpoint={version:s.version,config:copy(s.genesis),journal:s.journal.map(x=>JSON.parse(x.command))};req(JSON.stringify(restore(checkpoint))===JSON.stringify(s),'checkpoint state differs from replay');return checkpoint;}
-function restore(c){req([1,2].includes(c?.version)&&Array.isArray(c.journal)&&c.journal.length<=L.transactions,'checkpoint');let s=createWorld(c.config,c.version);for(const command of c.journal){const o=stepWorld(s,command);req(!o.retry,'duplicate replay');s=o.state;}return s;}
+function restore(c){req([1,2,3].includes(c?.version)&&Array.isArray(c.journal)&&c.journal.length<=L.transactions,'checkpoint');let s=createWorld(c.config,c.version);for(const command of c.journal){const o=stepWorld(s,command);req(!o.retry,'duplicate replay');s=o.state;}return s;}
 function requireVersion(s,v){req(s?.version===v,'world version');return s;}
 export function createPhysicalWorld(config){return createWorld(config,1);}
 export function stepPhysicalWorld(s,c){return stepWorld(requireVersion(s,1),c);}
@@ -130,3 +145,5 @@ export function checkpointPhysicalWorld(s){return checkpoint(requireVersion(s,1)
 export function restorePhysicalWorld(c){return restore(requireVersion(c,1));}
 export const physicalWorldPort=Object.freeze({version:1,create:createPhysicalWorld,step:stepPhysicalWorld,audit:s=>audit(requireVersion(s,1)),checkpoint:checkpointPhysicalWorld,restore:restorePhysicalWorld});
 export const convexPhysicalWorldPort=Object.freeze({version:2,create:c=>createWorld(c,2),step:(s,c)=>stepWorld(requireVersion(s,2),c),audit:s=>audit(requireVersion(s,2)),checkpoint:s=>checkpoint(requireVersion(s,2)),restore:c=>restore(requireVersion(c,2))});
+
+export const dynamicPhysicalWorldPort=Object.freeze({version:3,create:c=>createWorld(c,3),step:(s,c)=>stepWorld(requireVersion(s,3),c),audit:s=>audit(requireVersion(s,3)),checkpoint:s=>checkpoint(requireVersion(s,3)),restore:c=>restore(requireVersion(c,3))});

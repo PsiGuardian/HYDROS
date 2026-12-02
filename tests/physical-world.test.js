@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort} from '../index.js';
+import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
 const s=(id,kind,positionM,grams,porosity=0)=>({id,kind,positionM,grams,porosity,areaM2:1,capacityM3:1});
@@ -70,4 +70,14 @@ test('convex physical world: native material binding, impulse, advance, observed
  const a=o.stepWorld(s,cmd);assert.deepEqual(a.state,v.step(s,cmd).state);assert.equal(a.observation.schemaVersion,2);const shape=a.observation.bodies.find(b=>b.id==='a');assert.equal(shape.shape.kind,'convex');assert.ok(shape.shapeCentreOfMassLocalM.every(x=>Math.abs(x-.1)<1e-9));assert.equal(shape.massKg,2);
  const b=o.stepWorld(a.state,{id:'time-c',kind:'advance',expectedRevision:1,durationS:.01,substeps:1,iterations:24});assert.ok(b.delta.bodies.some(x=>x.id==='a'));assert.deepEqual(v.audit(b.state).constituentG,[10000,10000,4000]);assert.deepEqual(v.restore(v.checkpoint(b.state)),b.state);assert.equal(o.stepWorld(a.state,cmd).delta,null);
  const invalid=structuredClone(c);invalid.bodies[0].shape.vertices[0][0]-=.01;assert.throws(()=>v.create(invalid));
+});
+
+test('dynamic material world: bound actuator, grip, conserved stocks, funded work, replay and release',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=dynamicPhysicalWorldPort,o=physicalObservationPortV3;let s=v.create(c);const cmd={id:'g1',kind:'grasp',expectedRevision:0,actor:'agent',body:'b',gripId:'grip',contactIndex:0,preloadN:1000,releaseDistanceM:.02};
+ const a=o.stepWorld(s,cmd);assert.deepEqual(a.state,v.step(s,cmd).state);assert.equal(a.delta.grips[0].after.status,'active');assert.equal(a.observation.actors[0].mechanicalBodyId,'a');assert.deepEqual(a.observation.actors[0].activeGripIds,['grip']);assert.equal(o.stepWorld(a.state,cmd).delta,null);s=a.state;
+ const b=o.stepWorld(s,{id:'power',kind:'actuate',expectedRevision:1,actor:'agent',impulseNs:[0,1,0],effortIntervalS:1});assert.equal(b.receipt.result.workUJ,250000);assert.equal(b.state.matter.actors[0].workUJ,c.matter.actors[0].workUJ-250000);
+ const d=o.stepWorld(b.state,{id:'t',kind:'advance',expectedRevision:2,durationS:.005,substeps:1,iterations:48});assert.ok(d.state.mechanics.bodies.find(x=>x.id==='b').velocityMps[1]>0);assert.deepEqual(d.state.matter.actors[0].positionM,d.state.mechanics.bodies.find(x=>x.id==='a').positionM);assert.deepEqual(v.audit(d.state).constituentG,[10000,10000,4000]);assert.ok(d.receipt.result.gripReports.length>0);assert.deepEqual(v.restore(v.checkpoint(d.state)),d.state);
+ assert.throws(()=>v.step(d.state,{id:'bad',kind:'carry',expectedRevision:3,actor:'agent',body:'b'}),/prescribed carry disabled/);
+ const e=o.stepWorld(d.state,{id:'release',kind:'release-grip',expectedRevision:3,actor:'agent',gripId:'grip'});assert.equal(e.delta.grips[0].after.status,'released');assert.deepEqual(e.observation.actors[0].activeGripIds,[]);
 });
