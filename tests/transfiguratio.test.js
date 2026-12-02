@@ -153,3 +153,19 @@ test('ORG-02: recursive nonvascular partitions close in descendant-first order',
  assert.equal(s.mechanics.bodies.length,initial.mechanics.bodies.length);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
+
+test('ORG-07: active native simple grip follows the represented surface without a new constraint or budget',()=>{
+ const cfg=structuredClone(fixture().genesis);cfg.matter.actors[0].gripFriction=.5;
+ let s=pw.create(cfg);s=pw.step(s,cmd(s,'org-grip','constrain',{actor:'agent',manipulatorBody:'b',body:'c',group:'org-hold',constraintKind:'grip',contactIndices:[0],preloadN:10,maxForceN:10,maxTorqueNm:1,releaseDistanceM:.01})).state;
+ const old=structuredClone(s.mechanics.grips[0]),snap=JSON.stringify(s),balance=pw.audit(s);
+ assert.throws(()=>pw.step(s,split(s)),/resting unreserved secondary/);
+ const a=pw.step(s,{...split(s),constraintMigration:'simple-grip-v1'}),g=a.state.mechanics.grips[0],r=a.receipt.result.migratedGrips[0];
+ assert.equal(g.id,old.id);assert.equal(g.group,old.group);assert.equal(g.a,'child-1');assert.equal(g.b,'c');assert.equal(g.status,'active');
+ for(const k of ['preloadN','maxForceN','maxTorqueNm','friction','releaseDistanceM'])assert.equal(g[k],old[k]);
+ assert.deepEqual(r.before,{a:'b',b:'c'});assert.deepEqual(r.after,{a:'child-1',b:'c'});
+ assert.equal(JSON.stringify(s),snap);assert.equal(pw.audit(a.state).workRemainingUJ,balance.workRemainingUJ);
+ const b=pw.step(a.state,merge(a.state));assert.deepEqual(b.state.mechanics.grips,[old]);assert.deepEqual(pw.audit(b.state).constituentG,balance.constituentG);
+ assert.deepEqual(pw.restore(pw.checkpoint(a.state)),a.state);assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+ const advance=pw.step(a.state,cmd(a.state,'org-grip-tick','advance',{durationS:.004,substeps:1,iterations:32,skinM:.001}));
+ assert.equal(advance.state.mechanics.grips[0].status,'active');assert.deepEqual(pw.audit(advance.state).constituentG,balance.constituentG);
+});
