@@ -39,3 +39,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Correct EPA initialization for symmetric support ties; compare convex queries against independent planar SAT fixtures.
 
 - Interoperability candidate: versioned detached physical observation facade, native transaction deltas, active axial components, geometric contacts and exact native regional transfer observations. No consumer dependency or fabricated tissue/textile simulation.
+
+- Convex hybrid v4 candidate: volumetric full tensor, SAT support-feature manifolds, sphere/mesh closest points, persistent impulses and motion-bounded stepping. GJK/EPA independent reference, no stable bump.
