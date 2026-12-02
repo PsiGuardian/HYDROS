@@ -12,7 +12,7 @@ const vector=(m,ids)=>{
  const vel=[0,1,2].map(i=>bs.reduce((n,b)=>n+b.massKg*b.velocityMps[i],0)/mass);
  return [...frames.map(f=>f.measurement.rate),vel[0],vel[2]];
 };
-const contextKey=(s,settings)=>{const {strideM,advanceThresholdM,...profile}=s.event.profile;return JSON.stringify([s.event.mechanics.gravityMps2,s.event.mechanics.bodies.map(b=>[b.id,b.fixed,b.massKg,b.shape,b.friction,b.restitution]),s.event.mechanics.joints.map(j=>[j.id,j.a,j.b,j.kind,j.ownerBody,j.axisALocal,j.axisBLocal,j.anchorALocalM,j.anchorBLocalM,j.min,j.max,j.maxMotorEffort,j.maxForceN,j.maxTorqueNm]),s.event.mechanics.actuators.map(a=>[a.body,a.maxForceN,a.maxTorqueNm]),profile,s.config,settings]);};
+export const identitasContextKey=(s,settings)=>{const {strideM,advanceThresholdM,...profile}=s.event.profile;return JSON.stringify([s.event.mechanics.gravityMps2,s.event.mechanics.bodies.map(b=>[b.id,b.fixed,b.massKg,b.shape,b.friction,b.restitution]),s.event.mechanics.joints.map(j=>[j.id,j.a,j.b,j.kind,j.ownerBody,j.axisALocal,j.axisBLocal,j.anchorALocalM,j.anchorBLocalM,j.min,j.max,j.maxMotorEffort,j.maxForceN,j.maxTorqueNm]),s.event.mechanics.actuators.map(a=>[a.body,a.maxForceN,a.maxTorqueNm]),profile,s.config,settings]);};
 function adjusted(commands,ids,delta){
  const out=clone(commands);
  for(let i=0;i<ids.length;i++){
@@ -30,7 +30,7 @@ export function identifyStabilitas(s,{epsilon=.02,trust=.04,targetForwardMps=.2,
  req(ids.length===4&&new Set(ids).size===4,'motor tracks');
  const targetZ=-routeGain*observation.direction.lateralOffsetM;
  const opts={durationS:p.sampleS,actuationSteps:p.actuationSteps,iterations:p.iterations,skinM:p.skinM,compiled,equilibrium};
- const context=contextKey(s,{epsilon,trust,targetForwardMps,routeGain,velocityScaleMps,energyWeight,compiled,equilibrium});
+ const context=identitasContextKey(s,{epsilon,trust,targetForwardMps,routeGain,velocityScaleMps,energyWeight,compiled,equilibrium});
  let executions=0;
  const trial=delta=>{
   const contractions=adjusted(commands,ids,delta);if(!contractions)return {ok:false,reason:'activation bound'};

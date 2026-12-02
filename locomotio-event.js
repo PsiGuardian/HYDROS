@@ -249,12 +249,33 @@ function concordiaCommands(s,t){
  return f;
 }
 export function stabilitasCommands(s){validateStabilitas(s);req(s.mode!=='stalled','controller stalled');const t=stabilitasTargets({...s,event:{...s.event,profile:continuousProfile(s)}});return concordiaCommands(s,t);}
-export function stepStabilitas(s,execution={}){
+// Experimental bounded correction of secondary native motor commands only.
+function correctedCommands(s,commands,delta){
+ if(delta===null)return commands;
+ const k=s.config.homoeostasis;
+ req(k&&s.mode==='gait'&&Array.isArray(delta)&&delta.length===4&&delta.every(x=>Number.isFinite(x))&&Math.hypot(...delta)<=.100000000001,'predictive correction bound');
+ const ids=k.legs.flatMap(l=>[l.lateral.jointId,l.yaw.jointId]),m=s.event.mechanics;
+ const result=commands.map(f=>{
+  const i=ids.indexOf(f.command.jointId);if(i<0)return f;
+  const j=m.joints.find(j=>j.id===f.command.jointId),c=f.command,co=Math.min(c.positive,c.negative),u=c.positive-c.negative+delta[i];
+  req(Math.abs(u)<=1-2*co+1e-12,'predictive activation bound');
+  const positive=clamp(co+Math.max(0,u),0,1),negative=clamp(co+Math.max(0,-u),0,1);
+  return {...f,command:{...c,positive,negative},measurement:{...f.measurement,boundedEffort:(positive-negative)*j.maxMotorEffort,predictiveDelta:delta[i]}};
+ });
+ for(const a of m.actuators)for(const kind of ['slider','hinge']){
+  const sum=result.reduce((n,f)=>{const j=m.joints.find(j=>j.id===f.command.jointId);return n+(j.ownerBody===a.body&&j.kind===kind?(f.command.positive+f.command.negative)*j.maxMotorEffort:0);},0);
+  req(sum<=(kind==='slider'?a.maxForceN:a.maxTorqueNm)*(k.concordia?.effortFraction??1)+1e-10,'predictive owner effort bound');
+ }
+ return result;
+}
+export function stepStabilitas(s,execution={}){return stepStabilitasCore(s,execution,null);}
+export function stepStabilitasCorrected(s,execution,delta){return stepStabilitasCore(s,execution,delta);}
+function stepStabilitasCore(s,execution,delta){
  const {floor,obs:initialObs}=validateStabilitas(s);req(s.mode!=='stalled'&&s.event.tick<1e9,'controller stalled or tick cap');
  const c=s.config,h=c.homoeostasis?.cohaerentia,base=continuousProfile(s);
  const severity=h?Math.max(0,...initialObs.joints.map(j=>Math.max((j.axisErrorRad??0)/(j.maxAxisErrorRad??1), (j.kind==='slider'?j.transverseGapM:j.anchorGapM)/j.maxGapM,j.kind==='slider'?Math.abs(j.angleRad??0)/j.maxAxisErrorRad:0))):0;
  const iterations=h?Math.ceil(h.minIterations+(h.maxIterations-h.minIterations)*clamp(severity/h.warningFraction,0,1)):base.iterations;
- const e={...s.event,profile:base},p=e.profile,t=stabilitasTargets({...s,event:e}),commands=concordiaCommands({...s,event:e},t),o=advanceLocomotioSample(e.mechanics,{...p,iterations},commands,execution),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
+ const e={...s.event,profile:base},p=e.profile,t=stabilitasTargets({...s,event:e}),commands=correctedCommands(s,concordiaCommands({...s,event:e},t),delta),o=advanceLocomotioSample(e.mechanics,{...p,iterations},commands,execution),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
  const contactLatch=feet.map((f,i)=>f.meanVerticalReactionN>=p.supportN?'loaded':f.meanVerticalReactionN<=p.unloadN?'unloaded':s.contactLatch[i]);
  const clearLatch=clear.map((x,i)=>x>=p.liftClearanceM?true:x<=p.advanceClearanceM?false:s.clearLatch[i]);
  const next={...s,event:{...e,mechanics:o.mechanics,tick:e.tick+1,phaseSamples:e.phaseSamples+1},contactLatch,clearLatch,lastFeet:feet};let transition=null;

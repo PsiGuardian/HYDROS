@@ -101,3 +101,5 @@ export {installNucleusWasm} from './nucleus-kernel.js';
 export * from './perpetuitas-ensemble.js';
 
 export * from './identitas.js';
+
+export * from './praevisio.js';
