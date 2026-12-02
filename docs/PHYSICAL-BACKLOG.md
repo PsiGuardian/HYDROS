@@ -161,3 +161,6 @@ CIN-04/07: v5 explicit actorSegments ownership, two independent segment grips on
 
 ## MORPHOS FORM II — exigences complémentaires
 Voir [FORM-II-INTEROPERABILITY.md](FORM-II-INTEROPERABILITY.md) pour les critères supplémentaires associés à T-03, K-01–K-04, L-02–L-04, M-04, X-2/X-4 et W-02/W-06. Aucun nouveau solveur ni contrat opérationnel revendiqué. LOCOMOTIO reste le prochain sous-lot de MANIPULATION ; jalons inchangés.
+
+
+LOCOMOTIO: first LOC-01/02/03/07 increment, native five-body bilateral fixture, alternating load and periodic funded feedback. LOC-04 frictionless negative control; net directed stride not validated. LOC-05/06 and prolonged LOC-08 remain open. See [LOCOMOTIO-v1.md](LOCOMOTIO-v1.md).

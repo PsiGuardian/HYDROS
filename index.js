@@ -85,3 +85,5 @@ export * from './actuated-manipulation.js';
 export * from './articulated-world.js';
 
 export * from './cinematica.js';
+
+export * from './locomotio.js';

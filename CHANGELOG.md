@@ -63,3 +63,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - CINEMATICA candidate: shared grip/joint solve, actuator-funded antagonist commands, fixed contact impulse telemetry and geometric support observation.
 
 - CINEMATICA material transaction and observation v5 candidate, actor-funded antagonistic motors, joint topology deltas and existing multipoint grips.
+
+- LOCOMOTIO candidate: integer-phase cyclic antagonist feedback, native per-foot reaction and energy telemetry, bilateral telescopic test fixture and frictionless control.

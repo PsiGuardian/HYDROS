@@ -29,7 +29,10 @@ function validate(s){
 export function createArticulatedWorld(config){const s={...createConvexHybridWorld(config),version:7,joints:[]};validate(s);return s;}
 export function attachArticulatedJoint(state,c){
  const ids=validate(state),a=ids.get(c?.a),b=ids.get(c?.b);req(a&&b&&a!==b&&id(c.id)&&state.joints.length<32,'identity');
- const pts=convexWorldManifold(a,b),p=pts[c.contactIndex];req(Number.isInteger(c.contactIndex)&&p&&p.depthM<=.0001,'confirmed contact required');
+ const pts=convexWorldManifold(a,b);
+ // Explicit opt-in patch centroid, within the convex hull of native contact points.
+ let p=pts[c.contactIndex];if(c.contactIndex==='centroid'&&pts.length){const n=pts[0].normal;req(pts.every(x=>dot(x.normal,n)>1-1e-8&&Math.abs(dot(sub(x.pointM,pts[0].pointM),n))<=.0001),'nonplanar contact patch');p={pointM:mul(pts.reduce((s,x)=>add(s,x.pointM),[0,0,0]),1/pts.length),depthM:Math.max(...pts.map(x=>x.depthM))};}
+ req((Number.isInteger(c.contactIndex)||c.contactIndex==='centroid')&&p&&p.depthM<=.0001,'confirmed contact required');
  const j={id:c.id,a:a.id,b:b.id,kind:c.kind,anchorALocalM:local(a,sub(p.pointM,a.positionM)),anchorBLocalM:local(b,sub(p.pointM,b.positionM)),maxForceN:c.maxForceN,maxTorqueNm:c.maxTorqueNm,maxGapM:c.maxGapM,maxMotorEffort:c.maxMotorEffort??0,initialUJ:c.workUJ??0,remainingUJ:c.workUJ??0,spentUJ:0};
  if(c.kind!=='ball'){req(unitVec(c.axisWorld),'axis');const n=c.axisWorld,u=unit(cross(n,axes.reduce((a,b)=>Math.abs(dot(n,a))<Math.abs(dot(n,b))?a:b)));Object.assign(j,{axisALocal:local(a,n),axisBLocal:local(b,n),refALocal:local(a,u),refBLocal:local(b,u),min:c.min,max:c.max,limitTolerance:c.limitTolerance,maxAxisErrorRad:c.maxAxisErrorRad});}
  const s=copy(state);s.joints.push(j);validate(s);return copy(s);
