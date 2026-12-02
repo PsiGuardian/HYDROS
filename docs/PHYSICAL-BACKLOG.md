@@ -226,3 +226,5 @@ CON-04–06: private primitive cache across calls with exact per-coefficient inv
 CON-07: experimental Node shared WASM memory, indexed row solve and differential regression; browser orchestration open.
 
 CON-08: dedicated same-run population, shared SIMD and prolonged gait qualification; real-time gate remains measurement-based.
+
+CON-01–08: [measured qualification](CONTINUUM-VALIDATION.md), 1.178x four-step gain, shared SIMD validated, real-time unmet; both modes refuse after 14 of 16 target steps on native joint axis drift. No stable promotion or capacity increase.

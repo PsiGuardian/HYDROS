@@ -9,3 +9,6 @@ CON-07: optional Node shared SIMD binary built from the same C source with impor
 
 
 CON-08: same-run interleaved comparison against ACCELERATOR SIMD for 1, 2, 4 and 8 chains; persistent context; separate geometry profile; four-worker shared SIMD comparison to copied SIMD; full gait four-step and sixteen-step target with same terminal snapshot and explicit incomplete/refusal outcome. No real-time or endurance claim until measured. Run npm run build:nucleus, npm run test:nucleus-wasm, npm run benchmark:continuum. Existing limits unchanged.
+
+
+[Measured qualification and remaining gates](CONTINUUM-VALIDATION.md).
