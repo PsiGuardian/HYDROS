@@ -151,3 +151,5 @@ M-01–M-04 / L-01 increment: articulatedWorldPort v1 / snapshot v7, native ball
 CINEMATICA increment: CIN-01/03/04 native mixed constraints and antagonistic effort, CIN-05 fixed contact impulse telemetry, CIN-06 geometric support indicator. Material binding, locomotion/recovery validation and stable gate remain open.
 
 CIN-02/07: native material ledger binding and versioned joint observations via cinematicaPhysicalWorldPort and physicalObservationPortV5, opt-in. Anatomical ownership and consumer validation remain open.
+
+CIN-05/06/08 validation extension: ground-friction differential, passive perturbation damping and repeated antagonist cycles. Full gait, active recovery controller, load endurance and consumer integration remain gates before MANIPULATION stable.

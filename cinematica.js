@@ -24,6 +24,7 @@ export function stepCinematica(s,{contractions=[],...options}={}){
  validate(s);req(Array.isArray(contractions)&&contractions.length<=32&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
  // Independent dimensionless activation of two opposing effort generators.
  // Coactivation is charged explicitly; it is not physiological reserve conversion.
+ req(Array.isArray(options.wrenches??[]),'wrenches');
  const commands=contractions.map(c=>{const j=s.joints.find(j=>j.id===c.jointId);req(j&&j.kind!=='ball'&&num(c.positive,0,1)&&num(c.negative,0,1)&&num(c.activationCostW,0,1e6),'contraction');return {...c,j,effort:(c.positive-c.negative)*j.maxMotorEffort};});
  const caps=new Map();for(const c of commands){const k=c.j.ownerBody,cap=caps.get(k)??{force:0,torque:0};cap[c.j.kind==='hinge'?'torque':'force']+=(c.positive+c.negative)*c.j.maxMotorEffort;caps.set(k,cap);}
  for(const a of s.actuators){const c=caps.get(a.body)??{force:0,torque:0},w=(options.wrenches??[]).find(w=>w.body===a.body);req(c.force+(w?norm(w.forceN):0)<=a.maxForceN+1e-10&&c.torque+(w?norm(w.torqueNm):0)<=a.maxTorqueNm+1e-10,'aggregate actuator effort');}
@@ -44,7 +45,7 @@ export function observeBalance(s,{bodyIds,supportIds}){
  const mass=bs.reduce((n,b)=>n+b.massKg,0),com=[0,1,2].map(i=>bs.reduce((n,b)=>n+b.massKg*b.positionM[i],0)/mass),velocity=[0,1,2].map(i=>bs.reduce((n,b)=>n+b.massKg*b.velocityMps[i],0)/mass);
  // Native contact geometry only; no inferred support force or stability certificate.
  const points=[];for(const a of s.bodies.filter(b=>supportIds.includes(b.id)))for(const b of bs)for(const c of contact(a,b))if(c.normal[1]>.5)points.push(c.pointM);
- const p=points.map(x=>[x[0],x[2]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const p=[...new Map(points.map(x=>[JSON.stringify([x[0],x[2]]),[x[0],x[2]]])).values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
  const half=ps=>{const h=[];for(const x of ps){while(h.length>=2&&cross(h.at(-2),h.at(-1),x)<=0)h.pop();h.push(x);}return h;};
  const h=p.length<=1?p:[...half(p).slice(0,-1),...half(p.slice().reverse()).slice(0,-1)],q=[com[0],com[2]];
  const margin=h.length>=3?Math.min(...h.map((a,i)=>cross(a,h[(i+1)%h.length],q)/norm(sub(h[(i+1)%h.length],a)))):null;
