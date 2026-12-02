@@ -15,3 +15,25 @@ test('EFF-03: cache does not change convex collision behavior or retain geometry
  const s=p.create({gravityMps2:z,bodies:[b('a',0,shape),b('b',1,{kind:'sphere',radiusM:.1})],actuators:[]});
  const o={durationS:.004,actuationSteps:2};assert.deepEqual(strip(p.step(s,{...o,compiled:true})),p.step(s,o));
 });
+
+const comparable=o=>{const x=strip(o);delete x.report.work;return x;};
+const z=[0,0,0],body=(id,positionM,extra={})=>({id,positionM,massKg:1,fixed:false,velocityMps:z,angularMomentum:z,orientation:[1,0,0,0],friction:0,restitution:0,shape:{kind:'sphere',radiusM:.125},...extra});
+test('EFF-04/05: independent loaded spheres on a shared fixed floor have exact fixed-point skips',()=>{
+ const s=p.create({gravityMps2:[0,-10,0],bodies:[body('floor',[0,-.125,0],{fixed:true,shape:{kind:'box',halfM:[3,.125,3]}}),body('a',[-1,.125,0]),body('b',[1,.125,0])],actuators:[]});
+ const opts={durationS:.004,actuationSteps:2,iterations:48,skinM:.001},a=p.step(s,opts),b=p.step(s,{...opts,compiled:true,islands:true,exactSleep:true});
+ assert.deepEqual(comparable(a),comparable(b));assert.ok(b.report.execution.some(e=>e.islands.skippedPasses>0));assert.ok(b.report.execution.every(e=>e.islands.maxMobileBodies===1));assert.ok(b.report.work<a.report.work);
+});
+test('EFF-04/07: two articulated organisms on a shared floor keep identical native results',()=>{
+ const m=createStabilitasFixture().event.mechanics,s=structuredClone(m),rename=id=>id==='floor'?id:'second-'+id;
+ s.bodies.push(...m.bodies.filter(b=>!b.fixed).map(b=>({...structuredClone(b),id:rename(b.id),positionM:[b.positionM[0]+1,b.positionM[1],b.positionM[2]]})));
+ s.joints.push(...m.joints.map(j=>({...structuredClone(j),id:rename(j.id),a:rename(j.a),b:rename(j.b),ownerBody:rename(j.ownerBody)})));
+ s.actuators.push(...m.actuators.map(a=>({...a,body:rename(a.body)})));
+ const opts={durationS:.004,actuationSteps:2,iterations:48,skinM:.001,contractions:s.joints.map(j=>({jointId:j.id,positive:.2,negative:0,activationCostW:.1}))};
+ const a=p.step(s,opts),b=p.step(s,{...opts,compiled:true,islands:true,exactSleep:true});
+ assert.deepEqual(comparable(a),comparable(b));assert.ok(b.report.execution.every(e=>e.islands.maxMobileBodies===5));assert.ok(b.report.execution.every(e=>e.islands.islandsBuilt>=2));
+});
+test('EFF-04: mutual mobile contact joins islands; fixed endpoints alone do not',()=>{
+ const s=p.create({gravityMps2:z,bodies:[body('a',[0,0,0],{velocityMps:[1,0,0]}),body('b',[.25,0,0]),body('c',[.5,0,0])],actuators:[]});
+ const o={durationS:.001,iterations:48,skinM:.001};const a=p.step(s,o),b=p.step(s,{...o,islands:true,exactSleep:true});
+ assert.deepEqual(comparable(a),comparable(b));assert.ok(b.report.execution.some(e=>e.islands.maxMobileBodies>=2));
+});

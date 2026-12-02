@@ -77,3 +77,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - STABILITAS opt-in single longitudinal ramp with native finite-plane foot clearance and uphill fixture; historical flat-only v2 retained.
 
 - EFFICIENTIA opt-in primitive frame cache and stage profiling for native articulated steps, exact differential regression and dedicated benchmark.
+
+- Optional native constraint islands, exact fixed-point pass skipping, shared-support multi-organism differential and loaded-sphere benchmarks.

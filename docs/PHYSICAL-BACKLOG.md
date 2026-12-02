@@ -180,3 +180,5 @@ STA-06: opt-in single finite longitudinal ramp in STABILITAS; native slope-frame
 STA-01–08 measured validation and residual gates: [STABILITAS-VALIDATION.md](STABILITAS-VALIDATION.md). No stable promotion or full endurance/convergence claim.
 
 EFF-01/03 initial increment: transaction-local native primitive frame cache, stage profiling and differential benchmark. See EFFICIENTIA-v1.md.
+
+EFF-04/05/07: native constraint islands plus exact intra-sample fixed-point skipping (no persistent sleep); shared-floor multi-organism differential fixture and loaded-sphere benchmark. Persistent topology and approximation gates remain open.
