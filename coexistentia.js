@@ -40,7 +40,7 @@ export function stepCoexistentia(s,{lookaheadS=.12,safetyM=.08,advanceScale=.5,g
  // Deterministic highest-risk allocation; at most one group receives a trial.
  const group=risks.find(p=>p.risk>0&&p.groups.some(id=>active.has(id)))?.groups.find(id=>active.has(id))??null;
  const eligible=group!==null&&s.tick%planEveryTicks===0&&globalShadowBudget>=2&&individualShadowBudget>=2;
- let shadowSolves=0,accepted=false,baseline=null,candidate=null,reason='nominal',scales={};
+ let shadowSolves=0,accepted=false,baseline=null,candidate=null,acceptedShadow=null,reason='nominal',scales={};
  if(eligible){
   shadowSolves++;const b=soc.step(clone(s),execution);baseline=score(b,opts);
   try{
@@ -49,14 +49,15 @@ export function stepCoexistentia(s,{lookaheadS=.12,safetyM=.08,advanceScale=.5,g
    req(audit(b)&&audit(c),'shadow conservation audit');
    // No extra stalls/recoveries, no extra contact impulse or motor expenditure;
    // require a strict improvement of geometric risk or contact impulse.
-   accepted=candidate.stalled<=baseline.stalled&&candidate.recovering<=baseline.recovering&&candidate.contacts<=baseline.contacts+1e-12&&candidate.workUJ<=baseline.workUJ&&candidate.risks<=baseline.risks+1e-12&&(candidate.risks<baseline.risks-1e-9||candidate.contacts<baseline.contacts-1e-9);
-   if(accepted)scales={[group]:advanceScale};
+   const individuallySafe=c.state.members.every((m,i)=>{const prior=b.state.members[i].controller.mode;return m.controller.mode==='gait'||m.controller.mode===prior;});
+   accepted=individuallySafe&&candidate.stalled<=baseline.stalled&&candidate.recovering<=baseline.recovering&&candidate.contacts<=baseline.contacts+1e-12&&candidate.workUJ<=baseline.workUJ&&candidate.risks<=baseline.risks+1e-12&&(candidate.risks<baseline.risks-1e-9||candidate.contacts<baseline.contacts-1e-9);
+   if(accepted){scales={[group]:advanceScale};acceptedShadow=c;}
    reason=accepted?'validated shared slowdown':'no comparative benefit';
   }catch(e){if(String(e).includes('HYDROS COEXISTENTIA:'))throw e;reason='candidate refused: '+String(e);}
  }
  // Recompute selected live transaction; never promote a shadow snapshot.
  const out=soc.step(s,{...execution,advanceScales:scales});
- if(accepted)req(JSON.stringify(score(out,opts))===JSON.stringify(candidate),'live score mismatch');
+ if(accepted)req(JSON.stringify(out)===JSON.stringify(acceptedShadow),'live replay mismatch');
  return {...out,report:{...out.report,shadowSolves,coexistentia:{risks,selectedGroup:eligible?group:null,accepted,reason,baseline,candidate,globalShadowBudget,individualShadowBudget,individualDebit:eligible?{[group]:shadowSolves}:{},passiveMembers:out.state.members.filter(m=>m.controller.mode==='stalled').map(m=>m.id)}}};
 }
 export const coexistentiaPort=Object.freeze({version:1,step:stepCoexistentia,proximity:coexistenceProximity});
