@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'physical-world.js'
+      - 'fabricatio-geometry.js'
       - 'exsecutio.js'
       - 'compositio.js'
       - 'praxis-experiment.js'

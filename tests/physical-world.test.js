@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {diagonalPrismPartition} from '../fabricatio-geometry.js';
+import {convexMassProperties} from '../convex-contact.js';
 import {HydrosMaterials,physicalWorldPort as p,spatialMatterPort as m,physicalObservationPort,physicalObservationPortV2,convexPhysicalWorldPort,convexContactPort,dynamicPhysicalWorldPort,physicalObservationPortV3,actuatedPhysicalWorldPort,physicalObservationPortV4,cinematicaPhysicalWorldPort,physicalObservationPortV5,physicalCompositionPort as composition,dynamicCompositionPort as dynamic,physicalExperimentPort as praxis} from '../index.js';
 const reg=new HydrosMaterials();for(const [id,density] of [['soil',2000],['water',1000],['rock',2000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
 const z=[0,0,0],q=[1,0,0,0],b=id=>({id,velocityMps:z,angularMomentum:z,orientation:q,shape:{kind:'box',halfM:[.05,.05,.05]},friction:.5,restitution:0});
@@ -343,4 +345,26 @@ test('FAB-04/05: funded grasp and two passive joints assemble an existing materi
  const bad=structuredClone(plan);bad.stages[1].command.gripGroup='absent';assert.throws(()=>composition.execute(s,bad),/held connector required/);
  assert.throws(()=>composition.execute(s,{...plan,budgets:[{actorId:'agent',maxWorkUJ:59999}]}),/actor work budget exceeded/);
  assert.equal(JSON.stringify(s),snap);
+});
+
+test('FAB-06: diagonal box cutting yields native triangular prisms with exact material binding',()=>{
+ for(const [axes,sign] of [[[0,1],1],[[0,2],-1],[[1,0],-1],[[1,2],1],[[2,0],1],[[2,1],-1]]){
+  const half=[.04,.05,.06],p=[.2,.3,.4],d=diagonalPrismPartition(p,half,axes,sign);
+  const props=d.fragments.map(f=>convexMassProperties(f.shape.vertices,f.shape.triangles));
+  assert.ok(props.every(m=>Math.abs(m.volumeM3-.00048)<1e-14));
+  assert.ok(d.fragments[0].positionM.every((x,i)=>Math.abs((x+d.fragments[1].positionM[i])/2-p[i])<1e-14));
+ }
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const plan={version:1,id:'fab-diagonal',expectedRevision:0,maxDurationS:0,budgets:[{actorId:'agent',maxWorkUJ:60000}],stages:[
+ {command:{id:'fab-diagonal-stock',kind:'materialize-solid-stock',actor:'agent',slotId:'blank',shape:{kind:'box',halfM:[.05,.05,.05]}}},
+ {command:{id:'fab-diagonal-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'fab-diagonal-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}},
+ {command:{id:'fab-diagonal-cut',kind:'cut-solid-body',actor:'agent',bodyId:'blank',newBodyId:'wedge',cutMode:'diagonal-prism-v1',diagonalAxes:[0,2],diagonalSign:1,partitionRatio:{numerator:1,denominator:2},toolBodyId:'b',gripGroup:'fab-diagonal-tool'},witnesses:[{kind:'body-present',bodyId:'wedge'}]}]};
+ const out=composition.execute(s,plan),r=out.receipt.stages[2].receipt.result;
+ assert.equal(r.fragments.length,2);assert.ok(r.fragments.every(f=>f.shape.kind==='convex'&&f.massKg===1));
+ assert.equal(out.receipt.workUJ,60000);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const bad=structuredClone(plan);bad.stages[2].command.partitionRatio={numerator:1,denominator:3};
+ assert.throws(()=>composition.execute(s,bad),/cut geometry mode/);assert.equal(JSON.stringify(s),snap);
 });
