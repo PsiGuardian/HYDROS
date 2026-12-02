@@ -236,3 +236,5 @@ EQU-05–07: closed loop test, batched independent box SAT and observation valid
 EQU-08: 16/64/256-step targets, original and explicitly extended fixture, guard refusals and separate correction ledger reported. Qualification measured, not presumed.
 
 EQU-08 follow-up: preserve swept minimum by conservative tail partition, explicit refusal time diagnostics; physical relaxation time option and refinement regression. Repeat 256 target before qualification.
+
+EQU-01–08: [measured qualification](EQUILIBRIUM-VALIDATION.md). Historical axis refusal identified at leg1; funded correction completes 16 and 64 steps, initial extended target stops at 235/256 on swept resolution. Conservative tail follow-up separately qualified. No real-time or stable promotion.

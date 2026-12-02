@@ -8,3 +8,6 @@ EQU-08: reproducible same-run interleaved geometry batch comparison and enduranc
 
 
 Follow-up: previous 256-step qualification stopped at 235 on swept resolution cap. Conservative time partition now shortens the preceding admissible step if its remainder would be smaller than the existing 1e-8 s minimum but larger than roundoff. No lower minimum, no time extension beyond swept upper bound; next remainder independently re-scheduled. Genuine sub-minimum bounds still refuse with measured time values. Regression uses a departing tangent sphere and 5 ns residual. Also optional relaxationS (seconds) replaces dimensionless per-substep gain, mutually exclusive; fixed physical relaxation tested across two sample durations. Existing gain mode retained. No general convergence claim. Endurance benchmark records tail repartitions.
+
+
+[Measured validation and remaining gates](EQUILIBRIUM-VALIDATION.md).
