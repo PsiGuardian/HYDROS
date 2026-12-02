@@ -155,3 +155,45 @@ test('ONT-C02: funded lifecycle through pinned MORPHOS/COUPLING adapters',{skip:
  const a=hc.observe({worldId:'ont',state:world.nativeState(),actorId:'newborn',expectedRevision:expected.state.revision});
  assert.equal(a.bodies.length,2);assert.equal(a.joints.length,1);assert.equal(a.physicalRevision,expected.state.revision);
 });
+
+function growthFixture({gravity=0,moving=false,apart=false}={}){
+ const cfg=structuredClone(fixture().genesis);
+ cfg.matter.gravityMps2=gravity;
+ if(apart)cfg.matter.slots.find(x=>x.id==='b').positionM=[.2,.5,0];
+ cfg.bodies=['a','b'].map(id=>({id,shape,orientation:[1,0,0,0],velocityMps:moving&&id==='b'?[.01,0,0]:z,angularMomentum:z,friction:.5,restitution:0}));
+ cfg.actorBindings=[{actorId:'one',bodyId:'a'}];cfg.actorSegments=[];
+ return pw.create(cfg);
+}
+const grow=(s,grams=500)=>cmd(s,'growth','grow-anatomy',{actor:'one',from:'b',to:'a',constituent:0,grams,sourceShape:{kind:'box',halfM:[.05*(1-grams/2000),.05,.05]},targetShape:{kind:'box',halfM:[.05*(1+grams/2000),.05,.05]}});
+test('ONT-C03/C04: contacted solid transfer, exact constituent ledger and native inertias',()=>{
+ const s=growthFixture({gravity:10}),snap=JSON.stringify(s),before=pw.audit(s),c=grow(s),o=pw.step(s,c),r=o.receipt.result,n=o.state;
+ assert.equal(JSON.stringify(s),snap);assert.deepEqual(pw.audit(n).constituentG,before.constituentG);
+ assert.equal(n.matter.slots.find(x=>x.id==='b').grams[0][0],1500);assert.equal(n.matter.slots.find(x=>x.id==='a').grams[0][0],2500);
+ assert.equal(n.mechanics.bodies.find(b=>b.id==='b').massKg,1.5);assert.equal(n.mechanics.bodies.find(b=>b.id==='a').massKg,2.5);
+ assert.equal(r.workUJ,5000);assert.equal(pw.audit(n).workRemainingUJ,before.workRemainingUJ-r.workUJ);assert.equal(pw.audit(n).workSpentUJ,before.workSpentUJ+r.workUJ);
+ assert.equal(n.mechanics.actuators[0].remainingUJ,n.matter.actors[0].workUJ);
+ assert.ok(Math.abs(r.mechanicalEnergyChangeJ)<=1e-8);assert.deepEqual(r.momentumDeltaKgMps,z);assert.deepEqual(r.angularMomentumDeltaKgM2ps,z);
+ const a=r.changes.find(x=>x.bodyId==='a'),expected=2.5/3*(.0625**2+.05**2);
+ assert.ok(Math.abs(a.inertiaAfter.principalKgM2[1]-expected)<1e-12);assert.ok(a.inertiaAfter.principalKgM2[1]>a.inertiaBefore.principalKgM2[1]);
+ assert.equal(n.mechanics.timeS,s.mechanics.timeS);assert.deepEqual(pw.restore(pw.checkpoint(n)),n);
+ assert.equal(pw.step(n,c).retry,true);assert.throws(()=>pw.step(n,{...c,grams:501}),/transaction conflict/);
+ const o2=obs.stepWorld(s,c,{includeContacts:false});assert.deepEqual(o2.state,n);assert.deepEqual(o2.delta.bodies.map(x=>x.id),['a','b']);
+});
+test('ONT-C03/C04: growth refuses unfunded, disconnected, moving or mismatched transfers atomically',()=>{
+ const s=growthFixture(),snap=JSON.stringify(s),c=grow(s);
+ for(const [command,pattern] of [[{...c,grams:2000},/positive source/],[{...c,targetShape:shape},/shape volume mismatch/],[{...c,actor:'two'},/ownership/],[{...c,expectedRevision:1},/revision conflict/]]){
+  assert.throws(()=>pw.step(s,command),pattern);assert.equal(JSON.stringify(s),snap);
+ }
+ for(const [state,pattern] of [[growthFixture({moving:true}),/exact rest/],[growthFixture({apart:true}),/confirmed nonpenetrating contact/]]){
+  const before=JSON.stringify(state);assert.throws(()=>pw.step(state,grow(state)),pattern);assert.equal(JSON.stringify(state),before);
+ }
+ const cfg=structuredClone(s.genesis);cfg.matter.actors[0].workUJ=4999;const unfunded=pw.create(cfg);assert.throws(()=>pw.step(unfunded,grow(unfunded)),/work budget/);
+});
+test('ONT-C04: repeated native migration preserves exact totals and replay',()=>{
+ const s=growthFixture(),first=pw.step(s,grow(s)).state;
+ const second=pw.step(first,{...grow(first),id:'growth-two',sourceShape:{kind:'box',halfM:[.025,.05,.05]},targetShape:{kind:'box',halfM:[.075,.05,.05]}});
+ assert.equal(second.state.mechanics.bodies.find(b=>b.id==='a').massKg,3);
+ assert.equal(second.state.mechanics.bodies.find(b=>b.id==='b').massKg,1);
+ assert.deepEqual(pw.audit(second.state).constituentG,pw.audit(s).constituentG);
+ assert.deepEqual(pw.restore(pw.checkpoint(second.state)),second.state);
+});

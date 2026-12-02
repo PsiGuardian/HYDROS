@@ -158,6 +158,56 @@ function remeshRestingBody(s,c){
  replaceBody(s,next);
  return {body:b.id,massKg:b.massKg,volumeM3:volume,mechanicalEnergyChangeJ:0,model:'resting stock geometry; constitutive work not modeled'};
 }
+// ONT-C03/C04: reduced conservative material migration between two
+// represented resting bodies. Both shapes are admitted by the native kernel.
+// No unrepresented momentum, chemical reaction, or live joint migration.
+function growRestingAnatomy(s,c){
+ req(s.version===5,'cinematica world required');
+ req(Object.keys(c).every(k=>['id','kind','expectedRevision','actor','from','to','constituent','grams','sourceShape','targetShape'].includes(k)),'growth command fields');
+ const a=actor(s,c.actor),source=body(s,c.from),target=body(s,c.to);
+ req(source!==target&&mapped(s,source.id)&&mapped(s,target.id)&&!actorForBody(s,source.id)&&actorOwnsBody(s,a.id,target.id),'growth source and recipient ownership');
+ req(!s.locomotion?.some(b=>b.actorId===a.id),'growth requires unbound locomotion');
+ const bodies=[source,target],ids=new Set(bodies.map(b=>b.id));
+ for(const b of bodies){
+  req(!b.fixed&&zero(b.velocityMps)&&zero(b.angularMomentum),'growth requires exact rest');
+  req(['sphere','box'].includes(b.shape.kind)&&!active(s,b.id)&&!bondedSlot(s,b.id),'growth requires unlinked primitive stock');
+ }
+ req(!s.mechanics.joints.some(j=>ids.has(j.a)||ids.has(j.b))&&!s.mechanics.grips.some(g=>ids.has(g.a)||ids.has(g.b)),'growth requires detached joints and grips');
+ access(a,source,target);
+ // Use native contact evidence, not just abstract reach or a shared cell.
+ const contact=convexWorldManifold(source,target);
+ req(contact.length>0&&contact.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'growth requires confirmed nonpenetrating contact');
+ const from=slot(s,source.id),to=slot(s,target.id),i=c.constituent;
+ req(Number.isInteger(i)&&i>=0&&i<s.matter.materials.length&&nat(c.grams,1e12)&&c.grams>0,'growth quantity');
+ for(const x of [from,to])req(x.kind==='bulk'&&x.porosity===0&&x.grams.every((g,j)=>!g[1]&&!g[2]&&(j===i||!g[0])),'growth requires homogeneous solid constituent');
+ req(from.grams[i][0]>c.grams&&to.grams[i][0]>0,'growth retains positive source and target mass');
+ // At exact rest and equal gravitational potential per unit mass, migration
+ // carries zero momentum and changes neither potential nor kinetic energy.
+ const gravity=s.mechanics.gravityMps2;
+ req(Math.abs(dot(gravity,sub(source.positionM,target.positionM)))<=1e-12,'growth requires equal gravitational potential');
+ const before=matter.audit(s.matter),timeS=s.mechanics.timeS,energyBefore=energy(s),inertiaBefore=bodies.map(b=>mixedRigidInertia(b));
+ const massBefore=bodies.map(b=>b.massKg),volumeBefore=bodies.map(b=>shapeVolume(b.shape));
+ const op=matter.step(s.matter,{id:c.id,kind:'transfer',expectedRevision:s.matter.revision,actor:a.id,from:source.id,to:target.id,constituent:i,phase:'solid',grams:c.grams});
+ req(!op.retry,'unexpected matter retry');s.matter=op.state;
+ const next=bodies.map((b,k)=>{
+  const shape=k===0?c.sourceShape:c.targetShape,x=slot(s,b.id),p=matter.observe(s.matter,x.id);
+  req(shape&&['sphere','box'].includes(shape.kind),'growth primitive shape');
+  const volume=shapeVolume(shape);req(Number.isFinite(volume)&&Math.abs(volume-p.solidM3)<=1e-8*Math.max(volume,p.solidM3),'growth shape volume mismatch');
+  return cin.create({gravityMps2:gravity,bodies:[{...b,shape,massKg:mass(x)}],actuators:[]}).bodies[0];
+ });
+ const proposed=s.mechanics.bodies.map(b=>next.find(n=>n.id===b.id)??b);
+ for(const x of next)for(const y of proposed)if(x.id!==y.id){
+  const old=convexWorldManifold(body(s,x.id),body(s,y.id)),fresh=convexWorldManifold(x,y);
+  const oldDepth=Math.max(0,...old.map(p=>p.depthM));
+  req(fresh.every(p=>Number.isFinite(p.depthM)&&p.depthM<=Math.min(.0001,oldDepth+1e-10)),'growth introduces penetration');
+ }
+ for(const n of next)replaceBody(s,n);
+ const after=matter.audit(s.matter),energyChangeJ=energy(s)-energyBefore,workUJ=op.receipt.workUJ;
+ req(before.constituentG.every((g,j)=>g===after.constituentG[j])&&before.heatUJ===after.heatUJ&&before.latentUJ===after.latentUJ&&before.workRemainingUJ-after.workRemainingUJ===workUJ&&after.workSpentUJ-before.workSpentUJ===workUJ,'growth material and work ledger');
+ req(s.mechanics.timeS===timeS&&Math.abs(energyChangeJ)<=1e-8,'growth mechanical energy closure');
+ const changes=next.map((n,k)=>({bodyId:n.id,massBeforeKg:massBefore[k],massAfterKg:n.massKg,volumeBeforeM3:volumeBefore[k],volumeAfterM3:shapeVolume(n.shape),inertiaBefore:inertiaBefore[k],inertiaAfter:mixedRigidInertia(n)}));
+ return {contractVersion:1,actorId:a.id,from:source.id,to:target.id,constituent:{...s.matter.materials[i].ref},grams:c.grams,workUJ,changes,constituentDeltaG:before.constituentG.map(()=>0),momentumDeltaKgMps:[0,0,0],angularMomentumDeltaKgM2ps:[0,0,0],mechanicalEnergyChangeJ:energyChangeJ,physicalTimeDeltaS:0,model:'quiescent homogeneous solid transfer and native rigid-body growth; constitutive chemistry not modeled'};
+}
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
 function access(a,...bs){req(bs.every(b=>norm(sub(a.positionM,b.positionM))<=a.reachM),'reach');}
@@ -213,6 +263,7 @@ function stepWorld(state,command){
  else if(command.kind==='admit-anatomy')r=admitAnatomy(s,command);
  else if(command.kind==='release-anatomy')r=releaseAnatomy(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
+ else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='bind-locomotion'){
   req(s.version===5,'cinematica world required');r=bindLocomotion(s,command);
  }else if(command.kind==='unbind-locomotion'){
