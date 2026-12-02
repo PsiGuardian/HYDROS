@@ -44,24 +44,27 @@ export function stepAutonomia(s,{creditCap=26,initialCredits=14,refillEveryTicks
 // One actual common CINEMATICA world; disjoint organism scopes, shared collisions.
 // Caller supplies already computed contractions. This does not advance STABILITAS phases.
 export function stepAutonomiaShared(world,groups,execution={}){
- req(Array.isArray(groups)&&groups.length>=1&&groups.length<=(world.populationProfile==='multitudo-v1'?32:16)&&new Set(groups.map(g=>g.id)).size===groups.length,'groups');
+ req(Array.isArray(groups)&&groups.length>=1&&groups.length<=(world.populationProfile==='scala-v1'?128:world.populationProfile==='multitudo-v1'?32:16)&&new Set(groups.map(g=>g.id)).size===groups.length,'groups');
  req(execution&&typeof execution==='object'&&!Array.isArray(execution)&&!('contractions' in execution)&&!('wrenches' in execution),'shared execution');
- const obs=cin.observe(world),owners=new Map(),mobile=world.bodies.filter(b=>!b.fixed);
+ const obs=cin.observe(world),owners=new Map(),mobile=world.bodies.filter(b=>!b.fixed),mobileIds=new Set(mobile.map(b=>b.id)),jointById=new Map(obs.joints.map(j=>[j.id,j]));
  req(world.grips.length===0,'shared grip scope not implemented');
  for(const g of groups){
   req(typeof g.id==='string'&&g.id.length>0&&Array.isArray(g.bodyIds)&&g.bodyIds.length>0&&Array.isArray(g.contractions),'group scope');
-  for(const id of g.bodyIds){req(mobile.some(b=>b.id===id)&&!owners.has(id),'disjoint mobile body scope');owners.set(id,g.id);}
+  for(const id of g.bodyIds){req(mobileIds.has(id)&&!owners.has(id),'disjoint mobile body scope');owners.set(id,g.id);}
  }
  req(owners.size===mobile.length,'complete mobile partition');
  for(const j of obs.joints)req(owners.has(j.a)&&owners.get(j.a)===owners.get(j.b)&&owners.get(j.a)===owners.get(j.ownerBody),'joint scope');
  for(const a of world.actuators)req(owners.has(a.body),'actuator scope');
- const contractions=groups.flatMap(g=>g.contractions.map(c=>{const j=obs.joints.find(j=>j.id===c.jointId);req(j&&owners.get(j.ownerBody)===g.id,'command scope');return c;}));
+ const contractions=groups.flatMap(g=>g.contractions.map(c=>{const j=jointById.get(c.jointId);req(j&&owners.get(j.ownerBody)===g.id,'command scope');return c;}));
  const before=mobile.reduce((v,b)=>v.map((x,i)=>x+b.massKg*b.velocityMps[i]),[0,0,0]),mass=mobile.reduce((n,b)=>n+b.massKg,0);
- const o=cin.step(world,{...execution,contractions});
+ const topology=execution.topology??(world.populationProfile==='scala-v1'?cin.compileTopology(world):null);
+ const o=cin.step(world,{...execution,topology,contractions});
  const after=o.state.bodies.filter(b=>!b.fixed).reduce((v,b)=>v.map((x,i)=>x+b.massKg*b.velocityMps[i]),[0,0,0]);
  const fixed=o.report.constraints.flatMap(c=>c.fixedContactReactions).reduce((v,r)=>v.map((x,i)=>x+r.impulseOnMobileNs[i]),[0,0,0]);
  const residual=after.map((x,i)=>x-before[i]-fixed[i]-world.gravityMps2[i]*mass*execution.durationS);
- const reports=groups.map(g=>({id:g.id,workUJ:o.state.actuators.filter(a=>owners.get(a.body)===g.id).reduce((n,a)=>n+a.spentUJ-world.actuators.find(b=>b.body===a.body).spentUJ,0)}));
+ const prior=new Map(world.actuators.map(a=>[a.body,a.spentUJ])),debits=new Map(groups.map(g=>[g.id,0]));
+ for(const a of o.state.actuators){const id=owners.get(a.body);debits.set(id,debits.get(id)+a.spentUJ-prior.get(a.body));}
+ const reports=groups.map(g=>({id:g.id,workUJ:debits.get(g.id)}));
  req(reports.reduce((n,r)=>n+r.workUJ,0)===o.report.workUJ,'shared energy ledger');
  return {state:o.state,report:{model:'shared-native-world',workUJ:o.report.workUJ,groups:reports,momentumResidualKgMps:residual,solver:o.report}};
 }

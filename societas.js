@@ -6,16 +6,16 @@ import {autonomiaPort as aut} from './autonomia.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS SOCIETAS: '+m)};
 const clone=x=>JSON.parse(JSON.stringify(x));
 const add=(a,b)=>a.map((x,i)=>x+b[i]);
-const scope=(w,ids)=>{const set=new Set(ids),includes=x=>set.has(x)||w.bodies.some(b=>b.fixed&&b.id===x);return {...w,bodies:w.bodies.filter(b=>includes(b.id)),joints:w.joints.filter(j=>set.has(j.a)&&set.has(j.b)),actuators:w.actuators.filter(a=>set.has(a.body)),grips:[],cache:w.cache.filter(c=>includes(c.a)&&includes(c.b))};};
+const scope=(w,ids)=>{const set=new Set(ids),fixed=new Set(w.bodies.filter(b=>b.fixed).map(b=>b.id)),includes=x=>set.has(x)||fixed.has(x);return {...w,bodies:w.bodies.filter(b=>includes(b.id)),joints:w.joints.filter(j=>set.has(j.a)&&set.has(j.b)),actuators:w.actuators.filter(a=>set.has(a.body)),grips:[],cache:w.cache.filter(c=>includes(c.a)&&includes(c.b))};};
 const attach=(w,m)=>({...m.controller,event:{...m.controller.event,mechanics:scope(w,m.bodyIds)}});
 const strip=s=>{const {mechanics,...event}=s.event;return {...s,event};};
 function validate(s){
- req(s?.version===1&&s.model==='shared-locomotion'&&Array.isArray(s.members)&&s.members.length>=1&&s.members.length<=(s.world?.populationProfile==='multitudo-v1'?32:4)&&Number.isInteger(s.tick)&&s.tick>=0,'state');
+ req(s?.version===1&&s.model==='shared-locomotion'&&Array.isArray(s.members)&&s.members.length>=1&&s.members.length<=(s.world?.populationProfile==='scala-v1'?128:s.world?.populationProfile==='multitudo-v1'?32:4)&&Number.isInteger(s.tick)&&s.tick>=0,'state');
  const w=s.world;cin.observe(w);req(w.grips.length===0&&w.bodies.filter(b=>b.fixed).length===1,'single support/no grips');
- const ids=new Map();req(new Set(s.members.map(m=>m.id)).size===s.members.length,'member identities');
+ const ids=new Map(),mobileIds=new Set(w.bodies.filter(b=>!b.fixed).map(b=>b.id));req(new Set(s.members.map(m=>m.id)).size===s.members.length,'member identities');
  for(const m of s.members){
   req(typeof m.id==='string'&&m.id.length>0&&Array.isArray(m.bodyIds)&&m.bodyIds.length>0&&!('mechanics' in m.controller.event),'controller scope');
-  for(const id of m.bodyIds){req(w.bodies.some(b=>b.id===id&&!b.fixed)&&!ids.has(id),'body partition');ids.set(id,m.id);}
+  for(const id of m.bodyIds){req(mobileIds.has(id)&&!ids.has(id),'body partition');ids.set(id,m.id);}
   const c=attach(w,m);st.observe(c);req(c.event.tick===s.tick&&c.event.profile.sampleS===s.sampleS&&c.event.profile.actuationSteps===s.actuationSteps&&c.event.profile.skinM===s.skinM,'controller clock and sampling');
  }
  req(ids.size===w.bodies.filter(b=>!b.fixed).length,'complete partition');
@@ -33,7 +33,7 @@ export function createSocietas(world,members){
 export function observeSocietas(s){validate(s);return clone({tick:s.tick,timeS:s.world.timeS,members:s.members.map(m=>({id:m.id,observation:st.observe(attach(s.world,m))}))});}
 export function stepSocietas(s,{compiled=true,equilibrium=null,collisionImpulseNs=.1,maxIterations=64,passiveStalled=false,advanceScales={},islands=false,localIterations=false,exactSleep=false}={}){
  const owners=validate(s);req(typeof compiled==='boolean'&&Number.isFinite(collisionImpulseNs)&&collisionImpulseNs>=0&&Number.isInteger(maxIterations)&&maxIterations>=1&&maxIterations<=64,'options');
- req(typeof passiveStalled==='boolean'&&typeof islands==='boolean'&&typeof localIterations==='boolean'&&typeof exactSleep==='boolean'&&(!localIterations||islands)&&(!exactSleep||islands)&&(!islands||equilibrium===null)&&advanceScales&&typeof advanceScales==='object'&&!Array.isArray(advanceScales)&&Object.entries(advanceScales).every(([id,x])=>s.members.some(m=>m.id===id)&&Number.isFinite(x)&&x>=0&&x<=1),'coexistence options');
+ req(typeof passiveStalled==='boolean'&&typeof islands==='boolean'&&typeof localIterations==='boolean'&&typeof exactSleep==='boolean'&&(!localIterations||islands)&&(!exactSleep||islands)&&(!islands||equilibrium===null||(s.world.populationProfile==='scala-v1'&&!exactSleep))&&advanceScales&&typeof advanceScales==='object'&&!Array.isArray(advanceScales)&&Object.entries(advanceScales).every(([id,x])=>s.members.some(m=>m.id===id)&&Number.isFinite(x)&&x>=0&&x<=1),'coexistence options');
  const states=s.members.map(m=>attach(s.world,m));req(passiveStalled||states.every(c=>c.mode!=='stalled'),'member stalled');
  const plans=states.map((c,i)=>{
   if(c.mode==='stalled')return null;

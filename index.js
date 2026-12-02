@@ -111,3 +111,5 @@ export * from './societas.js';
 export * from './coexistentia.js';
 
 export * from './multitudo.js';
+
+export * from './scala.js';

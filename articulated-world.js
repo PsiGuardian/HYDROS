@@ -16,7 +16,7 @@ const kinetic=b=>b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b
 const nat=x=>Number.isSafeInteger(x)&&x>=0&&x<=1e15;
 const unitVec=x=>v(x)&&Math.abs(norm(x)-1)<1e-8;
 function validate(s){
- req(s?.version===7&&Array.isArray(s.joints)&&s.joints.length<=(s.populationProfile==='multitudo-v1'?256:32)&&Array.isArray(s.bodies)&&s.bodies.length<=(s.populationProfile==='multitudo-v1'?320:128)&&num(s.timeS,0,1e9),'state');
+ req(s?.version===7&&Array.isArray(s.joints)&&s.joints.length<=(s.populationProfile==='scala-v1'?1024:s.populationProfile==='multitudo-v1'?256:32)&&Array.isArray(s.bodies)&&s.bodies.length<=(s.populationProfile==='scala-v1'?1280:s.populationProfile==='multitudo-v1'?320:128)&&num(s.timeS,0,1e9),'state');
  createConvexHybridWorld(s);const ids=new Map(s.bodies.map(b=>[b.id,b])),pairs=new Set();
  req(new Set(s.joints.map(j=>j.id)).size===s.joints.length,'duplicate joint');
  for(const j of s.joints){const a=ids.get(j.a),b=ids.get(j.b);req(id(j.id)&&a&&b&&a!==b&&!(a.fixed&&b.fixed)&&['ball','hinge','slider'].includes(j.kind)&&v(j.anchorALocalM)&&v(j.anchorBLocalM)&&num(j.maxGapM,1e-5,.05)&&num(j.maxForceN,0,1e8)&&num(j.maxTorqueNm,0,1e10),'joint');
@@ -29,7 +29,7 @@ function validate(s){
 export function validateArticulatedSnapshot(s){validate(s);}
 export function createArticulatedWorld(config){const s={...createConvexHybridWorld(config),version:7,joints:[]};validate(s);return s;}
 export function attachArticulatedJoint(state,c){
- const ids=validate(state),a=ids.get(c?.a),b=ids.get(c?.b);req(a&&b&&a!==b&&id(c.id)&&state.joints.length<(state.populationProfile==='multitudo-v1'?256:32),'identity');
+ const ids=validate(state),a=ids.get(c?.a),b=ids.get(c?.b);req(a&&b&&a!==b&&id(c.id)&&state.joints.length<(state.populationProfile==='scala-v1'?1024:state.populationProfile==='multitudo-v1'?256:32),'identity');
  const pts=convexWorldManifold(a,b);
  // Explicit opt-in patch centroid, within the convex hull of native contact points.
  let p=pts[c.contactIndex];if(c.contactIndex==='centroid'&&pts.length){const n=pts[0].normal;req(pts.every(x=>dot(x.normal,n)>1-1e-8&&Math.abs(dot(sub(x.pointM,pts[0].pointM),n))<=.0001),'nonplanar contact patch');p={pointM:mul(pts.reduce((s,x)=>add(s,x.pointM),[0,0,0]),1/pts.length),depthM:Math.max(...pts.map(x=>x.depthM))};}
@@ -51,7 +51,7 @@ export function applySampledJointMotor(s,j,effort,h,indices=null){
 }
 export function stepArticulatedWorld(state,{durationS,substeps=1,iterations=48,skinM=.0001,maxSteps=4096,motors=[]}={}){
  validate(state);req(num(durationS,1e-6,1)&&Number.isInteger(substeps)&&substeps>=1&&substeps<=128&&durationS/substeps>=1e-6&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&num(skinM,1e-6,.001)&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'options');
- req(Array.isArray(motors)&&motors.length<=(state.populationProfile==='multitudo-v1'?256:32)&&new Set(motors.map(x=>x.jointId)).size===motors.length,'motors');
+ req(Array.isArray(motors)&&motors.length<=(state.populationProfile==='scala-v1'?1024:state.populationProfile==='multitudo-v1'?256:32)&&new Set(motors.map(x=>x.jointId)).size===motors.length,'motors');
  for(const m of motors){const j=state.joints.find(j=>j.id===m.jointId);req(j&&j.kind!=='ball'&&num(m.effort,-j.maxMotorEffort,j.maxMotorEffort),'motor capacity');}
  let s=copy(state),first=null,last=null,work=0,workUJ=0,motorChangeJ=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0;
  const h=durationS/substeps,receipts=[],reactions=[];

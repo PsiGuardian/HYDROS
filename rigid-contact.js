@@ -178,7 +178,7 @@ function bodyExtent(b){return b[convexData]?.extent??(b.shape.kind==='sphere'?b.
 function isConvexPair(a,b){return !!(a[convexData]||b[convexData]);}
 function worldBody(b){const x=normalize(b);check(num(b.friction,0,2)&&num(b.restitution,0,1),'coefficients');return {...x,friction:b.friction,restitution:b.restitution};}
 export function createRigidWorld(config){return makeWorld(config,false);}
-function makeWorld(config,convex){check(config&&Array.isArray(config.bodies)&&config.bodies.length<=2048&&vec(config.gravityMps2,3,-100,100),'world');const bodies=Array.from(config.bodies,convex?convexWorldBody:worldBody);check(new Set(bodies.map(b=>b.id)).size===bodies.length,'duplicate');return {version:1,timeS:0,gravityMps2:config.gravityMps2.slice(),bodies,...(config.populationProfile==='multitudo-v1'?{populationProfile:config.populationProfile}:{})};}
+function makeWorld(config,convex){check(config&&Array.isArray(config.bodies)&&config.bodies.length<=2048&&vec(config.gravityMps2,3,-100,100),'world');const bodies=Array.from(config.bodies,convex?convexWorldBody:worldBody);check(new Set(bodies.map(b=>b.id)).size===bodies.length,'duplicate');return {version:1,timeS:0,gravityMps2:config.gravityMps2.slice(),bodies,...(['multitudo-v1','scala-v1'].includes(config.populationProfile)?{populationProfile:config.populationProfile}:{})};}
 function totalEnergy(bs,g){return bs.reduce((s,b)=>s+energy(b)-(b.fixed?0:b.massKg*dot(g,b.positionM)),0);}
 // Signed separation lower bound: exact for spheres outside boxes; separating
 // projection gap for cuboids. A positive gap bounds Euclidean separation below.
@@ -475,7 +475,9 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
   if(sweep?.jointWarmCache)warmJointRows(s.bodies,js,sweep.jointWarmCache,jointWarmStats,charge);
   const groups=sweep?.islands?constraintIslands(s.bodies,cs,gs,ars,js,charge):null;
   if(groups&&sweep.islandIterationRequests){for(const g of groups){g.iterationBudget=Math.max(...g.bodies.map(i=>Object.hasOwn(sweep.islandIterationRequests,s.bodies[i].id)?sweep.islandIterationRequests[s.bodies[i].id]:iterations));}}
-  if(groups&&sweep.islandIterationRequests){const snapshot=groups.map(g=>({bodyIds:g.bodies.map(i=>s.bodies[i].id),iterations:g.iterationBudget}));islandStats.lastPartition=snapshot;islandStats.maxRequestedIterations=Math.max(islandStats.maxRequestedIterations??0,...snapshot.map(g=>g.iterations));islandStats.localSkippedPasses??=0;}
+  if(groups&&sweep.islandIterationRequests){const snapshot=groups.map(g=>({bodyIds:g.bodies.map(i=>s.bodies[i].id),iterations:g.iterationBudget}));islandStats.lastPartition=snapshot;islandStats.maxRequestedIterations=Math.max(islandStats.maxRequestedIterations??0,...snapshot.map(g=>g.iterations));islandStats.localSkippedPasses??=0;
+   if(s.populationProfile==='scala-v1'){islandStats.rowPasses??=0;islandStats.bodyRowShares??={};const p=JSON.stringify(snapshot.map(g=>g.bodyIds));islandStats.partitionBuilds=(islandStats.partitionBuilds??0)+1;islandStats.partitionChanges=(islandStats.partitionChanges??0)+Number(islandStats.partitionSignature!==undefined&&islandStats.partitionSignature!==p);islandStats.partitionSignature=p;for(const g of groups){const count=g.rows.reduce((n,r)=>n+r.length,0);g.rowCount=count;}}
+  }
   if(groups){islandStats.islandsBuilt+=groups.length;for(const g of groups)islandStats.maxMobileBodies=Math.max(islandStats.maxMobileBodies,g.bodies.length);}
   mark('rowsMs');
   const contactPass=c=>{charge(1);let a=s.bodies[c.i],b=s.bodies[c.j];const {ra,rb,normal:n}=c;
@@ -502,6 +504,7 @@ function stepRigidWorldKernel(state,{durationS,substeps=1,iterations=24,maxDepth
     if(g.iterationBudget!==undefined&&iter>=g.iterationBudget){islandStats.localSkippedPasses++;continue;}
     if(g.asleep){islandStats.skippedPasses++;continue;}
     islandStats.passes++;
+    if(g.rowCount!==undefined){islandStats.rowPasses+=g.rowCount;const share=g.rowCount/g.bodies.length;for(const i of g.bodies){const id=s.bodies[i].id;Object.defineProperty(islandStats.bodyRowShares,id,{value:(Object.hasOwn(islandStats.bodyRowShares,id)?islandStats.bodyRowShares[id]:0)+share,enumerable:true,writable:true,configurable:true});}}
     const canSleep=sweep.exactSleep&&!g.rows[1].length&&!g.rows[2].length;
     if(canSleep&&numericScope&&!g.scratch){const n=6*g.bodies.length+4*g.rows[0].length+7*g.rows[3].length;g.scratch=[new Float64Array(n),new Float64Array(n)];}
     const before=canSleep?islandSnapshot(s.bodies,g,g.scratch?.[0]):null;

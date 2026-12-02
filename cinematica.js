@@ -10,7 +10,8 @@ const v6=s=>({...s,version:6}),v7=s=>({...s,version:7});
 function validateHeader(s){req(s?.version===8&&Array.isArray(s.joints)&&Array.isArray(s.grips)&&Array.isArray(s.actuators),'state');}
 function validate(s){validateHeader(s);validateActuatedSnapshot(v6(s));validateArticulatedSnapshot(v7(s));validateFunding(s);}
 function validateFunding(s){
- for(const j of s.joints){const a=s.actuators.find(a=>a.body===j.ownerBody);req(a&&j.initialUJ===0&&j.remainingUJ===0&&j.spentUJ===0,'joint funding binding');req(j.maxMotorEffort<=(j.kind==='hinge'?a.maxTorqueNm:j.kind==='slider'?a.maxForceN:0),'owner motor capacity');}
+ const owners=new Map(s.actuators.map(a=>[a.body,a]));
+ for(const j of s.joints){const a=owners.get(j.ownerBody);req(a&&j.initialUJ===0&&j.remainingUJ===0&&j.spentUJ===0,'joint funding binding');req(j.maxMotorEffort<=(j.kind==='hinge'?a.maxTorqueNm:j.kind==='slider'?a.maxForceN:0),'owner motor capacity');}
 }
 export function createCinematica(config){return {...act.create(config),version:8,joints:[]};}
 export function attachCinematicaGrip(s,c){validate(s);const next=act.attach(v6(s),c);return {...next,version:8,joints:copy(s.joints)};}
@@ -31,7 +32,7 @@ export function compileCinematicaTopology(s){
 function resolveTopology(s,handle){if(handle===null)return null;const p=topologyPlans.get(handle);req(p&&p.signature===topologySignature(s),'stale or foreign topology plan');return p;}
 
 export function stepCinematica(s,{contractions=[],topology=null,...options}={}){
- validate(s);const plan=resolveTopology(s,topology);req(Array.isArray(contractions)&&contractions.length<=(s.populationProfile==='multitudo-v1'?256:32)&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
+ validate(s);const plan=resolveTopology(s,topology);req(Array.isArray(contractions)&&contractions.length<=(s.populationProfile==='scala-v1'?1024:s.populationProfile==='multitudo-v1'?256:32)&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
  // Independent dimensionless activation of two opposing effort generators.
  // Coactivation is charged explicitly; it is not physiological reserve conversion.
  req(Array.isArray(options.wrenches??[]),'wrenches');

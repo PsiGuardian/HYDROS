@@ -1,0 +1,26 @@
+name: SCALA qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scala.js'
+      - 'examples/scala-benchmark.js'
+      - 'tests/scala.test.js'
+      - '.github/workflows/scala-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualification:
+    strategy:
+      fail-fast: false
+      matrix:
+        count: [4, 8, 16, 32, 64, 128]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: matrix.count == 4
+        run: node --test tests/scala.test.js
+      - run: node examples/scala-benchmark.js ${{ matrix.count }} 2
