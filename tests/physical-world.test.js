@@ -513,3 +513,18 @@ test('INS-02/04: native tool-to-workpiece impulses and geometric patch observati
  const plain={...command};delete plain.toolLoadPairs;assert.deepEqual(v.step(hold,plain).state.mechanics,out.state.mechanics);
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(hold).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
 });
+
+test('ATT-02/03/04: native friction impulse and local surface bins are observational and replayable',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});c.bodies.push(b('blank'));
+ const v=cinematicaPhysicalWorldPort,s=v.create(c);
+ const hold=v.step(s,{id:'att-hold',kind:'funded-constrain',expectedRevision:0,actor:'agent',body:'b',group:'att-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}).state;
+ const command={id:'att-friction',kind:'advance',expectedRevision:hold.revision,durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[20,-10,0],torqueNm:z}],toolLoadPairs:[{toolBodyId:'b',workpieceBodyId:'blank'}],observeToolFriction:true};
+ const out=v.step(hold,command),rows=out.receipt.result.toolFriction;
+ assert.ok(rows.length>0&&rows.some(x=>x.tangentialImpulseMagnitudeNs>0&&x.slipRowSumM>0));
+ assert.ok(rows.some(x=>x.positiveWorkProxyJ>0));
+ assert.ok(rows.every(x=>x.axis===1&&x.sign===-1&&x.loadedRows>0&&x.normalImpulseNs>0&&x.positiveWorkProxyJ>=0&&x.negativeWorkProxyJ>=0));
+ assert.ok(rows.every(x=>x.anchorMinM.every((v,i)=>v<=x.anchorMaxM[i])));
+ const plain={...command};delete plain.observeToolFriction;const control=v.step(hold,plain);
+ assert.deepEqual(out.state.mechanics,control.state.mechanics);assert.deepEqual(v.audit(out.state),v.audit(control.state));
+ assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+});
