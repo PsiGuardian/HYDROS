@@ -31,3 +31,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Finite supporting edge contact points and opt-in persistent oriented world v2 with local-anchor matching, bounded warm starts and explicit diagnostics.
 
 - Event-driven continuous multicorps candidate for zero-gravity mobile spheres and fixed obstacles; earliest TOI, impact, remaining-time rescan, momentum/energy diagnostics and bounded atomic refusal.
+
+- Hybrid world v3 candidate: common persistent multi-contact solver with linear TOI and adaptive separation/motion bounds for accelerated and rotating pairs; pure bounded step and comparative tests.

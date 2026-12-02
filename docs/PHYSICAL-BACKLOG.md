@@ -124,3 +124,5 @@ C-01: linear TOI query added (world integration, angular/accelerated CCD remain 
 C-02 increment: finite supporting-edge closest points and persistentWorldPort v2 with conservative matched warm starts; numerical feature continuity and independent edge validation remain open.
 
 C-01 increment: event-driven continuousWorldPort for a bounded zero-gravity sphere/fixed-obstacle world. Angular cuboid and accelerated CCD, integration with persistent loaded contacts and certified degeneracy handling remain open.
+
+C-01/C-02 integration increment: hybridWorldPort v3 shares the persistent solver and schedules linear TOI or motion-bounded substeps under gravity and rotation. Exact accelerated/rotational TOI, robust simultaneous impacts, independent numerical certification and scalability remain open.

@@ -71,3 +71,5 @@ export * from './thermophase.js';
 export * from './linear-ccd.js';
 
 export * from './continuous-world.js';
+
+export * from './hybrid-world.js';
