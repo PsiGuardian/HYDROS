@@ -114,9 +114,9 @@ function stabilitasTargets(s){
  return p.legs.flatMap((l,i)=>[{...l.advance,target:s.mode==='recovering'||!forward?s.holdHipM[i]:i===e.swing?p.strideM:-p.strideM},{...l.lift,target:s.mode==='gait'&&raised&&i===e.swing?p.retractionM:p.extensionM}]);
 }
 export function stabilitasCommands(s){validateStabilitas(s);req(s.mode!=='stalled','controller stalled');const t=stabilitasTargets(s);return cin.feedbackBatch(s.event.mechanics,t).map((f,i)=>({...f,target:t[i].target}));}
-export function stepStabilitas(s){
+export function stepStabilitas(s,execution={}){
  const {floor}=validateStabilitas(s);req(s.mode!=='stalled'&&s.event.tick<1e9,'controller stalled or tick cap');
- const e=s.event,p=e.profile,c=s.config,t=stabilitasTargets(s),commands=cin.feedbackBatch(e.mechanics,t).map((f,i)=>({...f,target:t[i].target})),o=advanceLocomotioSample(e.mechanics,p,commands),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
+ const e=s.event,p=e.profile,c=s.config,t=stabilitasTargets(s),commands=cin.feedbackBatch(e.mechanics,t).map((f,i)=>({...f,target:t[i].target})),o=advanceLocomotioSample(e.mechanics,p,commands,execution),obs=cin.observe(o.mechanics),clear=footClearances(o.mechanics,p,floor),feet=o.receipt.feet.map((f,i)=>({...f,clearanceM:clear[i]}));
  const contactLatch=feet.map((f,i)=>f.meanVerticalReactionN>=p.supportN?'loaded':f.meanVerticalReactionN<=p.unloadN?'unloaded':s.contactLatch[i]);
  const clearLatch=clear.map((x,i)=>x>=p.liftClearanceM?true:x<=p.advanceClearanceM?false:s.clearLatch[i]);
  const next={...s,event:{...e,mechanics:o.mechanics,tick:e.tick+1,phaseSamples:e.phaseSamples+1},contactLatch,clearLatch,lastFeet:feet};let transition=null;

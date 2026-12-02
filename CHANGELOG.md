@@ -81,3 +81,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Optional native constraint islands, exact fixed-point pass skipping, shared-support multi-organism differential and loaded-sphere benchmarks.
 
 - EFFICIENTIA v1 opt-in compiled topology handle and bounded endpoint step-doubling estimator; no persisted mutable solver cache.
+
+- STABILITAS execution-only optimization options and whole-gait differential benchmark, local browser/mobile harness.

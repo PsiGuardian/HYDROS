@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HYDROS — EFFICIENTIA benchmark navigateur</title>
+<style>body{font:16px system-ui;max-width:48rem;margin:2rem auto;padding:0 1rem}button{padding:.75rem 1rem;font:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eee;color:#222;padding:1rem}</style></head>
+<body><h1>EFFICIENTIA — Benchmark local</h1><p>20 échantillons physiques STABILITAS identiques pour chaque mode, après 3 appels d'échauffement. Le temps de calcul synchrone est mesuré sans le délai de rafraîchissement. Aucun résultat n'est envoyé à un serveur.</p><button id="run">Exécuter</button><button id="save" disabled>Enregistrer JSON</button><pre id="result">Prêt.</pre>
+<script type="module">
+import {createStabilitasFixture} from './stabilitas-fixture.js';
+import {stabilitasPort as st} from '../locomotio-event.js';
+import {efficientiaPort as ef} from '../efficientia.js';
+const run=document.getElementById('run'),save=document.getElementById('save'),out=document.getElementById('result');let result;
+const pause=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const percentile=(a,p)=>a[Math.min(a.length-1,Math.ceil(a.length*p)-1)];
+run.onclick=async()=>{run.disabled=true;save.disabled=true;result=null;try{
+ const rows=[],initial=createStabilitasFixture();let reference=null;
+ for(const optimized of [false,true]){
+  const options=optimized?{compiled:true,islands:true,exactSleep:true,topology:ef.compile(initial.event.mechanics)}:{};
+  for(let i=0;i<3;i++)st.step(initial,options);
+  let state=structuredClone(initial),samples=[],work=0,skips=0;
+  for(let i=0;i<20;i++){await pause();const t=performance.now(),o=st.step(state,options);samples.push(performance.now()-t);state=o.state;work+=o.receipt.solver.work;skips+=(o.receipt.solver.execution??[]).reduce((n,x)=>n+(x.islands?.skippedPasses??0),0);out.textContent=(optimized?'Optimisé':'Référence')+' : '+(i+1)+'/20';}
+  const fingerprint=JSON.stringify(state);if(reference===null)reference=fingerprint;else if(fingerprint!==reference)throw Error('Divergence physique');
+  samples.sort((a,b)=>a-b);rows.push({optimized,count:20,physicalS:state.event.mechanics.timeS,meanMs:samples.reduce((n,x)=>n+x,0)/20,p50Ms:percentile(samples,.5),p95Ms:percentile(samples,.95),work,skips,heapUsedBytes:performance.memory?.usedJSHeapSize??null,identicalState:true});
+ }
+ result={schemaVersion:1,fixture:'STABILITAS 20 samples',logicalCores:navigator.hardwareConcurrency??null,reportedDeviceMemoryGB:navigator.deviceMemory??null,heapMetric:'optional browser estimate, not peak memory or process RSS',rows};out.textContent=JSON.stringify(result,null,2);save.disabled=false;
+ }catch(e){out.textContent=String(e)}finally{run.disabled=false}};
+save.onclick=()=>{if(!result)return;const u=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='hydros-efficientia-browser.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+</script></body></html>

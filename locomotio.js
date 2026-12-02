@@ -25,9 +25,10 @@ export function locomotioCommands(s){
  return p.tracks.map(t=>{const target=t.offset+t.amplitude*Math.cos(2*Math.PI*(phase+t.phaseTurns));const f=cin.feedback(s.mechanics,{jointId:t.jointId,target,kp:t.kp,kd:t.kd,activationCostW:t.activationCostW,coactivation:t.coactivation??0});return {...f,target};});
 }
 // Shared native sample and telemetry for periodic and event-driven controllers.
-export function advanceLocomotioSample(mechanics,p,commands){
+export function advanceLocomotioSample(mechanics,p,commands,execution={}){
+ req(execution&&typeof execution==='object'&&!Array.isArray(execution)&&Object.keys(execution).every(k=>['compiled','islands','exactSleep','profile','topology'].includes(k)),'execution options');
  const before=measures(mechanics);
- const out=cin.step(mechanics,{durationS:p.sampleS,actuationSteps:p.actuationSteps,iterations:p.iterations,skinM:p.skinM,contractions:commands.map(x=>x.command)});
+ const out=cin.step(mechanics,{durationS:p.sampleS,actuationSteps:p.actuationSteps,iterations:p.iterations,skinM:p.skinM,contractions:commands.map(x=>x.command),...execution});
  const after=measures(out.state),impulses=out.report.constraints.flatMap(x=>x.fixedContactReactions);
  const groundImpulse=impulses.reduce((v,x)=>add(v,x.impulseOnMobileNs),[0,0,0]);
  const feet=p.feet.map(id=>({id,impulseNs:impulses.filter(x=>x.mobileId===id).reduce((v,x)=>add(v,x.impulseOnMobileNs),[0,0,0])}));

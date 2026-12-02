@@ -52,3 +52,10 @@ test('EFF-06: bounded endpoint refinement accepts fine step only after measured 
  const a=e.adaptiveStep(s,opts,{maxActuationSteps:8,tolerances:tol});assert.equal(a.accepted,true);assert.equal(a.estimator.acceptedActuationSteps,8);assert.ok(a.estimator.error.positionM<=tol.positionM);assert.equal(a.state.timeS,.04);assert.equal(a.state.actuators[0].spentUJ,a.report.workUJ);
  const b=e.adaptiveStep(s,opts,{maxActuationSteps:2,tolerances:{...tol,positionM:0}});assert.equal(b.accepted,false);assert.deepEqual(b.state,s);assert.equal(b.report,null);
 });
+
+test('EFF-07: optimized STABILITAS preserves native controller decisions over consecutive samples',async()=>{
+ const {stabilitasPort:st,efficientiaPort:ef}=await import('../index.js');
+ const s=createStabilitasFixture(),plan=ef.compile(s.event.mechanics);let a=structuredClone(s),b=structuredClone(s);
+ for(let i=0;i<8;i++){const x=st.step(a),y=st.step(b,{compiled:true,islands:true,exactSleep:true,topology:plan});assert.deepEqual(x.state,y.state);const r=structuredClone(y.receipt);delete r.solver.execution;r.solver.work=x.receipt.solver.work;assert.deepEqual(r,x.receipt);a=x.state;b=y.state;}
+ assert.throws(()=>st.step(s,{durationS:1}),/execution options/);
+});
