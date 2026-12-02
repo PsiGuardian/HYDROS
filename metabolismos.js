@@ -41,3 +41,41 @@ export function observeBodyConstituents(s,actorId){
  const totals=s.matter.materials.map((m,i)=>({ref:copy(m.ref),solidG:segments.reduce((n,x)=>n+x.constituents[i].solidG,0),liquidG:segments.reduce((n,x)=>n+x.constituents[i].liquidG,0),vapourG:segments.reduce((n,x)=>n+x.constituents[i].vapourG,0)}));
  return {version:1,actorId,revision:s.revision,massKg:segments.reduce((n,x)=>n+x.massKg,0),segments,totals,motorPassive:s.motorPassiveActorIds?.includes(actorId)??false,energy:copy(s.metabolism?.find(x=>x.actorId===actorId)??null)};
 }
+
+// Explicit finite constitutive energy LOT model. No real chemical law is inferred.
+// At most one law per genesis source slot; the source cannot be refilled.
+function fuelGenesis(s){
+ const policy=s.genesis?.fuelPolicy;
+ req(Array.isArray(policy)&&policy.length<=64&&new Set(policy.map(p=>p.sourceBodyId)).size===policy.length,'fuel policy');
+ return policy.map(p=>{
+  const slot=s.genesis.matter.slots.find(x=>x.id===p.sourceBodyId),k=p.phase==='solid'?0:1;
+  req(p&&Object.keys(p).every(k=>['sourceBodyId','constituent','phase','potentialUJPerG','recoverableUJPerG'].includes(k))&&slot&&s.genesis.bodies.some(b=>b.id===p.sourceBodyId)&&['solid','liquid'].includes(p.phase)&&Number.isInteger(p.constituent)&&p.constituent>=0&&p.constituent<s.matter.materials.length&&nat(p.potentialUJPerG)&&p.potentialUJPerG>0&&p.potentialUJPerG<=1e9&&nat(p.recoverableUJPerG)&&p.recoverableUJPerG<=p.potentialUJPerG,'fuel law');
+  const initialG=slot.grams[p.constituent][k],initialPotentialUJ=initialG*p.potentialUJPerG;
+  req(initialG>0&&nat(initialPotentialUJ)&&initialPotentialUJ<=1e15,'fuel lot');
+  return {...copy(p),initialG,initialPotentialUJ,consumedG:0,releasedWorkUJ:0,unrecoveredUJ:0};
+ });
+}
+export function createFuelLedger(s){return fuelGenesis(s);}
+export function auditFuelLedger(s){
+ if(s.genesis?.fuelPolicy===undefined){req(s.fuelLedger===undefined,'undeclared fuel ledger');return 0;}
+ const initial=fuelGenesis(s);
+ req(Array.isArray(s.fuelLedger)&&s.fuelLedger.length===initial.length,'fuel ledger');
+ let released=0,potential=0;
+ for(let i=0;i<initial.length;i++){
+  const p=initial[i],r=s.fuelLedger[i],x=s.matter.slots.find(x=>x.id===p.sourceBodyId),k=p.phase==='solid'?0:1;
+  req(r&&Object.keys(p).every(key=>['consumedG','releasedWorkUJ','unrecoveredUJ'].includes(key)||r[key]===p[key])&&nat(r.consumedG)&&r.consumedG<=p.initialG&&r.releasedWorkUJ===r.consumedG*p.recoverableUJPerG&&r.unrecoveredUJ===r.consumedG*(p.potentialUJPerG-p.recoverableUJPerG),'fuel accounting');
+  req(x&&s.mappedIds.includes(x.id)&&![...s.actorBindings,...s.actorSegments].some(b=>b.bodyId===x.id)&&x.grams[p.constituent][k]===p.initialG-r.consumedG,'fuel lot stock changed outside authorized conversion');
+  released+=r.releasedWorkUJ;potential+=p.initialPotentialUJ;req(nat(released)&&nat(potential)&&potential<=1e15,'fuel aggregate');
+ }
+ return released;
+}
+export function convertIntakeLot(s,c,receipt){
+ const r=s.fuelLedger?.find(x=>x.sourceBodyId===c.from&&x.constituent===c.constituent&&x.phase===c.phase);
+ if(!r)return receipt;
+ req(c.purpose==='intake'&&nat(c.grams)&&r.consumedG+c.grams<=r.initialG,'fuel intake');
+ const a=s.matter.actors.find(x=>x.id===c.actor),potentialUJ=c.grams*r.potentialUJPerG,usableUJ=c.grams*r.recoverableUJPerG,unrecoveredUJ=potentialUJ-usableUJ;
+ req(nat(a.initialWorkUJ+usableUJ)&&a.initialWorkUJ+usableUJ<=1e15,'converted reserve capacity');
+ r.consumedG+=c.grams;r.releasedWorkUJ+=usableUJ;r.unrecoveredUJ+=unrecoveredUJ;
+ a.initialWorkUJ+=usableUJ;a.workUJ+=usableUJ;
+ return {...receipt,chemicalConversionUJ:0,energyConversion:{model:'declared finite lot potential; no chemical reaction',sourceBodyId:r.sourceBodyId,consumedG:c.grams,potentialDebitedUJ:potentialUJ,workCreditedUJ:usableUJ,unrecoveredUJ,remainingPotentialUJ:r.initialPotentialUJ-r.consumedG*r.potentialUJPerG,thermalDisposition:'not-modeled'}};
+}

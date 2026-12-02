@@ -1,5 +1,5 @@
 import {cinematicaPort as cin} from './cinematica.js';
-import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample} from './metabolismos.js';
+import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample,createFuelLedger,auditFuelLedger,convertIntakeLot} from './metabolismos.js';
 import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {actuatedManipulationPort as act} from './actuated-manipulation.js';
 import {dynamicManipulationPort as grip} from './dynamic-manipulation.js';
@@ -37,13 +37,13 @@ function audit(s){
  const m=matter.audit(s.matter);
  req(s.genesis?.materialModel===undefined||condensed(s),'material model');
  if(s.version===5)auditMetabolicLedger(s);
- else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined,'metabolism requires v5');
+ else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined&&s.genesis?.fuelPolicy===undefined&&s.fuelLedger===undefined,'metabolism requires v5');
  // Closed aggregate work ledger: reallocation changes individual initial
  // allocations, never the total issued at genesis. No implicit energy imports.
  if(s.version===5){
   const issued=s.genesis?.matter?.actors;
   req(Array.isArray(issued)&&issued.every(a=>nat(a.workUJ,1e15)),'genesis work allocation');
-  const total=issued.reduce((n,a)=>n+a.workUJ,0);
+  const total=issued.reduce((n,a)=>n+a.workUJ,0)+auditFuelLedger(s);
   req(Number.isSafeInteger(total)&&m.workRemainingUJ+m.workSpentUJ===total,'global work allocation');
  }
  req(s.mechanics?.version===(s.version===5?8:s.version===4?6:s.version===3?5:s.version===2?4:1)&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
@@ -66,6 +66,7 @@ function createWorld(config,version){
  req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version>=2?128:L.bodies),'config');
  req(config.materialModel===undefined||version===5&&config.materialModel==='condensed-rigid-v1','material model');
  req(config.metabolicPolicy===undefined||version===5,'metabolic policy requires v5');
+ req(config.fuelPolicy===undefined||version===5&&config.materialModel==='condensed-rigid-v1','fuel policy requires condensed v5');
  req(config.populationProfile===undefined||(version===5&&config.populationProfile==='scala-v1'),'physical population profile');
  const m=matter.create(config.matter),s={version,revision:0,matter:m,mappedIds:[],links:[],journal:[],genesis:copy(config)};
  for(const a of m.actors)req(num(a.gripN,0,1e9)&&num(a.gripFriction,0,2),'grip declaration');
@@ -80,7 +81,7 @@ function createWorld(config,version){
  const supports=Array.from(config.supports,d=>{req(!m.slots.some(x=>x.id===d.id),'support identity');return {...d,fixed:true};});
  if(version>=3){req(Array.isArray(config.actorBindings),'actor bindings required');s.actorBindings=copy(config.actorBindings);if(version===5)s.actorSegments=copy(config.actorSegments??[]);}
  const actuators=version>=4?s.actorBindings.map(x=>{const a=actor(s,x.actorId);return {body:x.bodyId,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:a.workUJ};}):undefined;
- s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});if(config.metabolicPolicy!==undefined)s.metabolism=createMetabolicLedger(config.metabolicPolicy,s.matter.actors);audit(s);return s;
+ s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});if(config.metabolicPolicy!==undefined)s.metabolism=createMetabolicLedger(config.metabolicPolicy,s.matter.actors);if(config.fuelPolicy!==undefined)s.fuelLedger=createFuelLedger(s);audit(s);return s;
 }
 // ONT-C02: funded actor registration. All changes remain in the private
 // PHYSICAL WORLD transaction candidate until final audit succeeds.
@@ -376,7 +377,7 @@ function stepWorld(state,command){
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);
- else if(command.kind==='transfer-body-material')r=growRestingAnatomy(s,command,true,true);
+ else if(command.kind==='transfer-body-material')r=convertIntakeLot(s,command,growRestingAnatomy(s,command,true,true));
  else if(command.kind==='passivate-anatomy')r=passivateAnatomy(s,command);
  else if(command.kind==='retire-anatomy')r=retireAnatomy(s,command);
  else if(command.kind==='restitute-material')r=restituteRestingMaterial(s,command);
