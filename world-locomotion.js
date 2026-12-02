@@ -42,7 +42,7 @@ export function unbindLocomotion(s,c){
 export function prepareWorldLocomotion(s,c){
  auditLocomotionBindings(s);
  const groups=s.locomotion.map(b=>{
-  const state=attach(s,b),p=state.event.profile,a=anatomy(s,b.actorId);
+  const state=copy(attach(s,b)),p=state.event.profile,a=anatomy(s,b.actorId);
   req(p.sampleS===c.durationS&&p.actuationSteps===c.substeps&&p.skinM===(c.skinM??.0001),'sampling contract');
   const plan=state.mode==='stalled'?null:prepareStabilitasSample(state);
   req((plan?.iterations??p.iterations)<=c.iterations,'iteration budget');
