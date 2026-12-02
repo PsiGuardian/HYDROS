@@ -119,3 +119,5 @@ export {observeMechanicalAnatomy} from './world-locomotion.js';
 export * from './parallelis.js';
 
 export {observeBodyConstituents} from './metabolismos.js';
+
+export * from './vascularis.js';

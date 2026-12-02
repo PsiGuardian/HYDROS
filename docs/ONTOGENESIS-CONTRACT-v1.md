@@ -85,3 +85,6 @@ C07 reduced `restitute-material` is a distinct command after retirement/unbindin
 
 ## METABOLISMOS v1
 See [METABOLISMOS-v1.md](METABOLISMOS-v1.md) for reduced condensed transfers, explicit SI vital debits and passive articulated retirement. Existing VITALIS/CIRCULATIO/RHYTHMOS normalized points remain separate.
+
+## VASCULARIS v1
+See [VASCULARIS-v1.md](VASCULARIS-v1.md). Reduced pressure-driven native liquid transfer between material-backed compartments at rest, tied to elapsed physical time; no hydraulic field or pump simulation.
