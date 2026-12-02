@@ -1,4 +1,5 @@
 import {cinematicaPort as cin} from './cinematica.js';
+import {createMetabolicLedger,auditMetabolicLedger,chargeMetabolicSample} from './metabolismos.js';
 import {auditLocomotionBindings,bindLocomotion,unbindLocomotion,prepareWorldLocomotion,finishWorldLocomotion,setLocomotionIntent,prepareGrowthController,finishGrowthController} from './world-locomotion.js';
 import {actuatedManipulationPort as act} from './actuated-manipulation.js';
 import {dynamicManipulationPort as grip} from './dynamic-manipulation.js';
@@ -28,10 +29,15 @@ function actorBody(s,actorId){const b=s.actorBindings.find(x=>x.actorId===actorI
 function actorOwnsBody(s,actorId,bodyId){return s.actorBindings.some(x=>x.actorId===actorId&&x.bodyId===bodyId)||(s.version===5&&s.actorSegments.some(x=>x.actorId===actorId&&x.bodyId===bodyId));}
 function actorForBody(s,bodyId){return s.actorBindings.find(x=>x.bodyId===bodyId)??(s.version===5?s.actorSegments.find(x=>x.bodyId===bodyId):undefined);}
 function shapeVolume(d){return d.kind==='sphere'?4*Math.PI*d.radiusM**3/3:d.kind==='box'?8*d.halfM?.reduce((a,b)=>a*b,1):convexMassProperties(d.vertices,d.triangles).volumeM3;}
+const condensed=s=>s.version===5&&s.genesis?.materialModel==='condensed-rigid-v1';
+const passive=(s,id)=>s.motorPassiveActorIds?.includes(id)??false;
 function audit(s){
  req([1,2,3,4,5].includes(s?.version)&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
  req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=8192&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  const m=matter.audit(s.matter);
+ req(s.genesis?.materialModel===undefined||condensed(s),'material model');
+ if(s.version===5)auditMetabolicLedger(s);
+ else req(s.genesis?.metabolicPolicy===undefined&&s.metabolism===undefined,'metabolism requires v5');
  // Closed aggregate work ledger: reallocation changes individual initial
  // allocations, never the total issued at genesis. No implicit energy imports.
  if(s.version===5){
@@ -43,7 +49,7 @@ function audit(s){
  req(s.mechanics?.version===(s.version===5?8:s.version===4?6:s.version===3?5:s.version===2?4:1)&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
  req(s.mappedIds.length===new Set(s.mappedIds).size&&new Set(s.mechanics.bodies.map(b=>b.id)).size===s.mechanics.bodies.length,'identity');
  req(s.mechanics.gravityMps2.every((g,i)=>g===[0,-s.matter.gravityMps2,0][i]),'gravity mismatch');
- if(s.version===5)cin.observe(s.mechanics);else if(s.version===4)act.observe(s.mechanics);else model(s).create(s.mechanics);if(s.version>=2)req(Array.isArray(s.mechanics.cache)&&s.mechanics.cache.length<=100000&&num(s.mechanics.lastStepS,0,1),'mechanical cache');for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');if(s.version>=2){const v=shapeVolume(b.shape),p=matter.observe(s.matter,x.id);req(Math.abs(v-p.solidM3)<=1e-8*Math.max(v,p.solidM3),'shape volume mismatch');}}else req(b.fixed,'unbacked mobile mass');}
+ if(s.version===5)cin.observe(s.mechanics);else if(s.version===4)act.observe(s.mechanics);else model(s).create(s.mechanics);if(s.version>=2)req(Array.isArray(s.mechanics.cache)&&s.mechanics.cache.length<=100000&&num(s.mechanics.lastStepS,0,1),'mechanical cache');for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');if(s.version>=2){const v=shapeVolume(b.shape),p=matter.observe(s.matter,x.id),expected=condensed(s)?p.volumeM3:p.solidM3;req(!condensed(s)||x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[2]),'condensed rigid stock');req(Math.abs(v-expected)<=1e-8*Math.max(v,expected),'shape volume mismatch');}}else req(b.fixed,'unbacked mobile mass');}
  req(s.mappedIds.every(i=>s.mechanics.bodies.some(b=>b.id===i)),'missing mobile body');
  req(new Set(s.links.map(x=>x.id)).size===s.links.length,'link identity');
  for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
@@ -53,24 +59,28 @@ function audit(s){
  if(s.version>=4){req(s.mechanics.actuators.length===s.actorBindings.length,'actuator binding count');for(const x of s.actorBindings){const a=actor(s,x.actorId),r=s.mechanics.actuators.find(y=>y.body===x.bodyId);req(r&&r.remainingUJ===a.workUJ&&r.spentUJ===a.spentUJ&&r.initialUJ===a.initialWorkUJ&&r.maxForceN===a.forceN&&r.maxTorqueNm===a.torqueNm,'actuator ledger mismatch');const gs=s.mechanics.grips.filter(g=>actorOwnsBody(s,x.actorId,g.a)&&g.status==='active');req(gs.reduce((n,g)=>n+g.preloadN,0)<=a.gripN+1e-8&&gs.reduce((n,g)=>n+g.maxForceN,0)<=a.forceN+1e-8&&gs.reduce((n,g)=>n+g.maxTorqueNm+(g.angularTorqueNm??0),0)<=a.torqueNm+1e-8,'aggregate grip capacity');}}
  if(s.version===5){req(s.mechanics.bodies.length<=128&&s.mechanics.joints.length<=32,'physical v5 cardinality');for(const j of s.mechanics.joints){const bind=s.actorBindings.find(x=>x.bodyId===j.ownerBody);req(bind&&mapped(s,j.a)&&mapped(s,j.b),'joint material binding');const a=actor(s,bind.actorId);req(j.maxForceN<=a.forceN&&j.maxTorqueNm<=a.torqueNm,'joint declared capacity');}}
  if(s.locomotion!==undefined){req(s.version===5,'locomotion requires v5');auditLocomotionBindings(s);}
+ if(s.motorPassiveActorIds!==undefined){req(s.version===5&&Array.isArray(s.motorPassiveActorIds)&&new Set(s.motorPassiveActorIds).size===s.motorPassiveActorIds.length&&s.motorPassiveActorIds.every(id=>s.matter.actors.some(a=>a.id===id)&&!s.locomotion?.some(b=>b.actorId===id)&&!s.mechanics.grips.some(g=>g.status==='active'&&actorOwnsBody(s,id,g.a))&&s.mechanics.joints.every(j=>!actorOwnsBody(s,id,j.ownerBody)||j.maxMotorEffort===0)),'passive anatomy invariant');}
  return {...m,revision:s.revision,physicalTimeS:s.mechanics.timeS,bodyCount:s.mechanics.bodies.length,linkCount:s.links.length};
 }
 function createWorld(config,version){
  req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version>=2?128:L.bodies),'config');
+ req(config.materialModel===undefined||version===5&&config.materialModel==='condensed-rigid-v1','material model');
+ req(config.metabolicPolicy===undefined||version===5,'metabolic policy requires v5');
  req(config.populationProfile===undefined||(version===5&&config.populationProfile==='scala-v1'),'physical population profile');
  const m=matter.create(config.matter),s={version,revision:0,matter:m,mappedIds:[],links:[],journal:[],genesis:copy(config)};
  for(const a of m.actors)req(num(a.gripN,0,1e9)&&num(a.gripFriction,0,2),'grip declaration');
  const mobile=Array.from(config.bodies,d=>{
-  const x=slot(s,d.id),p=matter.observe(m,x.id);req(x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[1]&&!g[2])&&p.massG>0,'solid slot');
+  const x=slot(s,d.id),p=matter.observe(m,x.id);req(x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[2]&&(condensed(s)||!g[1]))&&p.massG>0,'solid slot');
   req(d.shape&&(version>=2?['sphere','box','convex']:['sphere','box']).includes(d.shape.kind),'shape');
   const volume=shapeVolume(d.shape);
-  req(Number.isFinite(volume)&&Math.abs(volume-p.solidM3)<=1e-8*Math.max(volume,p.solidM3),'shape volume mismatch');
+  const expected=condensed(s)?p.volumeM3:p.solidM3;
+  req(Number.isFinite(volume)&&Math.abs(volume-expected)<=1e-8*Math.max(volume,expected),'shape volume mismatch');
   s.mappedIds.push(x.id);return {...d,id:x.id,fixed:false,massKg:mass(x),positionM:x.positionM.slice()};
  });
  const supports=Array.from(config.supports,d=>{req(!m.slots.some(x=>x.id===d.id),'support identity');return {...d,fixed:true};});
  if(version>=3){req(Array.isArray(config.actorBindings),'actor bindings required');s.actorBindings=copy(config.actorBindings);if(version===5)s.actorSegments=copy(config.actorSegments??[]);}
  const actuators=version>=4?s.actorBindings.map(x=>{const a=actor(s,x.actorId);return {body:x.bodyId,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:a.workUJ};}):undefined;
- s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});audit(s);return s;
+ s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});if(config.metabolicPolicy!==undefined)s.metabolism=createMetabolicLedger(config.metabolicPolicy,s.matter.actors);audit(s);return s;
 }
 // ONT-C02: funded actor registration. All changes remain in the private
 // PHYSICAL WORLD transaction candidate until final audit succeeds.
@@ -172,6 +182,18 @@ function retireAnatomy(s,c){
  // This is disassembly and withdrawal of motor authority, not biological death.
  return {contractVersion:1,actorId:a.id,bodyIds:[...ids],detachedJoints:joints,archivedGrips:archived,controller,materialRetained:true,mechanicalBodiesRetained:true,actorAccountRetained:true,workUJ:0,mechanicalEnergyChangeJ:0};
 }
+// MET-09: keep the mechanical anatomy and ownership, suppress its motor authority.
+function passivateAnatomy(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor'].includes(k))&&!passive(s,c.actor),'passivation declaration');
+ const a=actor(s,c.actor),primary=actorBody(s,a.id);
+ req(!s.mechanics.grips.some(g=>g.status==='active'&&actorOwnsBody(s,a.id,g.a)),'release active grips first');
+ const controller=s.locomotion?.find(b=>b.actorId===a.id)??null;
+ if(controller)unbindLocomotion(s,{actor:a.id});
+ const joints=s.mechanics.joints.filter(j=>j.ownerBody===primary.id),prior=joints.map(j=>({jointId:j.id,maxMotorEffort:j.maxMotorEffort}));
+ for(const j of joints)j.maxMotorEffort=0;
+ s.motorPassiveActorIds=[...(s.motorPassiveActorIds??[]),a.id];
+ return {contractVersion:1,actorId:a.id,controller,formerMotorEfforts:prior,passiveJointIds:joints.map(j=>j.id),bodiesRetained:true,materialRetained:true,accountRetained:true,workUJ:0,model:'motor withdrawal; not biological death'};
+}
 // C07: dematerialization is forbidden; only the mechanical representation
 // of an isolated quiescent stock can be withdrawn. Its material slot remains.
 function restituteRestingMaterial(s,c){
@@ -202,11 +224,14 @@ function remeshRestingBody(s,c){
 // ONT-C03/C04: reduced conservative material migration between two
 // represented resting bodies. Both shapes are admitted by the native kernel.
 // No unrepresented momentum, chemical reaction, or live joint migration.
-function growRestingAnatomy(s,c,articulated=false){
+function growRestingAnatomy(s,c,articulated=false,metabolic=false){
  req(s.version===5,'cinematica world required');
- req(Object.keys(c).every(k=>['id','kind','expectedRevision','actor','from','to','constituent','grams','sourceShape','targetShape',...(articulated?['jointLimits']:[])].includes(k)),'growth command fields');
+ req(Object.keys(c).every(k=>['id','kind','expectedRevision','actor','from','to','constituent','grams','sourceShape','targetShape',...(articulated?['jointLimits']:[]),...(metabolic?['phase','purpose']:[])].includes(k)),'growth command fields');
  const a=actor(s,c.actor),source=body(s,c.from),target=body(s,c.to);
- req(source!==target&&mapped(s,source.id)&&mapped(s,target.id)&&(!actorForBody(s,source.id)||articulated&&actorOwnsBody(s,a.id,source.id))&&actorOwnsBody(s,a.id,target.id),'growth source and recipient ownership');
+ const ownFrom=actorOwnsBody(s,a.id,source.id),ownTo=actorOwnsBody(s,a.id,target.id);
+ const scope=metabolic?(c.purpose==='intake'&&!actorForBody(s,source.id)&&ownTo||c.purpose==='distribution'&&ownFrom&&ownTo||c.purpose==='excretion'&&ownFrom&&!actorForBody(s,target.id)):(!actorForBody(s,source.id)||articulated&&ownFrom)&&ownTo;
+ req(source!==target&&mapped(s,source.id)&&mapped(s,target.id)&&scope,'growth source and recipient ownership');
+ if(metabolic)req(condensed(s)&&['solid','liquid'].includes(c.phase),'condensed material transfer profile');
  if(!articulated)req(!s.locomotion?.some(b=>b.actorId===a.id),'growth requires unbound locomotion');
  const bodies=[source,target],ids=new Set(bodies.map(b=>b.id));
  for(const b of bodies){
@@ -228,20 +253,22 @@ function growRestingAnatomy(s,c,articulated=false){
  req(contact.length>0&&contact.every(p=>Number.isFinite(p.depthM)&&p.depthM<=.0001),'growth requires confirmed nonpenetrating contact');
  const from=slot(s,source.id),to=slot(s,target.id),i=c.constituent;
  req(Number.isInteger(i)&&i>=0&&i<s.matter.materials.length&&nat(c.grams,1e12)&&c.grams>0,'growth quantity');
- for(const x of [from,to])req(x.kind==='bulk'&&x.porosity===0&&x.grams.every((g,j)=>!g[1]&&!g[2]&&(j===i||!g[0])),'growth requires homogeneous solid constituent');
- req(from.grams[i][0]>c.grams&&to.grams[i][0]>0,'growth retains positive source and target mass');
+ const phase=metabolic?c.phase:'solid',kPhase=phase==='liquid'?1:0;
+ for(const x of [from,to])req(x.kind==='bulk'&&x.porosity===0&&x.grams.every((g,j)=>metabolic?!g[2]:!g[1]&&!g[2]&&(j===i||!g[0])),'growth requires homogeneous solid constituent or declared condensed stock');
+ if(metabolic)req(from.grams[i][kPhase]>=c.grams&&mass(from)>c.grams/1000&&mass(to)>0,'transfer retains positive source and target mass');
+ else req(from.grams[i][0]>c.grams&&to.grams[i][0]>0,'growth retains positive source and target mass');
  // At exact rest and equal gravitational potential per unit mass, migration
  // carries zero momentum and changes neither potential nor kinetic energy.
  const gravity=s.mechanics.gravityMps2;
  req(Math.abs(dot(gravity,sub(source.positionM,target.positionM)))<=1e-12,'growth requires equal gravitational potential');
  const before=matter.audit(s.matter),timeS=s.mechanics.timeS,energyBefore=energy(s),inertiaBefore=bodies.map(b=>mixedRigidInertia(b));
  const massBefore=bodies.map(b=>b.massKg),volumeBefore=bodies.map(b=>shapeVolume(b.shape));
- const op=matter.step(s.matter,{id:c.id,kind:'transfer',expectedRevision:s.matter.revision,actor:a.id,from:source.id,to:target.id,constituent:i,phase:'solid',grams:c.grams});
+ const op=matter.step(s.matter,{id:c.id,kind:'transfer',expectedRevision:s.matter.revision,actor:a.id,from:source.id,to:target.id,constituent:i,phase,grams:c.grams});
  req(!op.retry,'unexpected matter retry');s.matter=op.state;
  const next=bodies.map((b,k)=>{
   const shape=k===0?c.sourceShape:c.targetShape,x=slot(s,b.id),p=matter.observe(s.matter,x.id);
   req(shape&&['sphere','box'].includes(shape.kind),'growth primitive shape');
-  const volume=shapeVolume(shape);req(Number.isFinite(volume)&&Math.abs(volume-p.solidM3)<=1e-8*Math.max(volume,p.solidM3),'growth shape volume mismatch');
+  const volume=shapeVolume(shape),expected=metabolic?p.volumeM3:p.solidM3;req(Number.isFinite(volume)&&Math.abs(volume-expected)<=1e-8*Math.max(volume,expected),'growth shape volume mismatch');
   return cin.create({gravityMps2:gravity,bodies:[{...b,shape,massKg:mass(x)}],actuators:[]}).bodies[0];
  });
  const proposed=s.mechanics.bodies.map(b=>next.find(n=>n.id===b.id)??b);
@@ -286,7 +313,7 @@ function growRestingAnatomy(s,c,articulated=false){
  req(before.constituentG.every((g,j)=>g===after.constituentG[j])&&before.heatUJ===after.heatUJ&&before.latentUJ===after.latentUJ&&before.workRemainingUJ-after.workRemainingUJ===workUJ&&after.workSpentUJ-before.workSpentUJ===workUJ,'growth material and work ledger');
  req(s.mechanics.timeS===timeS&&Math.abs(energyChangeJ)<=1e-8,'growth mechanical energy closure');
  const changes=next.map((n,k)=>({bodyId:n.id,massBeforeKg:massBefore[k],massAfterKg:n.massKg,volumeBeforeM3:volumeBefore[k],volumeAfterM3:shapeVolume(n.shape),inertiaBefore:inertiaBefore[k],inertiaAfter:mixedRigidInertia(n)}));
- return {contractVersion:1,actorId:a.id,from:source.id,to:target.id,constituent:{...s.matter.materials[i].ref},grams:c.grams,workUJ,changes,constituentDeltaG:before.constituentG.map(()=>0),momentumDeltaKgMps:[0,0,0],angularMomentumDeltaKgM2ps:[0,0,0],mechanicalEnergyChangeJ:energyChangeJ,physicalTimeDeltaS:0,...(articulated?{jointChanges,gripWitnesses,controllerMigration}:{}),model:articulated?'quiescent articulated growth with retained anchors; constitutive chemistry not modeled':'quiescent homogeneous solid transfer and native rigid-body growth; constitutive chemistry not modeled'};
+ return {contractVersion:1,actorId:a.id,from:source.id,to:target.id,constituent:{...s.matter.materials[i].ref},grams:c.grams,workUJ,changes,constituentDeltaG:before.constituentG.map(()=>0),momentumDeltaKgMps:[0,0,0],angularMomentumDeltaKgM2ps:[0,0,0],mechanicalEnergyChangeJ:energyChangeJ,physicalTimeDeltaS:0,...(articulated?{jointChanges,gripWitnesses,controllerMigration}:{}),...(metabolic?{phase,purpose:c.purpose,materialModel:'condensed-rigid-v1',chemicalConversionUJ:0}:{}),model:metabolic?'quiescent condensed transfer; homogeneous rigid equivalent, no fluid transport or chemistry':articulated?'quiescent articulated growth with retained anchors; constitutive chemistry not modeled':'quiescent homogeneous solid transfer and native rigid-body growth; constitutive chemistry not modeled'};
 }
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
@@ -304,13 +331,15 @@ function advance(s,c){
  if(s.version<3&&c.adaptive!==false&&zero(s.mechanics.gravityMps2)&&s.links.every(x=>x.broken)&&s.mechanics.bodies.every(b=>zero(b.velocityMps)&&zero(b.angularMomentum))){
   const p=(s.version>=2?mixedOrientedCandidates:orientedCandidates)(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
  }
+ const spentBefore=new Map(s.matter.actors.map(a=>[a.id,a.spentUJ]));
+ req(!s.motorPassiveActorIds?.length||!c.equilibrium,'equilibrium unavailable with passive anatomy');
  const before=energy(s);let fracture=0,projection=0,impulse=0,free=0,workUnits=0;const gripReports=[];let externalChangeJ=0;const actuationReceipts=[];
- const wrenches=s.version>=4?(c.wrenches??[]):[];req(Array.isArray(wrenches)&&wrenches.length<=128,'wrenches');const nativeWrenches=wrenches.map(x=>({body:actorBody(s,x.actor).id,forceN:x.forceN,torqueNm:x.torqueNm}));
+ const wrenches=s.version>=4?(c.wrenches??[]):[];req(Array.isArray(wrenches)&&wrenches.length<=128&&wrenches.every(x=>!passive(s,x.actor)),'wrenches or passive actor');const nativeWrenches=wrenches.map(x=>({body:actorBody(s,x.actor).id,forceN:x.forceN,torqueNm:x.torqueNm}));
  const kernel=c.kernel??'reference';
  req(['reference','nucleus','nucleus-parallel'].includes(kernel)&&(kernel==='reference'||s.version===5&&s.mechanics.populationProfile==='scala-v1'),'physical packed execution profile');
  const locomotion=s.version===5&&s.locomotion?.length?prepareWorldLocomotion(s,c):null;
  const contractions=s.version===5?[...(c.contractions??[]),...(locomotion?.contractions??[])]:[];req(Array.isArray(c.contractions??[])&&contractions.length<=32,'contractions');
- const nativeSamples=locomotion?[]:null;let gripFallbackSubsteps=0;for(const x of contractions){const j=s.mechanics.joints.find(j=>j.id===x.jointId);req(j&&j.ownerBody===actorBody(s,x.actor).id,'motor ownership');}
+ const nativeSamples=locomotion?[]:null;let gripFallbackSubsteps=0;for(const x of contractions){const j=s.mechanics.joints.find(j=>j.id===x.jointId);req(j&&!passive(s,x.actor)&&j.ownerBody===actorBody(s,x.actor).id,'motor ownership or passive actor');}
  for(let k=0;k<c.substeps;k++){
   const kicks=new Map();for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const a=body(s,l.a),b=body(s,l.b),ia=a.fixed?0:1/a.massKg,ib=b.fixed?0:1/b.massKg;
    req(h*Math.sqrt(l.stiffnessNpm*(ia+ib))<=.1,'link step guard');
@@ -331,13 +360,15 @@ function advance(s,c){
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
  if(s.version>=3)for(const x of s.actorBindings)actor(s,x.actorId).positionM=body(s,x.bodyId).positionM.slice();
  const locomotionReport=locomotion?finishWorldLocomotion(s,locomotion,nativeSamples):null;
- const delta=energy(s)-before;return {mode:'numeric',...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ const metabolism=chargeMetabolicSample(s,spentBefore);
+ const delta=energy(s)-before;return {mode:'numeric',...(metabolism?{metabolism}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');
  const prior=state.journal.find(x=>x.id===command.id);if(prior){req(prior.command===encoded,'transaction conflict');return {state:copy(state),receipt:copy(prior.receipt),retry:true};}
  req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
  const s=copy(state);let r;
+ req(command.kind==='retire-anatomy'||![command.actor,command.operation?.actor,command.funding?.fromActorId].some(id=>passive(s,id)),'passive actor has no active authority');
  if(command.kind==='set-locomotion-intent')r=setLocomotionIntent(s,command);
  else if(command.kind==='create-actor')r=createFundedActor(s,command);
  else if(command.kind==='admit-anatomy')r=admitAnatomy(s,command);
@@ -345,6 +376,8 @@ function stepWorld(state,command){
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);
+ else if(command.kind==='transfer-body-material')r=growRestingAnatomy(s,command,true,true);
+ else if(command.kind==='passivate-anatomy')r=passivateAnatomy(s,command);
  else if(command.kind==='retire-anatomy')r=retireAnatomy(s,command);
  else if(command.kind==='restitute-material')r=restituteRestingMaterial(s,command);
  else if(command.kind==='bind-locomotion'){

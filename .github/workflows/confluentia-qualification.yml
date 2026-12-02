@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'physical-world.js'
+      - 'metabolismos.js'
+      - 'tests/metabolismos.test.js'
       - 'physical-observation.js'
       - 'world-locomotion.js'
       - 'tests/confluentia.test.js'
@@ -21,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/physical-world.test.js tests/world-locomotion.test.js tests/confluentia.test.js tests/parallelis.test.js
+      - run: node --test tests/physical-world.test.js tests/world-locomotion.test.js tests/confluentia.test.js tests/parallelis.test.js tests/metabolismos.test.js
   cross-provider:
     runs-on: ubuntu-latest
     timeout-minutes: 30
