@@ -137,3 +137,5 @@ C-05: convexHybridWorldPort v4 integrates homogeneous convex mesh bodies into co
 Convex PHYSICAL WORLD v2 and observation v2 candidate: native mass/volume binding and revisioned convex pose observations; remeshing, consumer validation and full coupling remain open.
 
 1.1.1 corrective distribution gate: 380 source tests passed; supported convex benchmark remains above real-time budget. No promotion of general dynamic solver to stable; C-01–C-05 residual validation gates remain open. See RELEASE-1.1.1.md.
+
+M-01/M-02 increment: dynamicManipulationPort v1 / snapshot v5, reduced shared-point bilateral grip coupled to native contact iterations. No prescribed relocation; force/torque envelope, slip/loss, reaction telemetry. Dynamic jaw geometry, continuous actuator work, material transaction and consumer integration remain open.

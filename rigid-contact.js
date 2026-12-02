@@ -173,12 +173,29 @@ function sweptStep(bs,g,limit,skin,query,charge){
  }
  return {h,linearQueries,boundedPairs,impactCandidates};
 }
+// A reduced bilateral point grip: shared world impulse, finite preload and torque budget.
+function gripRows(bs,grips,h,stats,charge){
+ const ids=new Map(bs.map((b,i)=>[b.id,i])),rows=[];
+ for(const g of grips){charge(8);if(g.status!=='active')continue;const i=ids.get(g.a),j=ids.get(g.b),a=bs[i],b=bs[j];
+  const pa=add(a.positionM,rotate(a.orientation,g.anchorALocalM)),pb=add(b.positionM,rotate(b.orientation,g.anchorBLocalM)),gap=norm(sub(pa,pb)),st=stats.get(g.id);
+  st.peakGapM=Math.max(st.peakGapM,gap);if(gap>g.releaseDistanceM){g.status='lost';g.reason='anchor-separation';continue;}
+  const p=mul(add(pa,pb),.5),ra=sub(p,a.positionM),rb=sub(p,b.positionM),arm=Math.max(norm(ra),norm(rb));
+  const limit=h*Math.min(g.maxForceN,g.friction*g.preloadN,arm>0?g.maxTorqueNm/arm:Infinity);
+  rows.push({g,i,j,ra,rb,limit,j:zero(),saturated:false});
+ }return rows;
+}
+function solveGrip(bs,c,st,charge){charge(1);const a=bs[c.i],b=bs[c.j],v=relative(a,b,c.ra,c.rb),speed=norm(v);if(speed<=1e-14)return;
+ const n=mul(v,1/speed),k=effective(a,b,c.ra,c.rb,n);let next=sub(c.j,mul(n,speed/k));const l=norm(next);if(l>c.limit){next=mul(next,c.limit/l);c.saturated=true;}
+ const dj=sub(next,c.j),before=energy(a)+energy(b);c.j=next;bs[c.i]=apply(a,c.ra,mul(dj,-1));bs[c.j]=apply(b,c.rb,dj);st.impulseEnergyChangeJ+=energy(bs[c.i])+energy(bs[c.j])-before;
+}
+function finishGrips(bs,rows,stats,h){for(const c of rows){const a=bs[c.i],b=bs[c.j],st=stats.get(c.g.id);st.solvedSteps++;st.impulseOnBNs=add(st.impulseOnBNs,c.j);st.impulseOnANs=sub(st.impulseOnANs,c.j);st.angularImpulseOnAKgM2ps=add(st.angularImpulseOnAKgM2ps,cross(c.ra,mul(c.j,-1)));st.angularImpulseOnBKgM2ps=add(st.angularImpulseOnBKgM2ps,cross(c.rb,c.j));st.peakForceN=Math.max(st.peakForceN,norm(c.j)/h);st.peakTorqueNm=Math.max(st.peakTorqueNm,norm(cross(c.ra,c.j))/h,norm(cross(c.rb,c.j))/h);st.lastRelativeSpeedMps=norm(relative(a,b,c.ra,c.rb));if(c.saturated)st.saturatedSteps++;}}
 function stepRigidWorldCore(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={},persistent=null,sweep=null){
  check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=makeWorld(state,!!sweep?.convex);
  check(num(durationS,1e-6,1)&&Number.isInteger(substeps)&&substeps>=1&&substeps<=512&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&num(maxDepthFraction,.001,.2)&&num(slopM,0,.001),'options');
  const nominalH=durationS/substeps;let h=nominalH;check(h>=1e-8&&state.timeS+durationS>state.timeS&&state.timeS+durationS<=1e9,'clock');
  let work=0,points=0,peakDepthM=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0,maxClosingMps=0,maxNormalResidualMps=0,maxFrictionExcessNs=0,maxStickResidualMps=0,warmMatches=0,warmEnergyChangeJ=0;
  let cache=persistent?.cache??[],oldH=persistent?.lastStepS??0;
+ const grips=sweep?.grips?JSON.parse(JSON.stringify(sweep.grips)):null,gripStats=new Map((grips??[]).map(g=>[g.id,{id:g.id,solvedSteps:0,saturatedSteps:0,peakGapM:0,peakForceN:0,peakTorqueNm:0,lastRelativeSpeedMps:0,impulseOnANs:zero(),impulseOnBNs:zero(),angularImpulseOnAKgM2ps:zero(),angularImpulseOnBKgM2ps:zero(),impulseEnergyChangeJ:0}]));
  const charge=n=>{work+=n;check(work<=20000000,'work cap');};
  const before=totalEnergy(s.bodies,s.gravityMps2),size=bodySize;
  const smallest=Math.min(...s.bodies.map(size));
@@ -221,18 +238,24 @@ function stepRigidWorldCore(state,{durationS,substeps=1,iterations=24,maxDepthFr
    }
    warmEnergyChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-ke;
   }
-  for(let iter=0;iter<iterations;iter++)for(const c of cs){charge(1);let a=s.bodies[c.i],b=s.bodies[c.j];const {ra,rb,normal:n}=c;
+  const gs=grips?gripRows(s.bodies,grips,h,gripStats,charge):[];
+  for(let iter=0;iter<iterations;iter++){for(const c of cs){charge(1);let a=s.bodies[c.i],b=s.bodies[c.j];const {ra,rb,normal:n}=c;
    let v=relative(a,b,ra,rb);const next=Math.max(0,c.jn+(c.target-dot(v,n))/effective(a,b,ra,rb,n)),j=mul(n,next-c.jn);c.jn=next;a=apply(a,ra,mul(j,-1));b=apply(b,rb,j);
    v=relative(a,b,ra,rb);const t=sub(v,mul(n,dot(v,n))),speed=norm(t);let jt=c.jt;if(speed>1e-14){const u=unit(t);jt=sub(jt,mul(u,speed/effective(a,b,ra,rb,u)));}const cap=c.mu*c.jn,l=norm(jt);if(l>cap)jt=mul(jt,cap/l);const dj=sub(jt,c.jt);c.jt=jt;a=apply(a,ra,mul(dj,-1));b=apply(b,rb,dj);s.bodies[c.i]=a;s.bodies[c.j]=b;
   }
+   for(const c of gs)solveGrip(s.bodies,c,gripStats.get(c.g.id),charge);
+  }
+  finishGrips(s.bodies,gs,gripStats,h);
   impulseChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-ke;
   for(const c of cs){const a=s.bodies[c.i],b=s.bodies[c.j];const v=relative(a,b,c.ra,c.rb),vn=dot(v,c.normal),gap=vn-c.target,cap=c.mu*c.jn,jt=norm(c.jt);maxClosingMps=Math.max(maxClosingMps,-vn);maxNormalResidualMps=Math.max(maxNormalResidualMps,c.jn>1e-12?Math.abs(gap):Math.max(0,-gap));maxFrictionExcessNs=Math.max(maxFrictionExcessNs,Math.max(0,jt-cap));if(cap>1e-12&&jt<cap-1e-12)maxStickResidualMps=Math.max(maxStickResidualMps,norm(sub(v,mul(c.normal,vn))));}
   if(persistent){cache=cs.filter(c=>c.target===0&&c.jn>0).map(c=>({a:s.bodies[c.i].id,b:s.bodies[c.j].id,anchorA:c.anchorA,anchorB:c.anchorB,normal:c.normal,jn:c.jn,jt:c.jt}));check(cache.length<=100000,'contact cache cap');oldH=h;}
   const pe=totalEnergy(s.bodies,s.gravityMps2);
   for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j],c=isConvexPair(a,b)?convexPair(a,b,charge).points.reduce((best,p)=>!best||p.depthM>best.depthM?p:best,null):geometry(a,b);if(!c)continue;const wa=a.fixed?0:1/a.massKg,wb=b.fixed?0:1/b.massKg,d=.8*Math.max(0,c.depthM-slopM)/(wa+wb);a.positionM=sub(a.positionM,mul(c.normal,d*wa));b.positionM=add(b.positionM,mul(c.normal,d*wb));}
-  projectionChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-pe;s.bodies=s.bodies.map(b=>{if(b[convexData]){validateConvexBody(b);return b;}return worldBody(b);});
+  projectionChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-pe;
+  if(grips){const ids=new Map(s.bodies.map(b=>[b.id,b]));for(const g of grips){if(g.status!=='active')continue;const a=ids.get(g.a),b=ids.get(g.b),gap=norm(sub(add(a.positionM,rotate(a.orientation,g.anchorALocalM)),add(b.positionM,rotate(b.orientation,g.anchorBLocalM))));const st=gripStats.get(g.id);st.peakGapM=Math.max(st.peakGapM,gap);if(gap>g.releaseDistanceM){g.status='lost';g.reason='anchor-separation';}}}
+  s.bodies=s.bodies.map(b=>{if(b[convexData]){validateConvexBody(b);return b;}return worldBody(b);});
  }
- s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);if(sweep?.convex)s.bodies=s.bodies.map(b=>{const {[convexData]:data,...plain}=b;return plain;});return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,maxNormalResidualMps,maxFrictionExcessNs,maxStickResidualMps,points,work,...(persistent?{warmMatches,warmEnergyChangeJ}: {}),...(sweep?{actualSteps,linearQueries,boundedPairs,impactCandidates,minStepS}: {})},...(persistent?{cache,lastStepS:oldH}:{})};
+ s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);if(sweep?.convex)s.bodies=s.bodies.map(b=>{const {[convexData]:data,...plain}=b;return plain;});return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,maxNormalResidualMps,maxFrictionExcessNs,maxStickResidualMps,points,work,...(persistent?{warmMatches,warmEnergyChangeJ}: {}),...(sweep?{actualSteps,linearQueries,boundedPairs,impactCandidates,minStepS}: {}),...(grips?{grips:[...gripStats.values()].map(st=>({...st,status:grips.find(g=>g.id===st.id).status}))}:{})},...(persistent?{cache,lastStepS:oldH}:{}),...(grips?{grips}:{})};
 }
 function localAnchor(b,r){return rotate([b.orientation[0],...mul(b.orientation.slice(1),-1)],r);}
 export function stepRigidWorld(state,options){return stepRigidWorldCore(state,options);}
@@ -242,7 +265,7 @@ export function stepPersistentRigidWorld(state,options,sweep=null){
  const ids=new Set(state.bodies.map(b=>b.id));
  for(const c of state.cache){check(c&&ids.has(c.a)&&ids.has(c.b)&&c.a!==c.b&&vec(c.anchorA)&&vec(c.anchorB)&&vec(c.normal,3,-1,1)&&Math.abs(norm(c.normal)-1)<1e-8&&num(c.jn,0,1e15)&&vec(c.jt,3,-1e15,1e15),'contact cache');}
  const out=stepRigidWorldCore({...state,version:1},options,state,sweep);
- return {state:{...out.state,version:2,cache:out.cache,lastStepS:out.lastStepS},report:out.report};
+ return {state:{...out.state,version:2,cache:out.cache,lastStepS:out.lastStepS,...(out.grips?{grips:out.grips}:{})},report:out.report};
 }
 export const persistentWorldPort=Object.freeze({version:2,create:createPersistentRigidWorld,step:stepPersistentRigidWorld,manifold:rigidManifold});
 export const orientedWorldPort=Object.freeze({version:1,create:createRigidWorld,step:stepRigidWorld,manifold:rigidManifold});

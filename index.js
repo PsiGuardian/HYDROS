@@ -77,3 +77,5 @@ export * from './hybrid-world.js';
 export * from './convex-contact.js';
 
 export * from './physical-observation.js';
+
+export * from './dynamic-manipulation.js';

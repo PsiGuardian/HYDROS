@@ -48,3 +48,6 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d�
 
 ## 1.1.1 — CONTACT corrective distribution
 - Preserved stable isolated-contact scope; consolidated experimental continuous, persistent and convex mechanical ports, material binding and versioned observations. See docs/RELEASE-1.1.1.md for validation and limits.
+
+## Unreleased — MANIPULATION
+- Dynamic point grip candidate in the common hybrid constraint solver; native contact admission, bounded reciprocal impulses/torques, overload and release, explicit external centre impulse and observations.
