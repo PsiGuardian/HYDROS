@@ -1,0 +1,106 @@
+// PERFUSIO: regional allocations of one native actor work reserve, in integer uJ.
+import {rhythmosContractionAmplitude} from './rhythmos.js';
+const req=(x,m)=>{if(!x)throw RangeError('HYDROS PERFUSIO: '+m)};
+const nat=x=>Number.isSafeInteger(x)&&x>=0;
+const bounded=(x,max)=>nat(x)&&x<=max;
+const sum=xs=>xs.reduce((a,b)=>a+b,0);
+const copy=x=>JSON.parse(JSON.stringify(x));
+const keys=(x,allowed)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>allowed.includes(k));
+function policies(s){
+ const p=s.genesis?.perfusioPolicy;
+ req(s.version===5&&Array.isArray(p)&&p.length<=32&&new Set(p.map(n=>n.networkId)).size===p.length,'policy');
+ for(const n of p){
+  const v=s.genesis.vascularPolicy?.find(x=>x.id===n.networkId);
+  req(keys(n,['networkId','regions'])&&v?.pump&&Array.isArray(n.regions)&&n.regions.length===v.compartments.length&&new Set(n.regions.map(r=>r.bodyId)).size===n.regions.length,'pumped network required');
+  for(const r of n.regions)req(keys(r,['bodyId','initialWorkUJ','targetWorkUJ','vitalRateUJPerS'])&&v.compartments.some(c=>c.bodyId===r.bodyId)&&bounded(r.initialWorkUJ,1e15)&&bounded(r.targetWorkUJ,1e15)&&r.targetWorkUJ>0&&bounded(r.vitalRateUJPerS,1e9),'region policy');
+ }
+ return p;
+}
+export function createPerfusio(s){
+ return policies(s).map(n=>({networkId:n.networkId,regions:n.regions.map(r=>({bodyId:r.bodyId,remainingUJ:r.initialWorkUJ,allocatedUJ:r.initialWorkUJ,releasedUJ:0,receivedUJ:0,exportedUJ:0,pumpSpentUJ:0,vitalSpentUJ:0,vitalDueUJ:0,unmetVitalUJ:0,lastIncomingS:0}))}));
+}
+export function auditPerfusio(s){
+ if(s.genesis?.perfusioPolicy===undefined){req(s.perfusion===undefined,'undeclared state');return;}
+ const p=policies(s);req(Array.isArray(s.perfusion)&&s.perfusion.length===p.length,'state');
+ for(let i=0;i<p.length;i++){
+  const n=p[i],l=s.perfusion[i],v=s.genesis.vascularPolicy.find(x=>x.id===n.networkId),vascular=s.vascular.find(x=>x.networkId===n.networkId);
+  req(l?.networkId===n.networkId&&Array.isArray(l.regions)&&l.regions.length===n.regions.length,'network ledger');
+  for(let j=0;j<n.regions.length;j++){
+   const r=l.regions[j],d=n.regions[j];
+   req(r.bodyId===d.bodyId&&['remainingUJ','allocatedUJ','releasedUJ','receivedUJ','exportedUJ','pumpSpentUJ','vitalSpentUJ','vitalDueUJ','unmetVitalUJ'].every(k=>nat(r[k]))&&r.allocatedUJ>=d.initialWorkUJ&&Number.isFinite(r.lastIncomingS)&&r.lastIncomingS>=0&&r.lastIncomingS<=s.mechanics.timeS,'region ledger');
+   const income=r.allocatedUJ+r.receivedUJ,out=r.releasedUJ+r.exportedUJ+r.pumpSpentUJ+r.vitalSpentUJ+r.remainingUJ;
+   req(nat(income)&&nat(out)&&income===out&&r.vitalDueUJ===Math.floor(s.mechanics.timeS*d.vitalRateUJPerS)&&r.vitalSpentUJ+r.unmetVitalUJ===r.vitalDueUJ,'regional conservation');
+  }
+  req(sum(l.regions.map(r=>r.receivedUJ))===sum(l.regions.map(r=>r.exportedUJ))&&sum(l.regions.map(r=>r.pumpSpentUJ))===vascular.pumpWorkUJ,'network transfer and pump conservation');
+ }
+ for(const a of s.matter.actors){
+  const rs=s.perfusion.filter(n=>s.genesis.vascularPolicy.find(v=>v.id===n.networkId).actorId===a.id).flatMap(n=>n.regions);
+  const reserved=sum(rs.map(r=>r.remainingUJ)),spent=sum(rs.map(r=>r.pumpSpentUJ+r.vitalSpentUJ));
+  req(nat(reserved)&&reserved<=a.workUJ&&nat(spent)&&spent<=a.spentUJ,'regional reserve encroachment');
+ }
+}
+function context(s,networkId){
+ const n=s.genesis?.perfusioPolicy?.find(x=>x.networkId===networkId);if(!n)return null;
+ const v=s.genesis.vascularPolicy.find(x=>x.id===networkId),l=s.perfusion.find(x=>x.networkId===networkId),a=s.matter.actors.find(x=>x.id===v.actorId);
+ return {n,v,l,a};
+}
+function actorReserved(s,actorId){return sum((s.perfusion??[]).filter(n=>s.genesis.vascularPolicy.find(v=>v.id===n.networkId).actorId===actorId).flatMap(n=>n.regions.map(r=>r.remainingUJ)));}
+export function observePerfusio(s,networkId){
+ auditPerfusio(s);const c=context(s,networkId);req(c,'network');
+ const {n,v,l,a}=c,period=v.pump.sampleS*(v.pump.contractSamples+v.pump.relaxSamples);
+ const regions=l.regions.map((r,i)=>{
+  const d=n.regions[i],deficitUJ=Math.max(0,d.targetWorkUJ-r.remainingUJ),sinceIncomingS=s.mechanics.timeS-r.lastIncomingS;
+  return {...copy(r),targetWorkUJ:d.targetWorkUJ,vitalRateUJPerS:d.vitalRateUJPerS,deficitUJ,sinceIncomingS,deliveryStatus:deficitUJ>0&&sinceIncomingS>=2*period?'delivery-deficit':deficitUJ>0?'reserve-deficit':'adequate'};
+ });
+ return {version:1,networkId,actorId:a.id,physicalTimeS:s.mechanics.timeS,regions,regionalRemainingUJ:sum(regions.map(r=>r.remainingUJ)),actorRemainingUJ:a.workUJ,actorUnallocatedUJ:a.workUJ-actorReserved(s,a.id),unit:'microjoule',model:'allocated native work reserve; proportional advection, not chemistry'};
+}
+// Reuse only RHYTHMOS' dimensionless triangular waveform. The pressure
+// amplitude is explicitly calibrated by the PULSATIO policy, never by points.
+export function perfusioHead(view,edge,from,to){
+ const r=view.perfusion;if(!r||view.phase!=='contraction'||edge.id!==view.pump.edgeId)return null;
+ const phaseIndex=view.ledger.samples%(view.pump.contractSamples+view.pump.relaxSamples);
+ const phase=Math.floor(256*(phaseIndex+.5)/view.pump.contractSamples);
+ const amplitude=rhythmosContractionAmplitude(phase)/128;
+ const dest=r.regions.find(x=>x.bodyId===to.bodyId);
+ const deficit=Math.max(dest.deficitUJ/dest.targetWorkUJ,to.deficitG/Math.max(1,to.minG));
+ const gain=.5+.5*Math.min(1,deficit);
+ return {phase,amplitude,deficitGain:gain,headPa:view.pump.headPa*amplitude*gain};
+}
+export function regionalFlowBudget(view,from,to,headPa,grams){
+ const src=view.perfusion.regions.find(r=>r.bodyId===from.bodyId);
+ const perG=headPa*view.volumePerG*1e6,cost=g=>Math.ceil(headPa*view.volumePerG*g*1e6);
+ let g=grams;
+ if(perG>0){g=Math.min(g,Math.floor(src.remainingUJ/perG));while(g>0&&cost(g)>src.remainingUJ)g--;}
+ const pumpWorkUJ=cost(g),available=src.remainingUJ-pumpWorkUJ;
+ const transportedWorkUJ=g===0?0:Number(BigInt(available)*BigInt(g)/BigInt(from.liquidG));
+ return {grams:g,pumpWorkUJ,transportedWorkUJ,sourceReserveBeforeUJ:src.remainingUJ,localFundingLimited:g<grams};
+}
+export function settlePerfusio(s,plan){
+ const c=context(s,plan.networkId);if(!c)return null;
+ const q=plan.selected;if(!q)return {networkId:plan.networkId,transportedWorkUJ:0,pumpWorkUJ:0};
+ const src=c.l.regions.find(r=>r.bodyId===q.from),dst=c.l.regions.find(r=>r.bodyId===q.to),work=q.transportedWorkUJ,pump=q.pumpWorkUJ;
+ req(nat(work)&&nat(pump)&&src.remainingUJ===q.sourceReserveBeforeUJ&&src.remainingUJ>=work+pump,'regional funding witness');
+ src.remainingUJ-=work+pump;src.exportedUJ+=work;src.pumpSpentUJ+=pump;dst.remainingUJ+=work;dst.receivedUJ+=work;dst.lastIncomingS=s.mechanics.timeS;
+ return {networkId:plan.networkId,from:q.from,to:q.to,transportedWorkUJ:work,pumpWorkUJ:pump,sourceRemainingUJ:src.remainingUJ,targetRemainingUJ:dst.remainingUJ};
+}
+export function chargeRegionalVital(s){
+ if(!s.perfusion)return null;
+ return s.perfusion.flatMap(n=>{
+  const c=context(s,n.networkId);
+  return n.regions.map((r,i)=>{
+   const due=Math.floor(s.mechanics.timeS*c.n.regions[i].vitalRateUJPerS),requested=due-r.vitalDueUJ,paid=Math.min(requested,r.remainingUJ,c.a.workUJ);
+   req(nat(due)&&nat(requested)&&nat(paid),'vital debit');
+   r.remainingUJ-=paid;r.vitalDueUJ=due;r.vitalSpentUJ+=paid;r.unmetVitalUJ+=requested-paid;c.a.workUJ-=paid;c.a.spentUJ+=paid;
+   return {networkId:n.networkId,bodyId:r.bodyId,requestedUJ:requested,paidUJ:paid,unmetUJ:requested-paid,remainingUJ:r.remainingUJ};
+  });
+ });
+}
+export function allocateRegionalWork(s,c){
+ req(keys(c,['id','kind','expectedRevision','actor','networkId','bodyId','direction','workUJ'])&&nat(c.workUJ)&&c.workUJ>0&&['allocate','release'].includes(c.direction),'allocation declaration');
+ const ctx=context(s,c.networkId);req(ctx&&ctx.a.id===c.actor,'allocation authority');const r=ctx.l.regions.find(r=>r.bodyId===c.bodyId);req(r,'region');
+ const before=ctx.a.workUJ;
+ if(c.direction==='allocate'){req(c.workUJ<=before-actorReserved(s,c.actor),'unallocated reserve');r.allocatedUJ+=c.workUJ;r.remainingUJ+=c.workUJ;}
+ else{req(c.workUJ<=r.remainingUJ,'regional reserve');r.releasedUJ+=c.workUJ;r.remainingUJ-=c.workUJ;}
+ return {contractVersion:1,actorId:c.actor,networkId:c.networkId,bodyId:c.bodyId,direction:c.direction,workUJ:c.workUJ,regionalRemainingUJ:r.remainingUJ,actorRemainingUJ:before,physicalTimeDeltaS:0};
+}
+export const perfusioPort=Object.freeze({version:1,observe:observePerfusio});

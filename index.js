@@ -121,3 +121,5 @@ export * from './parallelis.js';
 export {observeBodyConstituents} from './metabolismos.js';
 
 export * from './vascularis.js';
+
+export {perfusioPort,observePerfusio} from './perfusio.js';

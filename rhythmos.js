@@ -4,7 +4,8 @@ import {createCirculation,assertCirculation,stepCirculation,stepCirculationObser
 const sum=a=>a.reduce((x,y)=>x+y,0),nat=x=>Number.isSafeInteger(x)&&x>=0;
 const ok=(b,m)=>{if(!b)throw Error('HYDROS RHYTHMOS: '+m);};
 const wrap=x=>((x%256)+256)%256,delta=x=>wrap(x+128)-128;
-const contraction=p=>Math.max(0,128-Math.abs(p-128));
+export const rhythmosContractionAmplitude=p=>Math.max(0,128-Math.abs(p-128));
+const contraction=rhythmosContractionAmplitude;
 function descriptors(g){const d=g.contractile;ok(g.anatomia===1&&d?.version===1&&d.regions.length===g.regions.length&&d.regions.every((r,i)=>r.id===g.regions[i].id&&r.attachment===g.regions[i].attachment&&r.weight===g.regions[i].weight&&nat(r.offset)&&r.offset<256)&&JSON.stringify(d.links)===JSON.stringify(g.edges.map(({from,to})=>({from,to}))),'attachments');return d.regions;}
 const identity=g=>({species:g.species,regionIds:g.regions.map(r=>r.id)});
 const passive=s=>({version:1,stocks:s.stocks,deficit:s.deficit,stress:s.stress,last:s.last});
