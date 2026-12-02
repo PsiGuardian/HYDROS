@@ -1,3 +1,7 @@
+# HYDROS 1.1.0 — CONTACT
+
+Stable standalone distribution with bounded isolated contact primitives; advanced physical-world ports remain experimental. See [release scope and migration](docs/RELEASE-1.1.0.md). Run `npm test` and `npm run version:check`. External workspace version pins must be synchronized by integration maintainers.
+
 ## 1.0.12 — ANATOMIA : port v2 de transport conservatif avec identité des régions, API v1 maintenue.
 
 ## W15-B.1 — CAUSA (candidat partiel)

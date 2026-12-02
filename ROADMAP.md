@@ -26,3 +26,5 @@ Port kinesisPort v1 : admission statique du volume des gestes et trajet à recul
 
 ## Autonomous physical manipulation and material transformation
 See [audited programme and proposed release gates](docs/PHYSICAL-MANIPULATION-ROADMAP.md). This axis extends general physics independently of game milestones and preserves existing physiological work.
+
+- 1.1.0 CONTACT — bounded standalone distribution; isolated contact primitives stable, advanced world ports experimental. See docs/RELEASE-1.1.0.md. General contact and subsequent roadmap acceptance remain open.

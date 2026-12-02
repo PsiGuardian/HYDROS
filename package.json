@@ -1,6 +1,6 @@
 {
   "name": "hydros-physics-framework",
-  "version": "1.0.14",
+  "version": "1.1.0",
   "type": "module",
   "exports": "./index.js",
   "scripts": {
@@ -23,7 +23,9 @@
     "benchmark:integration": "node examples/integration-benchmark.js",
     "integration:stdio": "node integration-stdio.js",
     "benchmark:contact": "node examples/contact-benchmark.js",
-    "benchmark:physical-world": "node examples/physical-world-benchmark.js"
+    "benchmark:physical-world": "node examples/physical-world-benchmark.js",
+    "version:check": "node tools/release-version.mjs --check",
+    "version:sync": "node tools/release-version.mjs"
   },
   "engines": {
     "node": ">=20"
