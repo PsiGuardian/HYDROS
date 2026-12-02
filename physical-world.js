@@ -3,6 +3,7 @@ import {partitionFaceWithinRoundoff,partitionBox} from './differentiatio.js';
 import {commonBoxAnchorMigration} from './physiologia.js';
 import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometry.js';
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
+import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads} from './instrumentum.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -531,7 +532,11 @@ function advance(s,c){
  if(s.version>=3)for(const x of s.actorBindings)actor(s,x.actorId).positionM=body(s,x.bodyId).positionM.slice();
  const locomotionReport=locomotion?finishWorldLocomotion(s,locomotion,nativeSamples):null;
  const metabolism=chargeMetabolicSample(s,spentBefore),regionalVital=chargeRegionalVital(s),regeneration=recordDamage(s,regionalVital,activeBefore?s.links.filter(l=>l.broken&&activeBefore.has(l.id)):[]),physiologicalRebalance=rebalanceRegionalReservations(s,previousTimeS);
- const delta=energy(s)-before;return {mode:'numeric',...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(physiologicalRebalance?{physiologicalRebalance}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ const instrumentLoads=s.version===5?sampledInstrumentLoads(s,gripReports,h):[];
+ // Passive rigid constraints store no explicit elastic energy. Release at
+ // the sample boundary, never invent a fracture impulse or material loss.
+ for(const row of instrumentLoads.filter(r=>r.failed)){s.mechanics=cin.detachJoint(s.mechanics,row.jointId);s.mechanics.cache=[];s.mechanics.lastStepS=0;}
+ const delta=energy(s)-before;return {mode:'numeric',...(instrumentLoads.length?{instrumentLoads}:{}),...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(physiologicalRebalance?{physiologicalRebalance}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');
@@ -596,6 +601,9 @@ function stepWorld(state,command){
  }else if(command.kind==='attach-joint'||command.kind==='funded-attach-joint'){
   const funded=command.kind==='funded-attach-joint';
   req(command.constitutiveMode===undefined||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1'&&command.contactIndex==='centroid','connector constitutive mode');
+  req(!s.journal.some(j=>j.receipt.kind==='funded-attach-joint'&&j.receipt.result.fatigue&&j.receipt.result.jointId===command.jointId),'instrument joint identity retired');
+  const fatigue=command.fatigue===undefined?null:validateInstrumentFatigue(command.fatigue);
+  req(!fatigue||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1','fatigue requires material connector');
   req(s.version===5,'cinematica world required');const a=actor(s,command.actor),owner=actorBody(s,a.id),b=body(s,command.a),c=body(s,command.b);req(mapped(s,b.id)&&mapped(s,c.id)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'joint capacity');const points=convexWorldManifold(b,c),p=command.contactIndex==='centroid'&&points.length>=3?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});
   let installation=null;
   if(funded){
@@ -607,7 +615,7 @@ function stepWorld(state,command){
    const constitutive=command.constitutiveMode?connectorContactEnvelope(s,b.id,c.id):null;
    req(!constitutive||command.maxForceN<=constitutive.forceCeilingN&&command.maxTorqueNm<=constitutive.torqueCeilingNm,'connector constitutive ceiling exceeded');
    const grams=slot(s,connector.id).grams.flat().reduce((n,g)=>n+g,0),workUJ=fabricationDebit(s,a,grams);
-   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,...(constitutive?{constitutive}:{}),model:constitutive?'passive native articulation with reduced material admission ceilings; not a fracture model':'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
+   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,...(constitutive?{constitutive}:{}),...(fatigue?{fatigue}:{}),model:constitutive?'passive native articulation with reduced material admission ceilings; not a fracture model':'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
   }
   s.mechanics=cin.attachJoint(s.mechanics,{id:command.jointId,ownerBody:owner.id,a:b.id,b:c.id,kind:command.jointKind,contactIndex:command.contactIndex,axisWorld:command.axisWorld,min:command.min,max:command.max,limitTolerance:command.limitTolerance,maxAxisErrorRad:command.maxAxisErrorRad,maxGapM:command.maxGapM,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,maxMotorEffort:command.maxMotorEffort});r={jointId:command.jointId,status:'attached',...(installation??{})};
  }else if(command.kind==='detach-joint'){

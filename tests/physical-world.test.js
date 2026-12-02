@@ -455,3 +455,33 @@ test('ART-08/09/10: material-capped passive articulated composite tool and revis
  const bad=structuredClone(program);bad.nodes.find(n=>n.id==='bc').command.maxForceN=101;
  assert.throws(()=>fabrica.prepareDynamic(s,bad),/connector constitutive ceiling exceeded/);assert.equal(JSON.stringify(s),snap);
 });
+
+test('INS-02/03/04/05/06/08: actual joint loads accumulate reduced fatigue and release a passive connector without losing material',()=>{
+ const make=life=>{
+  const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='rock'?{...e,properties:{...e.properties,young:{value:100000,lower:100000,upper:100000,status:'estimated',source:'synthetic'},ruptureStress:{value:10000,lower:10000,upper:10000,status:'estimated',source:'synthetic'}}}:e);
+  const a=c.matter.slots.find(x=>x.id==='a'),b0=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,.1,0];b0.positionM=[0,0,0];c.matter.slots.push({...structuredClone(b0),id:'c',positionM:[.1,0,0]});c.bodies.push(b('c'));c.matter.actors[0].positionM=a.positionM;c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+  const v=cinematicaPhysicalWorldPort;let s=v.create(c);
+  s=v.step(s,{id:'ins-hold',kind:'funded-constrain',expectedRevision:0,actor:'agent',body:'b',group:'ins-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}).state;
+  s=v.step(s,{id:'ins-join',kind:'funded-attach-joint',expectedRevision:1,actor:'agent',connectorBodyId:'b',gripGroup:'ins-grip',a:'b',b:'c',jointId:'ins-joint',jointKind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:90,maxTorqueNm:5,maxMotorEffort:0,constitutiveMode:'uniform-traction-ceiling-v1',fatigue:{referenceLifeS:life,exponent:1}}).state;
+  return s;
+ };
+ const v=cinematicaPhysicalWorldPort,s=make(1),snap=JSON.stringify(s),base=v.audit(s);
+ const tick=(s,i,force=10)=>v.step(s,{id:'ins-tick-'+i,kind:'advance',expectedRevision:s.revision,durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,force,0],torqueNm:z}]});
+ let world=s,previous=0;
+ for(let i=0;i<16;i++){
+  const out=tick(world,i),r=out.receipt.result.instrumentLoads[0];
+  assert.equal(r.damageBefore,previous);assert.equal(r.samples,4);
+  assert.ok(r.damageAfter>=previous&&r.damageAfter<1);
+  const native=out.receipt.result.gripReports.flatMap(x=>x.constraints.flatMap(c=>c.joints)).filter(x=>x.id==='ins-joint');
+  assert.deepEqual(r.stresses.map(x=>x.peakForceN),native.map(x=>x.peakForceN));
+  assert.deepEqual(r.stresses.map(x=>x.impulseOnBNs),native.map(x=>x.impulseOnBNs));
+  previous=r.damageAfter;world=out.state;
+ }
+ assert.ok(previous>0);const h=fabrica.observeInstruments(world)[0];assert.equal(h.samples,64);assert.equal(h.damage,previous);assert.equal(h.status,'active');
+ assert.deepEqual(v.audit(world).constituentG,base.constituentG);assert.deepEqual(v.restore(v.checkpoint(world)),world);
+ const fragile=make(1e-6),failed=tick(fragile,0);
+ assert.equal(failed.receipt.result.instrumentLoads[0].failed,true);assert.ok(!failed.state.mechanics.joints.some(j=>j.id==='ins-joint'));
+ assert.equal(fabrica.observeInstruments(failed.state)[0].status,'fatigue-released');
+ assert.deepEqual(v.audit(failed.state).constituentG,v.audit(fragile).constituentG);
+ assert.deepEqual(v.restore(v.checkpoint(failed.state)),failed.state);assert.equal(JSON.stringify(s),snap);
+});

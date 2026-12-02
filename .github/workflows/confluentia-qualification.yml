@@ -6,6 +6,7 @@ on:
       - 'physical-world.js'
       - 'fabricatio-geometry.js'
       - 'artifex-tool.js'
+      - 'instrumentum.js'
       - 'fabricatio.js'
       - 'exsecutio.js'
       - 'compositio.js'
