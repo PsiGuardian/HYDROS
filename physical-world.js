@@ -1,3 +1,4 @@
+import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -423,6 +424,8 @@ function stepWorld(state,command){
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);
+ else if(command.kind==='split-anatomical-body')r=splitAnatomicalBody(s,command);
+ else if(command.kind==='merge-anatomical-bodies')r=mergeAnatomicalBodies(s,command);
  else if(command.kind==='repair-tissue'){
   const plan=planRepair(s,command),purpose=actorOwnsBody(s,command.actor,command.from)?'distribution':'intake';
   const {networkId,...transferCommand}=command;
@@ -449,7 +452,7 @@ function stepWorld(state,command){
  }else if(command.kind==='unbind-locomotion'){
   req(s.version===5,'cinematica world required');r=unbindLocomotion(s,command);
  }else if(command.kind==='matter'){
-  const c=command.operation;req(c&&[c.from,c.to,c.slot].every(i=>!mapped(s,i)),'mapped solid mass requires mechanical remesh');req([c.from,c.to,c.slot].every(i=>!bondedSlot(s,i)),'active bond material reserved');
+  const c=command.operation;req(c&&!['split-bulk','merge-bulk'].includes(c.kind),'bulk topology requires anatomical transaction');req(c&&[c.from,c.to,c.slot].every(i=>!mapped(s,i)),'mapped solid mass requires mechanical remesh');req([c.from,c.to,c.slot].every(i=>!bondedSlot(s,i)),'active bond material reserved');
   const out=matter.step(s.matter,{...c,id:command.id,expectedRevision:s.matter.revision});s.matter=out.state;r=out.receipt;
  }else if(command.kind==='attach-joint'){
   req(s.version===5,'cinematica world required');const a=actor(s,command.actor),owner=actorBody(s,a.id),b=body(s,command.a),c=body(s,command.b);req(mapped(s,b.id)&&mapped(s,c.id)&&num(command.maxForceN,0,a.forceN)&&num(command.maxTorqueNm,0,a.torqueNm),'joint capacity');const points=convexWorldManifold(b,c),p=command.contactIndex==='centroid'&&points.length>=3?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[command.contactIndex];req(p,'confirmed contact required');access(a,{positionM:p.pointM});

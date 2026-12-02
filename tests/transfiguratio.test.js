@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs} from '../index.js';
+const z=[0,0,0],shape={kind:'box',halfM:[.125,.125,.125]};
+function fixture({moving=false,reserved=false}={}){
+ const reg=new HydrosMaterials();reg.registerSubstance({id:'matrix',revision:1,properties:{density:{value:2000,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
+ const rows=[['a',[0,.5,0]],['b',[.25,.5,0]],['c',[.5,.5,0]]];
+ return pw.create({materialModel:'condensed-rigid-v1',...(reserved?{vascularPolicy:[{id:'ring',actorId:'agent',constituent:0,compartments:['b','c'].map(bodyId=>({bodyId,role:'tissue',referenceG:0,referencePressurePa:0,stiffnessPaPerG:10,minG:0,maxG:200})),edges:[{id:'bc',a:'b',b:'c',conductanceGPerPaS:.1,maxRateGps:100}]}]}:{}),matter:{registry:reg.snapshot(),materials:[{ref:{id:'matrix',revision:1},latentUJPerG:null}],slots:rows.map(([id,positionM])=>({id,kind:'bulk',positionM,grams:[[31250,0,0]],porosity:0,areaM2:1,capacityM3:1})),actors:[{id:'agent',positionM:[0,.5,0],reachM:1,forceN:100,gripN:100,gripFriction:0,torqueNm:10,workUJ:1000000}],heatUJ:1e9,gravityMps2:10,handlingUJPerG:10,excavationUJPerG:100,compactionPa:100},bodies:rows.map(([id])=>({id,shape,velocityMps:moving&&id==='b'?[.01,0,0]:z,angularMomentum:z,orientation:[1,0,0,0],friction:0,restitution:0})),supports:[],actorBindings:[{actorId:'agent',bodyId:'a'}],actorSegments:rows.slice(1).map(([bodyId])=>({actorId:'agent',bodyId}))});
+}
+const cmd=(s,id,kind,p)=>({id,kind,expectedRevision:s.revision,...p});
+function joints(s){for(const [a,b] of [['a','b'],['b','c']])s=pw.step(s,cmd(s,'joint-'+a,'attach-joint',{actor:'agent',a,b,jointId:'joint-'+a,jointKind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:100,maxTorqueNm:10})).state;return s;}
+const split=(s,i=1,axis=0)=>cmd(s,'split-'+i,'split-anatomical-body',{actor:'agent',bodyId:'b',newBodyId:'child-'+i,seamJointId:'seam-'+i',axis});
+const merge=(s,i=1)=>cmd(s,'merge-'+i,'merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child-'+i,seamJointId:'seam-'+i});
+test('TRF: exact split and fusion migrate native anchors and preserve matter, clock and work',()=>{
+ const s=joints(fixture()),snap=JSON.stringify(s),a=pw.step(s,split(s)),r=a.receipt.result;
+ assert.equal(r.massKg,31.25);assert.equal(r.workUJ,0);assert.equal(a.state.mechanics.bodies.length,4);assert.equal(a.state.mechanics.joints.length,3);
+ assert.equal(a.state.mechanics.joints.find(j=>j.id==='joint-b').a,'child-1');assert.equal(a.state.matter.slots.find(x=>x.id==='child-1').grams[0][0],15625);
+ assert.deepEqual(pw.audit(a.state).constituentG,pw.audit(s).constituentG);assert.equal(pw.audit(a.state).workRemainingUJ,pw.audit(s).workRemainingUJ);assert.equal(JSON.stringify(s),snap);
+ const b=pw.step(a.state,merge(a.state));assert.deepEqual(b.state.mechanics.bodies,s.mechanics.bodies);assert.deepEqual(b.state.mechanics.joints,s.mechanics.joints);assert.deepEqual(b.state.matter.slots,s.matter.slots);
+ assert.ok(pw.step(b.state,merge(a.state)).retry);assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
+ const o=obs.stepWorld(s,split(s),{includeContacts:false});assert.ok(o.delta.bodies.some(b=>b.id==='child-1'&&b.before===null));
+ const removed=obs.stepWorld(a.state,merge(a.state),{includeContacts:false});assert.ok(removed.delta.bodies.some(b=>b.id==='child-1'&&b.after===null));
+});
+test('TRF: repeated split/fusion conserves accounts and replay, identity cannot be reused',()=>{
+ let s=joints(fixture());const before=pw.audit(s);
+ for(let i=1;i<=16;i++){s=pw.step(s,split(s,i,i%3)).state;s=pw.step(s,merge(s,i)).state;assert.deepEqual(pw.audit(s).constituentG,before.constituentG);}
+ assert.equal(s.revision,34);assert.throws(()=>pw.step(s,{...split(s),id:'reuse'}),/fresh topology identity/);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+test('TRF: moving body, vascular region, primary and raw material topology refuse atomically',()=>{
+ for(const s of [fixture({moving:true}),fixture({reserved:true})]){const before=JSON.stringify(s);assert.throws(()=>pw.step(s,split(s)),/resting unreserved secondary/);assert.equal(JSON.stringify(s),before);}
+ const s=fixture(),before=JSON.stringify(s);assert.throws(()=>pw.step(s,{...split(s),bodyId:'a'}),/resting unreserved secondary/);
+ assert.throws(()=>pw.step(s,cmd(s,'raw','matter',{operation:{kind:'split-bulk',actor:'agent',slot:'b',otherId:'new'}})),/bulk topology requires/);assert.equal(JSON.stringify(s),before);
+});

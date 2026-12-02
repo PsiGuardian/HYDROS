@@ -69,7 +69,20 @@ export function stepSpatialMatter(state,command){
  req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
  const s=clone(state);let receipt={id:command.id,kind:command.kind,revision:s.revision+1};
  const op=command.kind;
- if(op==='transfer'||op==='excavate'||op==='mix'||op==='deposit'||op==='separate'){
+ if(op==='split-bulk'||op==='merge-bulk'){
+  const a=actor(s,command.actor),x=slot(s,command.slot),other=command.otherId;
+  req(id(other)&&other!==x.id&&x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[2])&&total(x)>0,'bulk repartition');
+  const midpoint=(p,q)=>p.map((v,i)=>(v+q[i])/2),same=(p,q)=>dist(p,q)<=1e-10;
+  if(op==='split-bulk'){
+   req(!s.slots.some(y=>y.id===other)&&vec(command.positionM)&&vec(command.otherPositionM)&&same(midpoint(command.positionM,command.otherPositionM),x.positionM)&&dist(command.positionM,command.otherPositionM)<=100&&x.grams.every(g=>g.every(n=>n%2===0)),'equal bulk partition');
+   access(a,x,{positionM:command.positionM},{positionM:command.otherPositionM});
+   const half=x.grams.map(g=>g.map(n=>n/2));x.grams=half;x.positionM=command.positionM.slice();x.areaM2/=2;x.capacityM3/=2;
+   s.slots.push({...clone(x),id:other,positionM:command.otherPositionM.slice()});
+  }else{
+   const y=slot(s,other);req(y.kind==='bulk'&&y.porosity===0&&JSON.stringify(x.grams)===JSON.stringify(y.grams)&&x.areaM2===y.areaM2&&x.capacityM3===y.capacityM3,'equal bulk merge');access(a,x,y);x.positionM=midpoint(x.positionM,y.positionM);x.grams=x.grams.map(g=>g.map(n=>n*2));x.areaM2+=y.areaM2;x.capacityM3+=y.capacityM3;s.slots=s.slots.filter(q=>q.id!==other);
+  }
+  receipt={...receipt,slot:x.id,otherId:other,workUJ:0,model:'ideal conservative equal bulk repartition'};
+ }else if(op==='transfer'||op==='excavate'||op==='mix'||op==='deposit'||op==='separate'){
   const a=actor(s,command.actor),from=slot(s,command.from),to=slot(s,command.to);access(a,from,to);
   req(command.phase!=='vapour'&&to.kind!=='gas'&&from.kind!=='gas','condensed transfer');
   if(op==='excavate')req(from.kind==='bed'&&command.phase==='solid','excavation source');
