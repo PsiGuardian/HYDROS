@@ -45,3 +45,6 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le dÃ
 - Convex contact consolidation: inclined face clipping, deepest-point projection, swept bounding-sphere rejection and extended mechanical fixtures.
 
 - Experimental convex physical-world v2 and observation v2: authoritative volume/mass binding, native v4 stepping and convex pose deltas with local centroid offset. Existing v1 contracts retained.
+
+## 1.1.1 â€” CONTACT corrective distribution
+- Preserved stable isolated-contact scope; consolidated experimental continuous, persistent and convex mechanical ports, material binding and versioned observations. See docs/RELEASE-1.1.1.md for validation and limits.

@@ -1,0 +1,47 @@
+name: Release HYDROS 1.1.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release.js'
+      - '.github/workflows/release-1.1.1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run version:check
+      - run: node --input-type=module -e "import {HYDROS_VERSION} from './index.js'; if(HYDROS_VERSION!=='1.1.1') process.exit(1)"
+      - run: npm test
+      - run: npm run benchmark:contact
+      - run: npm run benchmark:physical-world
+      - run: npm run benchmark:convex
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish immutable release target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git fetch --tags
+          if git rev-parse -q --verify refs/tags/v1.1.1 >/dev/null; then
+            test "$(git rev-list -n 1 v1.1.1)" = "$GITHUB_SHA"
+          else
+            git tag v1.1.1 "$GITHUB_SHA"
+            git push origin refs/tags/v1.1.1
+          fi
+          if ! gh release view v1.1.1 >/dev/null 2>&1; then
+            gh release create v1.1.1 --verify-tag --title "HYDROS 1.1.1 — CONTACT" --notes-file docs/RELEASE-1.1.1.md
+          fi

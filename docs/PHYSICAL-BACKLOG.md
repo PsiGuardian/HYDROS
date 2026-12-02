@@ -135,3 +135,5 @@ See [PHYSICAL-OBSERVATION-v1.md](PHYSICAL-OBSERVATION-v1.md). Initial read/trans
 C-05: convexHybridWorldPort v4 integrates homogeneous convex mesh bodies into common persistent/swept solver; independent validation and performance, general tilted manifolds and PHYSICAL WORLD material binding remain open.
 
 Convex PHYSICAL WORLD v2 and observation v2 candidate: native mass/volume binding and revisioned convex pose observations; remeshing, consumer validation and full coupling remain open.
+
+1.1.1 corrective distribution gate: 380 source tests passed; supported convex benchmark remains above real-time budget. No promotion of general dynamic solver to stable; C-01–C-05 residual validation gates remain open. See RELEASE-1.1.1.md.
