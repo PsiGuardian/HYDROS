@@ -3,6 +3,7 @@
 import {cinematicaPhysicalWorldPort as pw} from './physical-world.js';
 import {physicalCompositionPort as native,observeCompositionCondition} from './exsecutio.js';
 import {convexWorldManifold} from './rigid-contact.js';
+import {physicalObservationPortV5 as observation} from './physical-observation.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS COMPOSITIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
@@ -36,7 +37,7 @@ function primitive(s,p){
  }
  req(false,'unsupported motor primitive');
 }
-export function executeDynamicComposition(world,plan){
+function runDynamicComposition(world,plan,captureFrames=false){
  pw.audit(world);req(world.version===5,'physical world v5 required');
  req(keys(plan,['version','id','expectedRevision','maxDurationS','maxCommands','maxTransitions','budgets','entry','nodes'])&&plan.version===1&&token(plan.id)&&plan.id.length<=70&&plan.expectedRevision===world.revision&&num(plan.maxDurationS,0,32)&&Number.isInteger(plan.maxCommands)&&plan.maxCommands>=1&&plan.maxCommands<=128&&Number.isInteger(plan.maxTransitions)&&plan.maxTransitions>=1&&plan.maxTransitions<=256&&Array.isArray(plan.nodes)&&plan.nodes.length>=1&&plan.nodes.length<=64,'dynamic composition or stale revision');
  req(Array.isArray(plan.budgets)&&plan.budgets.length<=128&&new Set(plan.budgets.map(b=>b.actorId)).size===plan.budgets.length&&plan.budgets.every(b=>keys(b,['actorId','maxWorkUJ'])&&token(b.actorId)&&nat(b.maxWorkUJ)&&actor(world,b.actorId)&&b.maxWorkUJ<=actor(world,b.actorId).workUJ),'dynamic budgets');
@@ -52,7 +53,7 @@ export function executeDynamicComposition(world,plan){
  req(nodes.has(plan.entry)&&[...nodes.values()].every(n=>n.kind==='branch'?nodes.has(n.yes)&&nodes.has(n.no):n.kind==='finish'||nodes.has(n.next)),'node target');
  const start=new Map(world.matter.actors.map(a=>[a.id,a.spentUJ])),before=pw.audit(world);
  const debits=s=>s.matter.actors.map(a=>({actorId:a.id,spentUJ:a.spentUJ-start.get(a.id),maxWorkUJ:plan.budgets.find(b=>b.actorId===a.id)?.maxWorkUJ??0}));
- let state=world,next=plan.entry;const trace=[],stages=[];
+ let state=world,next=plan.entry;const trace=[],stages=[],frames=[];
  for(let i=0;i<plan.maxTransitions;i++){
   const n=nodes.get(next);
   if(n.kind==='branch'){
@@ -66,15 +67,23 @@ export function executeDynamicComposition(world,plan){
    trace.push({nodeId:n.id,kind:n.kind,revision:state.revision,conditions});
    const d=debits(state),workUJ=d.reduce((a,b)=>a+b.spentUJ,0),after=pw.audit(state);
    req(d.every(a=>nat(a.spentUJ)&&a.spentUJ<=a.maxWorkUJ)&&nat(workUJ)&&after.workSpentUJ-before.workSpentUJ===workUJ,'aggregate work closure');
-   return {state,receipt:copy({contractVersion:1,compositionId:plan.id,baseRevision:world.revision,finalRevision:state.revision,physicalDurationS:state.mechanics.timeS-world.mechanics.timeS,workUJ,debits:d,stages,trace,status:'executed',model:'bounded state-conditioned native execution; not a goal discovery engine'})};
+   return {state,...(captureFrames?{frames}:{}),receipt:copy({contractVersion:1,compositionId:plan.id,baseRevision:world.revision,finalRevision:state.revision,physicalDurationS:state.mechanics.timeS-world.mechanics.timeS,workUJ,debits:d,stages,trace,status:'executed',model:'bounded state-conditioned native execution; not a goal discovery engine'})};
   }
   req(stages.length<plan.maxCommands,'native command limit');
   const command={...(n.kind==='native'?copy(n.command):primitive(state,n.primitive)),id:plan.id+':'+stages.length};
   const remaining=plan.budgets.map(b=>({actorId:b.actorId,maxWorkUJ:Math.min(actor(state,b.actorId).workUJ,b.maxWorkUJ-(actor(state,b.actorId).spentUJ-start.get(b.actorId)))}));
+  const previous=captureFrames?observation.world(state,{includeContacts:false}):null;
   const result=native.execute(state,{version:1,id:plan.id,expectedRevision:state.revision,maxDurationS:Math.max(0,plan.maxDurationS-(state.mechanics.timeS-world.mechanics.timeS)),budgets:remaining,stages:[{command,witnesses:n.witnesses??[]}]});
   state=result.state;const stage={...result.receipt.stages[0],index:stages.length,nodeId:n.id};
+  if(captureFrames){const observed=observation.world(state,{includeContacts:false});req(previous.revision+1===observed.revision&&stage.command.expectedRevision===previous.revision&&stage.receipt.revision===observed.revision,'native frame adjacency');frames.push(copy({index:stage.index,nodeId:n.id,command:stage.command,receipt:stage.receipt,previous,observation:observed,status:'candidate-native'}));}
   stages.push(stage);trace.push({nodeId:n.id,kind:n.kind,revision:state.revision,stageIndex:stage.index,next:n.next});next=n.next;
  }
  req(false,'transition limit');
 }
-export const dynamicCompositionPort=Object.freeze({version:1,execute:executeDynamicComposition,preview:(s,p)=>({contractVersion:1,committed:false,baseRevision:s.revision,receipt:executeDynamicComposition(s,p).receipt})});
+export function executeDynamicComposition(s,p){return runDynamicComposition(s,p);}
+// MOTUS consumer owns the biological barrier and durable publication.
+export function prepareMotusComposition(s,p){
+ const out=runDynamicComposition(s,p,true);
+ return {contractVersion:1,committed:false,expectedRevision:s.revision,finalRevision:out.state.revision,checkpoint:pw.checkpoint(out.state),receipt:out.receipt,frames:out.frames};
+}
+export const dynamicCompositionPort=Object.freeze({version:1,execute:executeDynamicComposition,prepareMotus:prepareMotusComposition,preview:(s,p)=>({contractVersion:1,committed:false,baseRevision:s.revision,receipt:executeDynamicComposition(s,p).receipt})});

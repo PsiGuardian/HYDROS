@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,observeMechanicalAnatomy,physicalCompositionPort as composition} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,physicalObservationPortV5 as obs,observeMechanicalAnatomy,physicalCompositionPort as composition,dynamicCompositionPort as dynamic} from '../index.js';
 import {createArticulatioFixture} from '../examples/articulatio-fixture.js';
 import {prepareWorldLocomotion,advanceNavigationFrame} from '../world-locomotion.js';
 const z=[0,0,0];
@@ -184,4 +184,22 @@ test('EXE-04: compose native locomotor intent, shared-world gait samples and sto
  assert.throws(()=>composition.execute(start,bad),/unmet physical witness locomotion-held/);
  assert.equal(out.receipt.workUJ,pw.audit(start).workRemainingUJ-pw.audit(out.state).workRemainingUJ);
  assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
+});
+
+test('CMP-09: detached MOTUS frames retain the native revision, intent and actual debit without biological clock synthesis',()=>{
+ const {s,profile,config}=fixture();
+ const start=pw.step(s,{id:'cmp-gait-bind',kind:'bind-locomotion',expectedRevision:s.revision,actor:'agent',profile,config}).state;
+ const snap=JSON.stringify(start),advance={kind:'advance',durationS:profile.sampleS,substeps:profile.actuationSteps,iterations:profile.iterations,skinM:profile.skinM,equilibrium:{gain:.1,maxLinearMps:.25,maxAngularRadps:2}};
+ const plan={version:1,id:'cmp-motus',expectedRevision:start.revision,maxDurationS:profile.sampleS*2,maxCommands:3,maxTransitions:4,budgets:[{actorId:'agent',maxWorkUJ:start.matter.actors[0].workUJ}],entry:'intent',nodes:[
+ {id:'intent',kind:'native',command:{kind:'set-locomotion-intent',actor:'agent',intent:{kind:'move',directionXYZ:[1,0,0]}},next:'one'},
+ {id:'one',kind:'native',command:advance,witnesses:[{kind:'locomotion-sample',actorId:'agent',intentId:'cmp-motus:0'}],next:'two'},
+ {id:'two',kind:'native',command:advance,witnesses:[{kind:'locomotion-sample',actorId:'agent',intentId:'cmp-motus:0'}],next:'done'},
+ {id:'done',kind:'finish',conditions:[]}]};
+ const candidate=dynamic.prepareMotus(start,plan),direct=dynamic.execute(start,plan);
+ assert.equal(candidate.committed,false);assert.equal(JSON.stringify(start),snap);
+ assert.deepEqual(candidate.receipt,direct.receipt);assert.deepEqual(pw.restore(candidate.checkpoint),direct.state);
+ assert.equal(candidate.frames.length,3);
+ let debit=0;for(let i=0;i<3;i++){const f=candidate.frames[i];assert.equal(f.previous.revision+1,f.observation.revision);assert.equal(f.command.expectedRevision,f.previous.revision);assert.equal(f.receipt.revision,f.observation.revision);if(i)assert.deepEqual(candidate.frames[i-1].observation,f.previous);debit+=f.previous.actors[0].workRemainingUJ-f.observation.actors[0].workRemainingUJ;}
+ assert.equal(debit,candidate.receipt.workUJ);assert.equal(candidate.frames[2].receipt.result.locomotion[0].intentId,'cmp-motus:0');
+ assert.equal(candidate.frames[2].observation.actors[0].locomotion.tick,2);
 });

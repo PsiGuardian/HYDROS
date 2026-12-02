@@ -183,3 +183,21 @@ test('CMP-02/03/04/05/08: actual contact selects native grip and repeated feedba
  const bad=structuredClone(plan);bad.nodes[1].primitive.manipulatorBody='b';assert.throws(()=>dynamic.execute(s,bad),/actual owned manipulator/);
  assert.equal(JSON.stringify(s),snap);
 });
+
+test('CMP-06/08: simultaneous multi-segment grip under common native actuation and conditional release',()=>{
+ const c=cfg(0);c.supports=[];const a=c.matter.slots.find(x=>x.id==='a'),b0=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,0,0];b0.positionM=[.1,0,0];for(const [id,pos] of [['c',[.1,.1,0]],['d',[0,.1,0]]]){c.matter.slots.push({...structuredClone(a),id,positionM:pos});c.bodies.push(b(id));}
+ c.matter.actors[0].positionM=[0,0,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.actorSegments=[{actorId:'agent',bodyId:'b'},{actorId:'agent',bodyId:'d'}];
+ const v=cinematicaPhysicalWorldPort;let s=v.create(c);
+ for(const [jointId,a,b] of [['ab','a','b'],['ad','a','d']])s=v.step(s,{id:jointId,kind:'attach-joint',expectedRevision:s.revision,actor:'agent',a,b,jointId,jointKind:'ball',contactIndex:0,maxGapM:.01,maxForceN:100,maxTorqueNm:10}).state;
+ const snap=JSON.stringify(s),grip=(id,hand,next)=>({id,kind:'primitive',primitive:{kind:'contact-grip',actor:'agent',manipulatorBody:hand,body:'c',group:id,points:4,preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},next});
+ const plan={version:1,id:'cmp-two-hands',expectedRevision:s.revision,maxDurationS:.005,maxCommands:5,maxTransitions:8,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'bc',nodes:[
+ grip('bc','b','dc'),grip('dc','d','move'),
+ {id:'move',kind:'native',command:{kind:'advance',durationS:.005,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-10,0,0],torqueNm:z}]},witnesses:[{kind:'grip-active',group:'bc'},{kind:'grip-active',group:'dc'}],next:'release'},
+ {id:'release',kind:'native',command:{kind:'release-constraint',actor:'agent',group:'bc'},next:'done'},
+ {id:'done',kind:'finish',conditions:[{kind:'grip-released',group:'bc'},{kind:'grip-active',group:'dc'}]}]};
+ const out=dynamic.execute(s,plan);assert.ok(out.state.mechanics.bodies.find(x=>x.id==='c').velocityMps[0]<0);assert.ok(out.receipt.workUJ>0);
+ assert.equal(out.state.mechanics.grips.filter(g=>g.status==='active').length,4);
+ assert.deepEqual(v.audit(out.state).constituentG,[10000,10000,8000]);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const bad=structuredClone(plan);bad.nodes[1].primitive.manipulatorBody='c';assert.throws(()=>dynamic.execute(s,bad),/actual owned manipulator/);
+ assert.equal(JSON.stringify(s),snap);
+});
