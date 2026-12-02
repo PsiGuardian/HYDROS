@@ -56,3 +56,11 @@ export function previewOrganogenesisPartition(s,command){
  return copy({contractVersion:1,status:'admissible-preview',baseRevision:s.revision,command,receipt:out.receipt,observation:observeOrganogenesis(out.state,command.actor),committed:false});
 }
 export const organogenesisPort=Object.freeze({version:1,observe:observeOrganogenesis,previewPartition:previewOrganogenesisPartition});
+
+export function previewAdaptiveProposal(s,command){
+ req(command?.expectedRevision===s.revision&&['adapt-physiology','remodel-structural-link'].includes(command.kind)&&!s.journal.some(j=>j.id===command.id),'fresh adaptive native proposal required');
+ const out=pw.step(s,copy(command));
+ req(!out.retry,'fresh adaptive proposal required');
+ return copy({contractVersion:1,domain:'physiological-adaptation',status:'admissible-preview',baseRevision:s.revision,command,receipt:out.receipt,observation:observeOrganogenesis(out.state,command.actor),committed:false});
+}
+export const physiologicalAdaptationPort=Object.freeze({version:1,observe:(s,networkId)=>{pw.audit(s);return copy(observeVascularNetwork(s,networkId).adaptation??null);},preview:previewAdaptiveProposal});

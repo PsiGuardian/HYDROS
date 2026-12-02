@@ -5,7 +5,7 @@ const ppm=x=>Number.isSafeInteger(x)&&x>=0&&x<=MAX;
 const clamp=x=>Math.max(0,Math.min(MAX,x));
 export function validateRegulation(p){
  req(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['targetFillPPM','minConductancePPM','minHeadPPM','rebalanceRateUJPerS','adaptation'].includes(k))&&(p.rebalanceRateUJPerS===undefined||Number.isSafeInteger(p.rebalanceRateUJPerS)&&p.rebalanceRateUJPerS>0&&p.rebalanceRateUJPerS<=1e9)&&ppm(p.targetFillPPM)&&p.targetFillPPM>0&&p.targetFillPPM<MAX&&ppm(p.minConductancePPM)&&ppm(p.minHeadPPM),'regulation policy');
- if(p.adaptation!==undefined)validateAdaptation(p.adaptation);
+ if(p.adaptation!==undefined){const a=validateAdaptation(p.adaptation);req(p.targetFillPPM>=a.minTargetPPM&&p.targetFillPPM<=a.maxTargetPPM,'initial target outside adaptation envelope');}
  return p;
 }
 export function regionalPressureSignal(c,p){

@@ -323,5 +323,5 @@ export function adaptPhysiology(s,c){
  const reserved=(s.perfusion??[]).filter(r=>s.genesis.vascularPolicy.find(n=>n.id===r.networkId).actorId===a.id).flatMap(r=>r.regions).reduce((n,r)=>n+r.remainingUJ,0);
  req(a.workUJ-reserved>=q.workUJ,'unallocated adaptation work');
  a.workUJ-=q.workUJ;a.spentUJ+=q.workUJ;
- return {contractVersion:1,networkId:n.id,actorId:a.id,change:{kind:q.kind,id:q.id,beforePPM:q.beforePPM,afterPPM:q.afterPPM},sample:q.sample,workUJ:q.workUJ,physicalTimeDeltaS:0,materialDeltaG:0,model:'paid bounded calibration; no new material or nominal hydraulic capacity'};
+ return {contractVersion:1,networkId:n.id,actorId:a.id,change:{kind:q.kind,id:q.id,beforePPM:q.beforePPM,afterPPM:q.afterPPM},sample:q.sample,...(q.trigger?{trigger:q.trigger}:{}),workUJ:q.workUJ,physicalTimeDeltaS:0,materialDeltaG:0,model:'paid bounded calibration; no new material or nominal hydraulic capacity'};
 }

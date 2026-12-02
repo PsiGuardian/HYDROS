@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas,organogenesisPort as org,adaptationProposal} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas,organogenesisPort as org,adaptationProposal,physiologicalAdaptationPort as ada} from '../index.js';
 const z=[0,0,0],shape=g=>({kind:'box',halfM:[.05,.05+g*.00005,.05]});
 export function createPulsatioFixture({workUJ=1000000,headPa=1000}={}){
  const reg=new HydrosMaterials();for(const [id,density] of [['matrix',2000],['water',1000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -252,4 +252,36 @@ test('ADA-07: recursive multifocus ring partitions preserve focus identities, ph
  assert.deepEqual(pw.audit(s).constituentG,original.constituentG);
  assert.equal(original.workRemainingUJ-pw.audit(s).workRemainingUJ,after.ledger.pumpWorkUJ+after.ledger.handlingWorkUJ);
  assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('ADA-08/09/10: repeated witnessed external pulses, conservative recovery calibration and 64 native samples',()=>{
+ const cfg=structuredClone(regulatedFixture({field:true}).genesis);
+ cfg.vascularPolicy[0].pump.regulation.adaptation={windowSamples:4,stepPPM:100000,minTargetPPM:100000,maxTargetPPM:500000,initialConductancePPM:1000,workUJPer1000PPM:2};
+ let s=pw.create(cfg);const base=pw.audit(s),start=vas.observe(s,'ring').regulation.totalDeficitG;
+ for(let i=0;i<16;i++){
+  if(i===0||i===8)s=pw.step(s,cmd(s,'ada-pulse-'+i,'emit-psi-pulse',{originM:[0,.5,0],radiusM:.5,amplitudePPM:1000000,durationMs:500})).state;
+  const {a,c}=sample(s,i);s=pw.step(a,c).state;
+  if(i===7)assert.throws(()=>adaptationProposal(ada.observe(s,'ring'),'post-psi-conductance','ab'),/two witnessed external pulses/);
+ }
+ const memory=ada.observe(s,'ring'),external=structuredClone(s.perturbations),snap=JSON.stringify(s);
+ assert.deepEqual(memory.edges.find(e=>e.edgeId==='ab').observedPulseIds,['ada-pulse-0','ada-pulse-8']);
+ assert.equal(memory.totalSamples,16);assert.ok(memory.regions.find(r=>r.bodyId==='b').lifetimeExposedSamples>0);
+ const command=cmd(s,'ada-post-psi','adapt-physiology',{actor:'agent',networkId:'ring',adaptationKind:'post-psi-conductance',targetId:'ab'});
+ const preview=ada.preview(s,command);assert.equal(preview.committed,false);assert.equal(preview.receipt.result.trigger,'post-psi-recovery');assert.equal(JSON.stringify(s),snap);
+ const applied=pw.step(s,preview.command);assert.deepEqual(applied.receipt,preview.receipt);assert.equal(applied.receipt.result.workUJ,200);
+ s=applied.state;let control=JSON.parse(snap);
+ assert.throws(()=>ada.preview(s,command),/fresh adaptive native proposal/);
+ for(let i=16;i<64;i++){
+  for(const which of ['adapted','control']){
+   const state=which==='adapted'?s:control,{a,c}=sample(state,i),next=pw.step(a,c).state;
+   assert.deepEqual(pw.audit(next).constituentG,base.constituentG);
+   if(which==='adapted')s=next;else control=next;
+  }
+ }
+ const v=vas.observe(s,'ring'),unadapted=vas.observe(control,'ring');
+ assert.equal(v.ledger.samples,64);assert.ok(v.ledger.transportedG>unadapted.ledger.transportedG);
+ assert.ok(v.regulation.totalDeficitG<start&&v.regulation.totalDeficitG<unadapted.regulation.totalDeficitG);
+ assert.equal(v.adaptation.workUJ,200);
+ assert.equal(base.workRemainingUJ-pw.audit(s).workRemainingUJ,v.ledger.pumpWorkUJ+v.ledger.handlingWorkUJ+v.adaptation.workUJ);
+ assert.deepEqual(s.perturbations,external);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
 });
