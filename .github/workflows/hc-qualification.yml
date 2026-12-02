@@ -1,0 +1,20 @@
+name: HC common world qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'physical-world.js'
+      - 'world-locomotion.js'
+      - 'locomotio-event.js'
+      - 'tests/world-locomotion.test.js'
+      - '.github/workflows/hc-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/physical-world.test.js tests/world-locomotion.test.js

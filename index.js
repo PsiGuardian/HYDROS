@@ -113,3 +113,5 @@ export * from './coexistentia.js';
 export * from './multitudo.js';
 
 export * from './scala.js';
+
+export {observeMechanicalAnatomy} from './world-locomotion.js';
