@@ -1,0 +1,119 @@
+# HYDROS — Backlog après 1.1.0 CONTACT
+
+Base : tag v1.1.0, commit 8d496f91dce407841ceece52226e3d1e3fcb6f5d. Les primitives isolées sont stables dans leur domaine ; les ports avancés restent expérimentaux. Ce backlog opérationnel est dérivé des critères existants, sans renumérotation ni calendrier ARKHÉ. Les identifiants, priorités et regroupements sont des propositions de travail. Aucun item n’est déclaré achevé par la présence d’un prototype. P0 : blocage scientifique ou d’intégrité ; P1 : capacité nécessaire ; P2 : performance/outillage. Les critères sont des conditions d’acceptation à quantifier avant chaque livraison.
+
+## CONTACT — consolidation 1.1.x
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| C-01 | P0 | Détection continue des collisions (CCD), temps d’impact et sous-pas adaptatifs | Projectile rapide, obstacle mince, collisions rasantes ; aucun franchissement non signalé dans le domaine admis. |
+| C-02 | P0 | Manifolds persistants, contacts arête-arête et appariement des points | Contacts orientés, conservation du moment cinétique, continuité des forces et tests géométriques dégénérés. |
+| C-03 | P0 | Solveur de contraintes couplées : frottements statique/dynamique, restitution et réactions | Pente sous seuil de Coulomb, glissement au-delà, impacts multiples, résidus de complémentarité et d’énergie. |
+| C-04 | P0 | Convergence des empilements, basculements et corrections de pénétration | Charges, perturbations, raffinement du pas et des itérations ; correction numérique explicitement séparée. |
+| C-05 | P1 | Formes convexes génériques et tenseurs d’inertie physiques | Références analytiques puis formes non sphériques ; masse, centre de gravité et inertie cohérents. |
+
+## MANIPULATION — 1.2.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| M-01 | P0 | Contraintes dynamiques de préhension et attachement temporaire avec réactions réciproques | Maintien et lâcher sous gravité, surcharge, glissement et perte de prise. |
+| M-02 | P0 | Coupler forces/couples, manipulateur et corps au même temps physique | Travail réel, réactions et énergie mesurés ; aucun transport instantané déguisé. |
+| M-03 | P1 | Pousser, tirer, tourner, porter et déposer avec géométrie balayée | Obstacles mobiles, chemin bloqué, limites de portée et d’effort, refus atomique. |
+| M-04 | P1 | Contacts d’outil et autorité sur l’effort appliqué | Point d’application admissible, levier, couple maximal, absence d’effort à distance non déclaré. |
+
+## TERRAIN — 1.3.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| T-01 | P0 | Terrain volumique mutable et index spatial, identité des stocks locaux | Volumes occupés, matière finie, cohérence du relief après modification. |
+| T-02 | P0 | Excavation et dépôt conservatifs avec résistance et travail | Débit exact par constituant, géométrie modifiée, refus si accès, force ou réserve insuffisante. |
+| T-03 | P1 | Fragmentation du terrain, conversion stock/corps et remeshing | Masse, volume, centre de masse et inertie ; conservation et déchets explicites. |
+| T-04 | P1 | Relief, cavités, canaux et stabilité granulaire | Talus, bassin, remplissage, effondrement dans le modèle choisi ; limites de résolution. |
+
+## CONSTITUTIVE — 1.4.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| K-01 | P0 | Lois constitutives extensibles et versionnées avec provenance et domaine de calibration | Invariance au nom du matériau, refus des coefficients inconnus, incertitudes explicites. |
+| K-02 | P0 | Liaison matériau-mécanique : masse du liant, cohésion, cisaillement, compression, flexion | Inertie et gravité du liant comptées ; essais traction/cisaillement avec rupture. |
+| K-03 | P1 | Absorption, plasticité, compaction, adhérence, dissolution et séparation | Lois déclarées, transferts conservatifs, travail et propriétés résultantes vérifiés. |
+| K-04 | P1 | Évolution réversible/irréversible des propriétés et couplage humidité/température | Cycles de charge et séchage, pas de durcissement arbitraire par nom ou minuteur. |
+
+## HYDRAULICS — 1.5.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| H-01 | P0 | Surfaces libres, gravité et pression avec volumes finis et frontières évolutives | Hydrostatique, fronts mouillé/sec, non-négativité et convergence. |
+| H-02 | P1 | Récipients mobiles : collecte, remplissage, vidange, débordement et versement | Flux suivant géométrie et orientation, conservation de l’eau. |
+| H-03 | P1 | Canaux, bassins, écoulements et obstacles modifiés par TERRAIN | Changement de chemin d’écoulement après excavation, débits et pertes mesurés. |
+| H-04 | P1 | Infiltration spatiale et couplage sol-liquide | Pression, perméabilité, saturation, capillarité si modélisée ; bilan de masse et raffinement. |
+
+## THERMOPHASE — 1.6.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| P-01 | P0 | Enthalpie et température locales dans le domaine matériel unifié | Chaleur sensible et latente, échanges conservatifs, pas de double budget. |
+| P-02 | P0 | Cinétique de changement de phase et transport des phases | Fusion, solidification, évaporation, condensation ; masse de vapeur, énergie et domaine de pression. |
+| P-03 | P1 | Séchage, réhumidification et propriétés mécaniques évolutives | Liaisons actives réévaluées avec énergie stockée/rupture, sans minuterie arbitraire. |
+| P-04 | P1 | Couplage THERMOS/FLUIDS/STRUCTURE et validation thermique | Références analytiques, flux réciproques, convergence et résidus séparés. |
+
+## TOPOLOGY — 1.7.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| L-01 | P0 | Graphe dynamique des contacts et liaisons, contraintes à ancrages physiques | Attaches, pivots, glissières et articulations ; réactions et énergie. |
+| L-02 | P0 | Rupture, fragmentation et remeshing conservatifs | Fragments, déchets, moments et énergie de fracture ; aucune perte non déclarée. |
+| L-03 | P1 | Découpe, perforation, abrasion et compression avec outil et travail | Volume réellement retiré, copeaux/poussière, effort et énergie consommés. |
+| L-04 | P1 | Dégradation, renforcement, réparation et démontage financés | Stock débité, nouveaux paramètres mécaniques, rupture/réparation mesurables. |
+
+## MECHANISMS — 1.8.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| N-01 | P0 | Contraintes de rotation, axes, pivots et transmission dynamique | Réactions, couple, vitesse et travail ; comparaison analytique. |
+| N-02 | P1 | Leviers, roues et poulies comme assemblages de primitives | Rapports émergents de la géométrie, pas de recette de création. |
+| N-03 | P1 | Engrènement, chaînes de transmission, jeu et pertes | Couples transmis, frottement, glissement, surcharge et rupture. |
+| N-04 | P1 | Validation de mécanismes composés sous charge | Rendement, conservation et convergence sur références indépendantes. |
+
+## ADAPTIVE — 1.9.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| A-01 | P0 | Îlots de contraintes et activation locale des régions sollicitées | Différentiel contre calcul intégral ; interactions aux frontières conservées. |
+| A-02 | P0 | Sommeil/réveil de structures chargées avec borne d’erreur | Réveil sur charge, contact, changement thermique ou topologique ; pas de mouvement supprimé silencieusement. |
+| A-03 | P1 | Résolution adaptative, coarsening conservatif et compilation incrémentale | Raffinement dynamique, erreurs et invariants mesurés ; invalidation correcte. |
+| A-04 | P2 | Benchmarks CPU/RSS sur scènes denses et persistantes | Comparaison à précision égale, durée prolongée, percentiles, mémoire de pointe et profils mobiles. |
+
+## PHYSICAL WORLD — 2.0.0
+
+| ID | Priorité | Tâche restante | Critère de validation |
+|---|---|---|---|
+| W-01 | P0 | Unifier états, horloges, identités, inventaires et bilans énergétiques multiphysiques | Masse unique, échanges travail/chaleur, pertes et résidus distincts ; pas de double comptage. |
+| W-02 | P0 | Contrat public versionné : preview/commit, refus structurés, transactions et persistance durable | Concurrence, révisions, idempotence, interruption/reprise et rejet des snapshots falsifiés ou incohérents dans le modèle de confiance. |
+| W-03 | P0 | Scénario autonome complet excavation-eau-mélange-transport-liaison-empilement | Construction réellement séquentielle, aucune recette de mur ; masses et énergie vérifiables. |
+| W-04 | P0 | Charger, perturber, renforcer puis démonter la même structure | Stabilité et effondrement observés selon paramètres, matériaux récupérés et déchets comptés. |
+| W-05 | P0 | Audit indépendant, tests adversariaux, références et seuils d’erreur par solveur | Conservation, convergence, replay, refus, non-régression des ports historiques ; critères bloquants documentés. |
+| W-06 | P1 | SDK et validation des consommateurs via contrats injectés | COUPLING orchestre, MORPHOS représente, ZETA apprend ; aucune dépendance directe dans HYDROS. Migration et compatibilité vérifiées par responsables. |
+| W-07 | P1 | Livraisons stables intermédiaires et release 2.0.0 | Versionnement propre, CI, notes de migration, mesures et tag seulement après satisfaction des critères. |
+
+## Travaux transversaux
+
+- [ ] X-1 (P0) : Séparer données mesurées, estimées et conventions fictives ; définir unités SI et budgets normalisés sans conversion implicite.
+- [ ] X-2 (P0) : Définir pour chaque opérateur limites numériques, contrats de refus, provenance, tolérances et témoins de conservation.
+- [ ] X-3 (P0) : Tester contre solutions analytiques, références indépendantes, cas adversariaux et raffinement ; envisager certification formelle des invariants discrets sans prétendre certifier tous les solveurs.
+- [ ] X-4 (P1) : Documenter les schémas publics, exemples headless et migration ; vérifier les versions des consommateurs avec leur responsable.
+- [ ] X-5 (P2) : Automatiser rapports reproductibles, profils CPU/mémoire et suivi des régressions.
+
+## Axe physiologique indépendant à préserver et poursuivre
+
+- [ ] BIO-1 (P0) : RESILIENTIA : auditer et consolider transport régional, coûts de compensation, conservation et stabilité des cycles contractiles.
+- [ ] BIO-2 (P0) : AETAS : dégradation et réparation locales financées, bilan matière-énergie et rétroactions circulation/intégrité.
+- [ ] BIO-3 (P1) : OECONOMIA : ressources finies et prélèvements/consommation via les contrats physiques, sans duplication de stocks.
+- [ ] BIO-4 (P1) : Régimes viables conditionnels sans échéance d’âge imposée ; séparation de la physique fictive et des affirmations biomédicales.
+- [ ] BIO-5 (P0) : Tests de non-régression des ports physiologiques et contrats historiques à chaque livraison.
+
+## Ordonnancement
+
+CONTACT → MANIPULATION → TERRAIN et CONSTITUTIVE → HYDRAULICS et THERMOPHASE → TOPOLOGY → MECHANISMS → ADAPTIVE → PHYSICAL WORLD. Les premières liaisons et le banc d’essai intégré évoluent en parallèle ; la performance et les tests commencent dès CONTACT. Les tâches physiologiques sont un axe distinct, sans changement de leur feuille de route. Les jalons intermédiaires ne sont pas validés par un simple changement de numéro. Aucun délai calendaire n’est affirmé.
+
+Total : 44 tâches de jalons, 5 transversales et 5 physiologiques. Publication directe sur main, incréments contrôlés et tests avant release stable. Aucun code ni version modifié par ce document.

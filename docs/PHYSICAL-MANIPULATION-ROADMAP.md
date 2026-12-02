@@ -59,3 +59,6 @@ See [candidate validation record](PHYSICAL-CANDIDATE-VALIDATION.md) for measured
 
 ## Stable distribution 1.1.0
 See [release scope](RELEASE-1.1.0.md). CONTACT primitives are released within their bounded contract; advanced physical-world ports remain experimental. This does not close the general CONTACT research gates or subsequent 1.2–2.0 milestone gates.
+
+## Backlog après 1.1.0
+Voir [PHYSICAL-BACKLOG.md](PHYSICAL-BACKLOG.md) pour les tâches restantes, priorités et critères d’acceptation.
