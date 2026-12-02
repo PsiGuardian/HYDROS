@@ -37,7 +37,12 @@ export function exposureAt(s,positionM){
  const p=s.genesis.perturbatioPolicy,t=s.mechanics.timeS;
  let exposurePPM=0;const pulseIds=[];
  for(const x of s.perturbations.pulses){
-  const d=Math.hypot(...positionM.map((v,i)=>v-x.originM[i]));
+  const measuredDistance=Math.hypot(...positionM.map((v,i)=>v-x.originM[i]));
+  // Treat representationally coincident centres as the same point. An
+  // inverse native partition can differ by one ulp; without this bounded
+  // origin-only rule the arrival discontinuity at t=issuedTimeS is spurious.
+  const coincidenceM=Math.min(1e-10,4*Number.EPSILON*Math.max(1,...positionM.map(Math.abs),...x.originM.map(Math.abs)));
+  const d=measuredDistance<=coincidenceM?0:measuredDistance;
   const age=t-x.issuedTimeS-d/p.propagationMps;
   if(d>=x.radiusM||age<0||age>=x.durationMs/1000)continue;
   const e=Math.max(0,Math.floor(x.amplitudePPM*(1-d/x.radiusM)*(1-age/(x.durationMs/1000))));
