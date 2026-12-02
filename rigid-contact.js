@@ -68,3 +68,63 @@ export function rigidFreeStep(body,durationS,gravityMps2=[0,0,0]){
  normalize(next);return {body:next,rotationalEnergyDriftJ:.5*(dot(b.angularMomentum,omega(next))-dot(b.angularMomentum,w))};
 }
 export const rigidContactPort=Object.freeze({version:1,geometry:rigidGeometry,inertia:rigidInertia,impact:rigidImpact,freeStep:rigidFreeStep});
+
+// Multi-point face contact for oriented cuboids. Clip incident face against reference side planes.
+// Edge/edge and sphere pairs retain the documented single-point approximation.
+function clipPolygon(poly,n,d){
+ const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=dot(a,n)-d,db=dot(b,n)-d;
+ if(da<=0)out.push(a);if((da<0&&db>0)||(da>0&&db<0))out.push(add(a,mul(sub(b,a),da/(da-db))));}return out;
+}
+function manifold(a,b){
+ const c=geometry(a,b);if(!c)return [];
+ if(a.shape.kind!=='box'||b.shape.kind!=='box')return [c];
+ const aa=axes.map(v=>rotate(a.orientation,v)),bb=axes.map(v=>rotate(b.orientation,v));
+ const alignment=ax=>Math.max(...ax.map(x=>Math.abs(dot(x,c.normal))));
+ const al=alignment(aa),bl=alignment(bb);if(Math.max(al,bl)<1-1e-8)return [c];
+ const flipped=bl>al+1e-10,ref=flipped?b:a,inc=flipped?a:b,ra=flipped?bb:aa,ia=flipped?aa:bb,n=flipped?mul(c.normal,-1):c.normal;
+ const k=ra.map(x=>Math.abs(dot(x,n))).indexOf(Math.max(...ra.map(x=>Math.abs(dot(x,n)))));
+ const l=ia.map(x=>Math.abs(dot(x,n))).indexOf(Math.max(...ia.map(x=>Math.abs(dot(x,n)))));
+ const face=add(ref.positionM,mul(ra[k],Math.sign(dot(ra[k],n))*ref.shape.halfM[k]));
+ const centre=add(inc.positionM,mul(ia[l],-Math.sign(dot(ia[l],n))*inc.shape.halfM[l]));
+ const u=(l+1)%3,v=(l+2)%3;
+ let poly=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>add(centre,add(mul(ia[u],x*inc.shape.halfM[u]),mul(ia[v],y*inc.shape.halfM[v]))));
+ for(let j=0;j<3;j++)if(j!==k)for(const sign of [-1,1]){const m=mul(ra[j],sign);poly=clipPolygon(poly,m,dot(ref.positionM,m)+ref.shape.halfM[j]);}
+ const out=[];for(const p of poly){const depth=-dot(sub(p,face),n);if(depth>=-1e-10){const pointM=add(p,mul(n,Math.max(0,depth)*.5));if(!out.some(x=>norm(sub(x.pointM,pointM))<1e-9))out.push({normal:c.normal,depthM:Math.max(0,depth),pointM});}}
+ return out.length?out:[c];
+}
+export function rigidManifold(a,b){a=normalize(a);b=normalize(b);check(a.id!==b.id,'duplicate');return manifold(a,b);}
+function aabb(b){const h=axes.map(n=>radius(b,n));return {lo:sub(b.positionM,h),hi:add(b.positionM,h)};}
+function worldPairs(bs,charge){const order=bs.map((b,i)=>({i,...aabb(b)})).sort((a,b)=>a.lo[0]-b.lo[0]||a.i-b.i);const out=[];
+ for(let i=0;i<order.length;i++)for(let j=i+1;j<order.length;j++){charge(1);const a=order[i],b=order[j];if(b.lo[0]>a.hi[0])break;if(bs[a.i].fixed&&bs[b.i].fixed)continue;if([1,2].every(k=>a.lo[k]<=b.hi[k]&&b.lo[k]<=a.hi[k])){check(out.length<100000,'pair cap');out.push([Math.min(a.i,b.i),Math.max(a.i,b.i)]);}}
+ return out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);}
+function worldBody(b){const x=normalize(b);check(num(b.friction,0,2)&&num(b.restitution,0,1),'coefficients');return {...x,friction:b.friction,restitution:b.restitution};}
+export function createRigidWorld(config){check(config&&Array.isArray(config.bodies)&&config.bodies.length<=2048&&vec(config.gravityMps2,3,-100,100),'world');const bodies=Array.from(config.bodies,worldBody);check(new Set(bodies.map(b=>b.id)).size===bodies.length,'duplicate');return {version:1,timeS:0,gravityMps2:config.gravityMps2.slice(),bodies};}
+function totalEnergy(bs,g){return bs.reduce((s,b)=>s+energy(b)-(b.fixed?0:b.massKg*dot(g,b.positionM)),0);}
+export function stepRigidWorld(state,{durationS,substeps=1,iterations=24,maxDepthFraction=.1,slopM=1e-6}={}){
+ check(state?.version===1&&num(state.timeS,0,1e9),'state');const s=createRigidWorld(state);
+ check(num(durationS,1e-6,1)&&Number.isInteger(substeps)&&substeps>=1&&substeps<=512&&Number.isInteger(iterations)&&iterations>=1&&iterations<=64&&num(maxDepthFraction,.001,.2)&&num(slopM,0,.001),'options');
+ const h=durationS/substeps;check(h>=1e-8&&state.timeS+durationS>state.timeS&&state.timeS+durationS<=1e9,'clock');
+ let work=0,points=0,peakDepthM=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0,maxClosingMps=0;
+ const charge=n=>{work+=n;check(work<=20000000,'work cap');};
+ const before=totalEnergy(s.bodies,s.gravityMps2),size=b=>b.shape.kind==='sphere'?b.shape.radiusM:Math.min(...b.shape.halfM);
+ const smallest=Math.min(...s.bodies.map(size));
+ for(let k=0;k<substeps;k++){
+  charge(s.bodies.length);const start=totalEnergy(s.bodies,s.gravityMps2);
+  s.bodies=s.bodies.map(b=>{if(b.fixed)return b;const extent=b.shape.kind==='sphere'?b.shape.radiusM:norm(b.shape.halfM);check((norm(b.velocityMps)+norm(s.gravityMps2)*h+norm(omega(b))*extent)*h<=.1*smallest,'travel guard');const r=rigidFreeStep(b,h,s.gravityMps2);return {...r.body,friction:b.friction,restitution:b.restitution};});
+  freeDriftJ+=totalEnergy(s.bodies,s.gravityMps2)-start;
+  const cs=[],pairs=worldPairs(s.bodies,charge);
+  for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j];for(const c of manifold(a,b)){check(c.depthM<=maxDepthFraction*Math.min(size(a),size(b)),'penetration guard');peakDepthM=Math.max(peakDepthM,c.depthM);const ra=sub(c.pointM,a.positionM),rb=sub(c.pointM,b.positionM),vn=dot(relative(a,b,ra,rb),c.normal);cs.push({i,j,...c,ra,rb,target:vn<-.1?-Math.min(a.restitution,b.restitution)*vn:0,jn:0,jt:zero(),mu:Math.sqrt(a.friction*b.friction)});}}
+  points+=cs.length;const ke=totalEnergy(s.bodies,s.gravityMps2);
+  for(let iter=0;iter<iterations;iter++)for(const c of cs){charge(1);let a=s.bodies[c.i],b=s.bodies[c.j];const {ra,rb,normal:n}=c;
+   let v=relative(a,b,ra,rb);const next=Math.max(0,c.jn+(c.target-dot(v,n))/effective(a,b,ra,rb,n)),j=mul(n,next-c.jn);c.jn=next;a=apply(a,ra,mul(j,-1));b=apply(b,rb,j);
+   v=relative(a,b,ra,rb);const t=sub(v,mul(n,dot(v,n))),speed=norm(t);let jt=c.jt;if(speed>1e-14){const u=unit(t);jt=sub(jt,mul(u,speed/effective(a,b,ra,rb,u)));}const cap=c.mu*c.jn,l=norm(jt);if(l>cap)jt=mul(jt,cap/l);const dj=sub(jt,c.jt);c.jt=jt;a=apply(a,ra,mul(dj,-1));b=apply(b,rb,dj);s.bodies[c.i]=a;s.bodies[c.j]=b;
+  }
+  impulseChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-ke;
+  for(const c of cs){const a=s.bodies[c.i],b=s.bodies[c.j];maxClosingMps=Math.max(maxClosingMps,-dot(relative(a,b,c.ra,c.rb),c.normal));}
+  const pe=totalEnergy(s.bodies,s.gravityMps2);
+  for(const [i,j] of pairs){charge(16);const a=s.bodies[i],b=s.bodies[j],c=geometry(a,b);if(!c)continue;const wa=a.fixed?0:1/a.massKg,wb=b.fixed?0:1/b.massKg,d=.8*Math.max(0,c.depthM-slopM)/(wa+wb);a.positionM=sub(a.positionM,mul(c.normal,d*wa));b.positionM=add(b.positionM,mul(c.normal,d*wb));}
+  projectionChangeJ+=totalEnergy(s.bodies,s.gravityMps2)-pe;s.bodies=s.bodies.map(worldBody);
+ }
+ s.timeS=state.timeS+durationS;const after=totalEnergy(s.bodies,s.gravityMps2);return {state:s,report:{beforeJ:before,afterJ:after,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:after-before-freeDriftJ-impulseChangeJ-projectionChangeJ,peakDepthM,maxClosingMps,points,work}};
+}
+export const orientedWorldPort=Object.freeze({version:1,create:createRigidWorld,step:stepRigidWorld,manifold:rigidManifold});

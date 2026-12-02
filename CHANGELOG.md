@@ -10,3 +10,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - CONTACT world candidate: deterministic broadphase, discrete gravity, sphere and rotation-locked box contacts, iterative friction, supported stack tests and sparse benchmark. General rotational geometry and stable release remain open.
 
 - Oriented rigid primitives candidate: quaternion pose, world inertia tensor, SAT box geometry, sphere/box contact, angular impulse and guarded free rotation. Existing world port unchanged.
+
+- Oriented multicorps candidate: clipped cuboid face contacts, free rotation, spatial broadphase, sequential contact constraints and overhang experiment.

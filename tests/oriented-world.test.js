@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {orientedWorldPort as p} from '../index.js';
+const b=(id,positionM,extra={})=>({id,positionM,fixed:false,massKg:1,velocityMps:[0,0,0],angularMomentum:[0,0,0],orientation:[1,0,0,0],shape:{kind:'box',halfM:[.5,.5,.5]},friction:.5,restitution:0,...extra});
+const floor=b('floor',[0,-.5,0],{fixed:true,shape:{kind:'box',halfM:[5,.5,5]}});
+test('oriented world: four clipped face points',()=>{const c=p.manifold(floor,b('a',[0,.499,0]));assert.equal(c.length,4);for(const x of c)assert.ok(Math.abs(x.depthM-.001)<1e-9);});
+test('oriented world: free fall and replay',()=>{const s=p.create({gravityMps2:[0,-10,0],bodies:[b('a',[0,5,0])]});const x=p.step(s,{durationS:.1,substeps:10});assert.ok(Math.abs(x.state.bodies[0].positionM[1]-4.95)<1e-9);assert.deepEqual(x,p.step(s,{durationS:.1,substeps:10}));assert.equal(s.timeS,0);});
+test('oriented world: supported centered block with free rotation',()=>{let s=p.create({gravityMps2:[0,-9.81,0],bodies:[floor,b('a',[0,.5,0])]});for(let i=0;i<50;i++){const r=p.step(s,{durationS:.01,substeps:2,iterations:32});assert.ok(Math.abs(r.report.closureJ)<1e-8);s=r.state;}assert.ok(Math.abs(s.bodies[1].positionM[1]-.5)<.01);assert.ok(Math.abs(s.bodies[1].velocityMps[1])<.01);});
+test('oriented world: unsupported overhang develops rotation',()=>{let s=p.create({gravityMps2:[0,-9.81,0],bodies:[b('support',[0,-.5,0],{fixed:true}),b('a',[.7,.5,0])]});for(let i=0;i<10;i++)s=p.step(s,{durationS:.005,iterations:32}).state;assert.ok(Math.abs(s.bodies[1].angularMomentum[2])>.001);});
+test('oriented world: invalid travel rollback',()=>{const s=p.create({gravityMps2:[0,0,0],bodies:[b('a',[0,0,0],{velocityMps:[10,0,0]})]});const snap=JSON.stringify(s);assert.throws(()=>p.step(s,{durationS:1}),/guard/);assert.equal(JSON.stringify(s),snap);});
