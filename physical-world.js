@@ -1,5 +1,5 @@
 import {splitAnatomicalBody,mergeAnatomicalBodies} from './transfiguratio.js';
-import {partitionFaceWithinRoundoff} from './differentiatio.js';
+import {partitionFaceWithinRoundoff,partitionBox} from './differentiatio.js';
 import {commonBoxAnchorMigration} from './physiologia.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
@@ -257,6 +257,57 @@ function restituteRestingMaterial(s,c){
 }
 // Restricted remesh of a separated, resting unowned stock. No constitutive
 // transformation or manufacturing energy is claimed by this representation operation.
+// FABRICATIO: the stock is the mass authority, not a second inventory.
+function fabricationDebit(s,a,grams){
+ const workUJ=grams*s.matter.handlingUJPerG;
+ const reserved=(s.perfusion??[]).filter(r=>s.genesis.vascularPolicy.find(n=>n.id===r.networkId).actorId===a.id).flatMap(r=>r.regions).reduce((n,r)=>n+r.remainingUJ,0);
+ req(nat(workUJ,1e15)&&workUJ>0&&workUJ<=a.workUJ-reserved,'fabrication work budget');
+ a.workUJ-=workUJ;a.spentUJ+=workUJ;return workUJ;
+}
+function solidFreeStock(s,x){
+ return x.kind==='bulk'&&x.porosity===0&&mass(x)>0&&x.grams.every(g=>!g[1]&&!g[2])&&!bondedSlot(s,x.id)&&!(s.genesis.fuelPolicy??[]).some(n=>n.sourceBodyId===x.id);
+}
+function fabricationMaterialize(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','slotId','shape','orientation','friction','restitution'].includes(k)),'materialize declaration');
+ const a=actor(s,c.actor),x=slot(s,c.slotId);
+ req(solidFreeStock(s,x)&&!mapped(s,x.id)&&!s.mechanics.bodies.some(b=>b.id===x.id)&&s.mechanics.bodies.length<128,'unmapped solid stock required');access(a,x);
+ req(c.shape&&['box','sphere','convex'].includes(c.shape.kind),'materialized shape');
+ const volume=shapeVolume(c.shape),expected=matter.observe(s.matter,x.id).solidM3;
+ req(Number.isFinite(volume)&&Math.abs(volume-expected)<=1e-8*Math.max(volume,expected),'materialized shape volume');
+ const b=cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:[{id:x.id,shape:c.shape,positionM:x.positionM,massKg:mass(x),fixed:false,orientation:c.orientation??[1,0,0,0],velocityMps:[0,0,0],angularMomentum:[0,0,0],friction:c.friction??.5,restitution:c.restitution??0}],actuators:[]}).bodies[0];
+ for(const other of s.mechanics.bodies)req(convexWorldManifold(b,other).every(p=>p.depthM<=.0001),'materialize penetration');
+ const workUJ=fabricationDebit(s,a,x.grams.flat().reduce((n,g)=>n+g,0));
+ s.mechanics.bodies.push(b);s.mappedIds.push(x.id);
+ return {contractVersion:1,bodyId:b.id,slotId:x.id,massKg:b.massKg,volumeM3:volume,workUJ,mechanicalPotentialIntroducedJ:-b.massKg*dot(s.mechanics.gravityMps2,b.positionM),model:'representation of existing stationary solid stock; handling tariff, not shaping chemistry'};
+}
+function fabricationCut(s,c){
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','axis','partitionRatio','toolBodyId','gripGroup'].includes(k))&&id(c.newBodyId)&&[0,1,2].includes(c.axis),'cut declaration');
+ const a=actor(s,c.actor),b=body(s,c.bodyId),x=slot(s,b.id),tool=body(s,c.toolBodyId);
+ req(mapped(s,b.id)&&solidFreeStock(s,x)&&!actorForBody(s,b.id)&&!b.fixed&&b.shape.kind==='box'&&JSON.stringify(b.orientation)==='[1,0,0,0]'&&zero(b.velocityMps)&&zero(b.angularMomentum)&&!s.links.some(l=>l.a===b.id||l.b===b.id)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id),'resting unowned unconstrained solid box required');
+ req(tool.id!==b.id&&mapped(s,tool.id)&&!actorForBody(s,tool.id)&&zero(tool.velocityMps)&&zero(tool.angularMomentum),'resting material tool required');
+ const gs=s.mechanics.grips.filter(g=>g.group===c.gripGroup);
+ req(gs.length&&gs.every(g=>g.status==='active'&&g.b===tool.id&&actorOwnsBody(s,a.id,g.a)),'active owned tool grip required');access(a,b,tool);
+ req(!s.matter.slots.some(y=>y.id===c.newBodyId)&&!s.mechanics.bodies.some(y=>y.id===c.newBodyId)&&!s.journal.some(j=>j.receipt.kind==='cut-solid-body'&&j.receipt.result.newBodyId===c.newBodyId)&&s.mechanics.bodies.length<128,'fresh cut fragment identity');
+ const p=partitionBox(b.positionM,b.shape.halfM,c.axis,c.partitionRatio);
+ const planeM=b.positionM[c.axis]-b.shape.halfM[c.axis]+2*p.leftHalf[c.axis];
+ const points=convexWorldManifold(tool,b);
+ req(points.length&&points.every(q=>q.depthM<=.0001)&&Math.min(...points.map(q=>q.pointM[c.axis]))<=planeM+1e-10&&Math.max(...points.map(q=>q.pointM[c.axis]))>=planeM-1e-10,'tool contact intersects cut plane');
+ access(a,...points.map(q=>({positionM:q.pointM})));
+ const before=matter.audit(s.matter),op=matter.step(s.matter,{id:c.id,kind:'split-bulk',expectedRevision:s.matter.revision,actor:a.id,slot:b.id,otherId:c.newBodyId,positionM:p.left,otherPositionM:p.right,partitionRatio:c.partitionRatio});
+ req(!op.retry,'unexpected matter retry');s.matter=op.state;
+ const make=(id,halfM,positionM)=>cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:[{...b,id,shape:{kind:'box',halfM},positionM,massKg:mass(slot(s,id))}],actuators:[]}).bodies[0];
+ const fragments=[make(b.id,p.leftHalf,p.left),make(c.newBodyId,p.rightHalf,p.right)];
+ const afterBodies=s.mechanics.bodies.filter(y=>y.id!==b.id);
+ for(const f of fragments)for(const y of [...afterBodies,...fragments])if(f.id!==y.id)req(convexWorldManifold(f,y).every(q=>q.depthM<=.0001),'cut penetration');
+ req(fragments.reduce((n,f)=>n+f.massKg,0)===b.massKg||Math.abs(fragments.reduce((n,f)=>n+f.massKg,0)-b.massKg)<1e-10,'cut mass closure');
+ const moment=fragments.reduce((n,f)=>add(n,mul(f.positionM,f.massKg)),[0,0,0]),residual=norm(sub(moment,mul(b.positionM,b.massKg)));
+ req(residual<=1e-9*Math.max(1,b.massKg,norm(moment)),'cut first moment closure');
+ s.mechanics.bodies=s.mechanics.bodies.map(y=>y.id===b.id?fragments[0]:y);s.mechanics.bodies.push(fragments[1]);s.mappedIds.push(c.newBodyId);
+ const workUJ=fabricationDebit(s,actor(s,c.actor),Math.round(b.massKg*1000));
+ req(JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(before.constituentG),'cut constituent closure');
+ return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,axis:c.axis,partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,model:'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
+}
+
 function remeshRestingBody(s,c){
  req(s.version===5,'cinematica world required');const a=actor(s,c.actor),b=body(s,c.body),x=slot(s,b.id);
  req(mapped(s,b.id)&&!actorForBody(s,b.id)&&zero(b.velocityMps)&&zero(b.angularMomentum)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id)&&!active(s,b.id),'resting unowned unconstrained stock required');access(a,b);
@@ -482,6 +533,8 @@ function stepWorld(state,command){
  else if(command.kind==='create-actor')r=createFundedActor(s,command);
  else if(command.kind==='admit-anatomy')r=admitAnatomy(s,command);
  else if(command.kind==='release-anatomy')r=releaseAnatomy(s,command);
+ else if(command.kind==='materialize-solid-stock')r=fabricationMaterialize(s,command);
+ else if(command.kind==='cut-solid-body')r=fabricationCut(s,command);
  else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
  else if(command.kind==='grow-anatomy')r=growRestingAnatomy(s,command);
  else if(command.kind==='grow-articulated-anatomy')r=growRestingAnatomy(s,command,true);

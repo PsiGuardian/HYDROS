@@ -8,7 +8,7 @@ const nat=x=>Number.isSafeInteger(x)&&x>=0;
 const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x);
 const keys=(x,allowed)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>allowed.includes(k));
-const kinds=new Set(['set-locomotion-intent','advance','constrain','release-constraint','attach-joint','detach-joint','attach','funded-bond','detach','matter','admit-anatomy','release-anatomy','remesh-resting-body','grow-anatomy','grow-articulated-anatomy','split-anatomical-body','merge-anatomical-bodies','transfer-body-material','circulate-material','repair-tissue','restore-structural-link','remodel-structural-link','adapt-physiology','allocate-functional-work','allocate-regional-work']);
+const kinds=new Set(['set-locomotion-intent','advance','constrain','release-constraint','attach-joint','detach-joint','attach','funded-bond','detach','matter','materialize-solid-stock','cut-solid-body','admit-anatomy','release-anatomy','remesh-resting-body','grow-anatomy','grow-articulated-anatomy','split-anatomical-body','merge-anatomical-bodies','transfer-body-material','circulate-material','repair-tissue','restore-structural-link','remodel-structural-link','adapt-physiology','allocate-functional-work','allocate-regional-work']);
 function body(s,id){return s.mechanics.bodies.find(b=>b.id===id);}
 function checkWitness(before,after,q,receipt,command,required=true){
  req(q&&typeof q.kind==='string','witness declaration');

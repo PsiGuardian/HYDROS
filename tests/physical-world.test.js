@@ -301,3 +301,25 @@ test('PRX-08: two independent actors jointly move one material load with separat
  assert.equal(praxis.compare([{id:'native',world:s}],poor).results[0].status,'refused');
  assert.equal(JSON.stringify(s),snap);
 });
+
+test('FAB-01/02/03: materialize existing stock and recursively cut with a held physical tool and exact native debit',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s),base=v.audit(s);
+ const step=(s,id,kind,args)=>v.step(s,{id,kind,expectedRevision:s.revision,...args});
+ const m=step(s,'fab-stock','materialize-solid-stock',{actor:'agent',slotId:'blank',shape:{kind:'box',halfM:[.05,.05,.05]}});
+ assert.equal(m.receipt.result.workUJ,20000);
+ const g=step(m.state,'fab-grip','constrain',{actor:'agent',body:'b',group:'fab-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ const cut=(s,id,bodyId,newBodyId,axis,ratio)=>step(s,id,'cut-solid-body',{actor:'agent',bodyId,newBodyId,axis,partitionRatio:ratio,toolBodyId:'b',gripGroup:'fab-tool'});
+ const first=cut(g.state,'fab-cut','blank','piece',0,{numerator:1,denominator:2});
+ const second=cut(first.state,'fab-cut-again','piece','tip',2,{numerator:1,denominator:2});
+ const out=second.state;
+ assert.deepEqual(['blank','piece','tip'].map(id=>out.matter.slots.find(x=>x.id===id).grams[2][0]),[1000,500,500]);
+ assert.deepEqual(['blank','piece','tip'].map(id=>out.mechanics.bodies.find(x=>x.id===id).massKg),[1,.5,.5]);
+ assert.equal(first.receipt.result.workUJ,20000);assert.equal(second.receipt.result.workUJ,10000);
+ assert.deepEqual(v.audit(out).constituentG,base.constituentG);assert.equal(base.workRemainingUJ-v.audit(out).workRemainingUJ,50000);
+ assert.equal(JSON.stringify(s),snap);assert.deepEqual(v.restore(v.checkpoint(out)),out);
+ assert.throws(()=>cut(m.state,'no-grip','blank','refused',0,{numerator:1,denominator:2}),/active owned tool grip/);
+ assert.throws(()=>cut(g.state,'fraction','blank','refused',0,{numerator:1,denominator:3}),/nonintegral homogeneous partition/);
+ const retry=v.step(out,JSON.parse(out.journal.at(-1).command));assert.ok(retry.retry);assert.deepEqual(retry.state,out);
+});
