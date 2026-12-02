@@ -174,12 +174,14 @@ test('EXE-04: compose native locomotor intent, shared-world gait samples and sto
  const start=pw.step(s,{id:'exe-gait-bind',kind:'bind-locomotion',expectedRevision:s.revision,actor:'agent',profile,config}).state;
  const plan={version:1,id:'exe-gait',expectedRevision:start.revision,maxDurationS:profile.sampleS*2,budgets:[{actorId:'agent',maxWorkUJ:start.matter.actors[0].workUJ}],stages:[
  {command:{id:'exe-move',kind:'set-locomotion-intent',actor:'agent',intent:{kind:'move',directionXYZ:[1,0,0]}}},
- {command:{...advance,id:'exe-tick-1'}},{command:{...advance,id:'exe-tick-2'}},
+ {command:{...advance,id:'exe-tick-1'},witnesses:[{kind:'locomotion-sample',actorId:'agent',intentId:'exe-move'}]},{command:{...advance,id:'exe-tick-2'},witnesses:[{kind:'locomotion-sample',actorId:'agent',intentId:'exe-move'}]},
  {command:{id:'exe-stop',kind:'set-locomotion-intent',actor:'agent',intent:{kind:'stop'}}}]};
  const out=composition.execute(start,plan);assert.equal(out.state.locomotion[0].controller.event.tick,2);
  assert.equal(out.receipt.stages[1].receipt.result.locomotion[0].intentId,'exe-move');
  assert.equal(out.receipt.stages[2].receipt.result.locomotion[0].intentId,'exe-move');
  assert.equal(out.state.locomotion[0].intention.kind,'stop');
+ const bad=structuredClone(plan);bad.stages[3].witnesses=[{kind:'locomotion-held',actorId:'agent',intentId:'exe-stop'}];
+ assert.throws(()=>composition.execute(start,bad),/unmet physical witness locomotion-held/);
  assert.equal(out.receipt.workUJ,pw.audit(start).workRemainingUJ-pw.audit(out.state).workRemainingUJ);
  assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
 });

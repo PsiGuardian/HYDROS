@@ -119,7 +119,7 @@ test('EXE-01/02/03: compose native grip, funded displacement and release with ac
  const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
  const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
  const plan={version:1,id:'compose',expectedRevision:s.revision,maxDurationS:.01,budgets:[{actorId:'agent',maxWorkUJ:100000}],stages:[
-  {command:{id:'compose-grip',kind:'constrain',actor:'agent',body:'b',group:'g',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},witnesses:[{kind:'grip-active',group:'g'}]},
+  {command:{id:'compose-grip',kind:'constrain',actor:'agent',body:'b',group:'g',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02},witnesses:[{kind:'contact',a:'a',b:'b',minPoints:3,maxDepthM:.0001},{kind:'grip-active',group:'g'}]},
   {command:{id:'compose-motion',kind:'advance',durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,10,0],torqueNm:[0,.01,0]}]},witnesses:[{kind:'grip-active',group:'g'},{kind:'body-displacement',bodyId:'b',directionXYZ:[0,1,0],minM:1e-8}]},
   {command:{id:'compose-release',kind:'release-constraint',actor:'agent',group:'g'},witnesses:[{kind:'grip-released',group:'g'}]}
  ]};

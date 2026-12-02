@@ -1,6 +1,7 @@
 // EXSECUTIO v1: bounded, atomic composition of native PHYSICAL WORLD v5 operations.
 // A composition is a client transaction envelope, not another physical solver.
 import {cinematicaPhysicalWorldPort as pw} from './physical-world.js';
+import {convexWorldManifold} from './rigid-contact.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS EXSECUTIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
@@ -9,7 +10,7 @@ const id=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x);
 const keys=(x,allowed)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>allowed.includes(k));
 const kinds=new Set(['set-locomotion-intent','advance','constrain','release-constraint','attach-joint','detach-joint','attach','bond','detach','admit-anatomy','release-anatomy','remesh-resting-body','grow-anatomy','grow-articulated-anatomy','split-anatomical-body','merge-anatomical-bodies','transfer-body-material','circulate-material','repair-tissue','restore-structural-link','remodel-structural-link','adapt-physiology','allocate-functional-work','allocate-regional-work']);
 function body(s,id){return s.mechanics.bodies.find(b=>b.id===id);}
-function checkWitness(before,after,q){
+function checkWitness(before,after,q,receipt){
  req(q&&typeof q.kind==='string','witness declaration');
  const simple=(field,collection,predicate)=>{req(keys(q,['kind',field])&&id(q[field]),'witness identity');return collection.some(x=>predicate(x));};
  let passed=false,measured=null;
@@ -25,6 +26,30 @@ function checkWitness(before,after,q){
    const gs=after.mechanics.grips.filter(g=>g.group===q.group);
    measured=gs.map(g=>({id:g.id,status:g.status}));
    passed=gs.length>0&&gs.every(g=>g.status===(q.kind==='grip-active'?'active':'released'));break;
+  }
+  case 'contact':{
+   req(keys(q,['kind','a','b','minPoints','maxDepthM'])&&id(q.a)&&id(q.b)&&q.a!==q.b&&Number.isInteger(q.minPoints)&&q.minPoints>=1&&q.minPoints<=4&&num(q.maxDepthM,0,.1),'contact witness');
+   const a=body(after,q.a),b=body(after,q.b);if(!a||!b)break;
+   const pts=convexWorldManifold(a,b);measured={points:pts.length,maxDepthM:pts.length?Math.max(...pts.map(p=>p.depthM)):null};
+   passed=pts.length>=q.minPoints&&pts.every(p=>Number.isFinite(p.depthM)&&p.depthM<=q.maxDepthM);break;
+  }
+  case 'material-transfer':{
+   req(keys(q,['kind','from','to','constituent','phase','grams'])&&id(q.from)&&id(q.to)&&q.from!==q.to&&nat(q.constituent)&&['solid','liquid','gas'].includes(q.phase)&&nat(q.grams)&&q.grams>0,'material transfer witness');
+   const phase=['solid','liquid','gas'].indexOf(q.phase),stock=(s,id)=>s.matter.slots.find(x=>x.id===id)?.grams[q.constituent]?.[phase];
+   const a=stock(before,q.from),b=stock(before,q.to),c=stock(after,q.from),d=stock(after,q.to);
+   if(![a,b,c,d].every(nat))break;
+   measured={sourceDebitG:a-c,targetCreditG:d-b};
+   const native=receipt.kind==='circulate-material'?receipt.result.transfer:receipt.kind==='repair-tissue'?receipt.result.transfer:receipt.kind==='transfer-body-material'?receipt.result:null;
+   passed=!!native&&native.from===q.from&&native.to===q.to&&native.grams===q.grams&&native.phase===q.phase&&measured.sourceDebitG===q.grams&&measured.targetCreditG===q.grams;break;
+  }
+  case 'locomotion-sample':
+  case 'locomotion-held':{
+   req(keys(q,['kind','actorId','intentId','minProgressM'])&&id(q.actorId)&&id(q.intentId)&&(q.minProgressM===undefined||num(q.minProgressM,1e-12,1e6))&&(q.kind!=='locomotion-held'||q.minProgressM===undefined),'locomotion witness');
+   const r=receipt.kind==='advance'?receipt.result.locomotion?.find(r=>r.actorId===q.actorId):null;
+   const old=before.locomotion?.find(x=>x.actorId===q.actorId),now=after.locomotion?.find(x=>x.actorId===q.actorId);
+   if(!r||!old||!now||r.intentId!==q.intentId||r.progress?.intentId!==q.intentId)break;
+   measured={tick:now.controller.event.tick,phase:r.phase,mode:r.mode,status:r.progress.status,progressM:r.progress.progressM,doubleSupport:r.progress.doubleSupport};
+   passed=now.controller.event.tick===old.controller.event.tick+1&&r.mode!=='stalled'&&(q.kind==='locomotion-held'?r.progress.status==='holding'&&r.progress.doubleSupport:q.minProgressM===undefined||Number.isFinite(r.progress.progressM)&&r.progress.progressM>=q.minProgressM);break;
   }
   case 'body-displacement':{
    req(keys(q,['kind','bodyId','directionXYZ','minM'])&&id(q.bodyId)&&num(q.minM,1e-12,1e6),'displacement witness');
@@ -68,8 +93,8 @@ export function executePhysicalComposition(world,plan){
    }
    const out=pw.step(state,cmd);req(!out.retry,'unexpected native retry');state=out.state;
    req(state.matter.actors.length===original.size&&state.matter.actors.every(a=>original.has(a.id)&&nat(a.spentUJ-original.get(a.id))&&a.spentUJ-original.get(a.id)<=(caps.get(a.id)??0)),'actor work budget exceeded');
-   const witnesses=(stage.witnesses??[]).map(q=>checkWitness(previous,state,q));
-   stages.push({index:i,receipt:out.receipt,witnesses,physicalTimeS:state.mechanics.timeS});
+   const witnesses=(stage.witnesses??[]).map(q=>checkWitness(previous,state,q,out.receipt));
+   stages.push({index:i,command:cmd,receipt:out.receipt,witnesses,physicalTimeS:state.mechanics.timeS});
   }catch(e){throw RangeError('HYDROS EXSECUTIO: stage '+i+' ('+stage.command.kind+') refused: '+String(e));}
  }
  const after=pw.audit(state),debits=state.matter.actors.map(a=>({actorId:a.id,spentUJ:a.spentUJ-original.get(a.id),maxWorkUJ:caps.get(a.id)??0}));

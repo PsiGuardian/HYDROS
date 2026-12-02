@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas,organogenesisPort as org,adaptationProposal,physiologicalAdaptationPort as ada} from '../index.js';
+import {HydrosMaterials,cinematicaPhysicalWorldPort as pw,vascularisPort as vas,organogenesisPort as org,adaptationProposal,physiologicalAdaptationPort as ada,physicalCompositionPort as composition} from '../index.js';
 const z=[0,0,0],shape=g=>({kind:'box',halfM:[.05,.05+g*.00005,.05]});
 export function createPulsatioFixture({workUJ=1000000,headPa=1000}={}){
  const reg=new HydrosMaterials();for(const [id,density] of [['matrix',2000],['water',1000]])reg.registerSubstance({id,revision:1,properties:{density:{value:density,status:'estimated',source:'synthetic'}},provenance:{kind:'test',source:'synthetic'}});
@@ -284,4 +284,19 @@ test('ADA-08/09/10: repeated witnessed external pulses, conservative recovery ca
  assert.equal(v.adaptation.workUJ,200);
  assert.equal(base.workRemainingUJ-pw.audit(s).workRemainingUJ,v.ledger.pumpWorkUJ+v.ledger.handlingWorkUJ+v.adaptation.workUJ);
  assert.deepEqual(s.perturbations,external);assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});
+
+test('EXE-06: native circulation is a composable, materially witnessed and budgeted interaction',()=>{
+ const s=createPulsatioFixture(),snap=JSON.stringify(s),{p,c}=sample(s,0),q=p.selected;
+ const native={...c,id:'exe-fluid'};delete native.expectedRevision;
+ const plan={version:1,id:'exe-circulation',expectedRevision:s.revision,maxDurationS:.125,budgets:[{actorId:'agent',maxWorkUJ:20000}],stages:[
+ {command:{id:'exe-fluid-advance',kind:'advance',durationS:.125,substeps:1,iterations:32,skinM:.001}},
+ {command:native,witnesses:[{kind:'material-transfer',from:q.from,to:q.to,constituent:1,phase:'liquid',grams:q.grams},{kind:'contact',a:q.from,b:q.to,minPoints:3,maxDepthM:.0001}]}]};
+ const out=composition.execute(s,plan),stage=out.receipt.stages[1];
+ assert.deepEqual(stage.witnesses[0].measured,{sourceDebitG:12,targetCreditG:12});
+ assert.equal(stage.command.expectedRevision,1);assert.equal(stage.receipt.revision,2);
+ assert.equal(out.receipt.workUJ,p.pumpWorkUJ+120);assert.deepEqual(pw.audit(out.state).constituentG,pw.audit(s).constituentG);
+ const bad=structuredClone(plan);bad.stages[1].witnesses[0].grams++;
+ assert.throws(()=>composition.execute(s,bad),/unmet physical witness material-transfer/);
+ assert.equal(JSON.stringify(s),snap);assert.deepEqual(pw.restore(pw.checkpoint(out.state)),out.state);
 });
