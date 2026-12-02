@@ -37,3 +37,15 @@ For workers, import createNucleusWorkerPool from nucleus-node.js, create a pool 
 
 ## Residual gates
 NUC-01/02 private SoA state for iteration only, not all geometry/flight/matter; NUC-03 compiled 3x3 response blocks, not all Jacobian blocks across bodies; NUC-04 separate projected linear/angular block correction, no globally coupled solve; NUC-05 complete admitted directional contact/joint iteration in WASM, native admission and telemetry unchanged, active grip rows refused; NUC-06 limited f64 SIMD vectorization, no cross-organism SIMD scheduling; NUC-07 Node synchronous worker experiment only; NUC-08 finite single-sample population through eight chains, one complete gait, not multi-organism gait endurance. Current CINEMATICA admission caps 32 joints/contractions and 128 bodies; do not silently raise. No mobile benchmark, no global convergence proof, no native material transaction binding for locomotion. No stable promotion: HYDROS 1.1.1 remains official.
+
+### Confirmed worker benchmark
+[Corrected CI run 46860479823](https://github.com/PsiGuardian/HYDROS/actions/runs/46860479823) passed both dedicated WASM/SIMD and worker tests (2/2). Serial/parallel state equality asserted for the two-chain fixture. Separate measured run on AMD EPYC 7763 64-Core Processor, linux x64, Node v22.23.5; compare times within this run only.
+
+| Chains | COMPILATOR scalar ms | WASM serial ms | SIMD serial ms | Four-worker pool ms |
+|---:|---:|---:|---:|---:|
+| 1 | 48.836670 | 14.386995 | 13.101528 | 12.052400 (serial fallback) |
+| 2 | 99.322887 | 23.629144 | 26.408672 | 23.544844 |
+| 4 | 174.508885 | 45.246518 | 48.493171 | 45.909511 |
+| 8 | 346.528864 | 89.324372 | 85.144042 | 84.818195 |
+
+Eight-chain pool is only 1.053x faster than serial WASM, effectively on par with serial SIMD. No useful multicore scaling demonstrated; communication/serial native phases and timing variability remain. Eight-chain pool CPU 94.1233 ms and process RSS 192065536 bytes (serial WASM 118.2019 ms and 179523584 bytes, respectively; process-wide metrics include worker threads). Same small numerical differences against COMPILATOR and identical actuator debit in the population benchmark. Full gait rerun: COMPILATOR 10751.827 ms; serial WASM 3657.519 ms; SIMD 3604.811 ms; 209 samples and 0.836 physical seconds. SIMD speedup 2.98x within this run, 4.31x slower than real time. Block JS 211 samples, 0.844 physical seconds, 13855.444 ms; remains slower and changes finite-iteration result. No claim that worker mode achieves real time. Native 445-test suite previously passed, restored historical tests retained.
