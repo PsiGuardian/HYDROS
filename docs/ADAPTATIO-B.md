@@ -1,0 +1,2 @@
+# ADAPTATIO B — multifocus ring reorganization
+Recursive native subdivision and reverse-order fusion are now admitted for multifocus directed rings. Existing focus edge identifiers, phase offsets and cumulative work counters survive; new seam edges are not additional pumps. Branching graph partition and migration of the new durable adaptive calibration across topology remain refused. Qualification includes nested partitions, inverse fusion, actual subsequent circulation and replay. Native CI pending.

@@ -231,3 +231,25 @@ test('ADA-02/03/04/05/09: persistent evidence permits paid bounded durable calib
  assert.deepEqual(org.observe(b.state,'agent').functionalGroups[0].adaptation,after.adaptation);
  assert.deepEqual(pw.restore(pw.checkpoint(b.state)),b.state);
 });
+
+test('ADA-07: recursive multifocus ring partitions preserve focus identities, phase and native expenditure',()=>{
+ const cfg=structuredClone(createPulsatioFixture().genesis);
+ cfg.vascularPolicy[0].pump.additionalFoci=[{edgeId:'bc',headPa:1000,phaseOffsetSamples:2}];
+ cfg.vascularPolicy[0].compartments.forEach(c=>c.minG=20);
+ const x=cfg.matter.slots.find(x=>x.id==='b');x.grams[1][1]=48;cfg.bodies.find(b=>b.id==='b').shape=shape(48);
+ let s=pw.create(cfg);const original=pw.audit(s),prior=vas.observe(s,'ring');
+ const split=(s,id,bodyId,newBodyId,seamJointId,seamEdgeId,edgeId)=>cmd(s,id,'split-anatomical-body',{actor:'agent',bodyId,newBodyId,seamJointId,axis:2,partitionRatio:{numerator:1,denominator:2},vascularPartition:{networkId:'ring',seamEdgeId,childEdgeIds:[edgeId],conductanceGPerPaS:.1,maxRateGps:100}});
+ s=pw.step(s,split(s,'ada-split','b','child','seam','seam-flow','bc')).state;
+ s=pw.step(s,split(s,'ada-nested','b','grandchild','grandseam','grandflow','seam-flow')).state;
+ const v=vas.observe(s,'ring');
+ assert.equal(v.compartments.length,6);assert.deepEqual(v.pumpFoci,prior.pumpFoci);
+ assert.deepEqual(v.ledger.focusLedger,prior.ledger.focusLedger);
+ const a=pw.step(s,cmd(s,'ada-fuse-nested','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'grandchild',seamJointId:'grandseam'})).state;
+ s=pw.step(a,cmd(a,'ada-fuse','merge-anatomical-bodies',{actor:'agent',bodyId:'b',otherBodyId:'child',seamJointId:'seam'})).state;
+ const b=vas.observe(s,'ring');assert.deepEqual(b.pumpFoci,prior.pumpFoci);assert.deepEqual(b.ledger.focusLedger,prior.ledger.focusLedger);
+ for(let i=0;i<16;i++){const {a,c}=sample(s,i);s=pw.step(a,c).state;}
+ const after=vas.observe(s,'ring');assert.ok(after.ledger.transportedG>0);assert.deepEqual(after.ledger.focusLedger.map(f=>f.contractionSamples),[8,8]);
+ assert.deepEqual(pw.audit(s).constituentG,original.constituentG);
+ assert.equal(original.workRemainingUJ-pw.audit(s).workRemainingUJ,after.ledger.pumpWorkUJ+after.ledger.handlingWorkUJ);
+ assert.deepEqual(pw.restore(pw.checkpoint(s)),s);
+});

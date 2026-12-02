@@ -192,7 +192,7 @@ export function reconfigureVascularEdges(s,c){
 
 function partitionedNetwork(s,n,q){
  req(!n.pump?.regulation?.adaptation,'adaptive history migration across topology unsupported');
- req(!n.pump?.additionalFoci&&!n.pump?.topologyMode,'complex pump topology partition unsupported');
+ req(!n.pump?.topologyMode,'branched pump topology partition unsupported');
  const c=n.compartments.find(x=>x.bodyId===q.bodyId);
  req(keys(q,['networkId','bodyId','newBodyId','seamEdgeId','childEdgeIds','conductanceGPerPaS','maxRateGps','partitionRatio','differentiation','splitTimeS'])&&c&&id(q.newBodyId)&&!n.compartments.some(x=>x.bodyId===q.newBodyId)&&id(q.seamEdgeId)&&!n.edges.some(e=>e.id===q.seamEdgeId)&&Array.isArray(q.childEdgeIds)&&new Set(q.childEdgeIds).size===q.childEdgeIds.length&&q.childEdgeIds.every(id=>n.edges.some(e=>e.id===id&&(e.a===q.bodyId||e.b===q.bodyId)))&&num(q.conductanceGPerPaS,1e-9,1e3)&&num(q.maxRateGps,1e-6,1e6),'partition declaration');
  let left,right;
