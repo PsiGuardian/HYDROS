@@ -22,6 +22,7 @@ export function surfaceWearHistory(s){
    rows.set(r.bodyId,{bodyId:r.bodyId,actorId:r.actorId,axis:r.axis,sign:r.sign,specificProxyUJPerG:r.specificProxyUJPerG,shape:copy(r.shape),massG:r.massG,creditedProxyUJ:0,consumedProxyUJ:0,archivedProxyUJ:0,availableProxyUJ:0,removedG:0,observedSamples:0,positiveWorkProxyJ:0,negativeWorkProxyJ:0,epoch:0});
   }else if(k==='advance'){
    for(const x of rows.values()){
+    if(x.invalidatedRevision!==undefined)continue;
     const loads=(r.toolFriction??[]).filter(f=>f.toolBodyId===x.bodyId&&f.axis===x.axis&&f.sign===x.sign&&same(f.toolShape,x.shape)&&f.toolMassG===x.massG&&f.anchorMinM&&f.anchorMaxM&&[f.anchorMinM[x.axis],f.anchorMaxM[x.axis]].every(v=>Math.abs(v-x.sign*x.shape.halfM[x.axis])<=Math.min(.001,.1*x.shape.halfM[x.axis])));
     if(!loads.length)continue;
     const pos=loads.reduce((n,f)=>n+f.positiveWorkProxyJ,0),neg=loads.reduce((n,f)=>n+f.negativeWorkProxyJ,0),credit=Math.floor(Math.max(0,pos-neg)*1e6);
@@ -32,12 +33,17 @@ export function surfaceWearHistory(s){
    const x=rows.get(r.bodyId);
    req(x&&r.epoch===x.epoch&&r.availableProxyUJ===x.availableProxyUJ&&r.consumedProxyUJ===r.removedG*x.specificProxyUJPerG&&r.consumedProxyUJ+r.archivedProxyUJ===x.availableProxyUJ&&r.massGAfter===x.massG-r.removedG,'wear receipt closure');
    x.consumedProxyUJ+=r.consumedProxyUJ;x.archivedProxyUJ+=r.archivedProxyUJ;x.availableProxyUJ=0;x.removedG+=r.removedG;x.massG=r.massGAfter;x.shape=copy(r.shapeAfter);x.epoch++;
+  }else if(['recondition-solid-body','recombine-solid-fragments','cut-solid-body','remesh-resting-body'].includes(k)){
+   for(const id of [r.bodyId??r.body,r.otherBodyId]){
+    const x=rows.get(id);if(!x||x.invalidatedRevision!==undefined)continue;
+    x.archivedProxyUJ+=x.availableProxyUJ;x.availableProxyUJ=0;x.invalidatedRevision=entry.receipt.revision;
+   }
   }
  }
  for(const x of rows.values()){
   req(x.creditedProxyUJ===x.consumedProxyUJ+x.archivedProxyUJ+x.availableProxyUJ,'wear history closure');
   const b=s.mechanics.bodies.find(b=>b.id===x.bodyId),stock=s.matter.slots.find(y=>y.id===x.bodyId);
-  x.status=b&&stock&&same(b.shape,x.shape)&&stock.grams.flat().reduce((n,g)=>n+g,0)===x.massG?'active':'geometry-changed';
+  x.status=x.invalidatedRevision===undefined&&b&&stock&&same(b.shape,x.shape)&&stock.grams.flat().reduce((n,g)=>n+g,0)===x.massG?'active':'geometry-changed';
   const bounds=wearFragmentBounds(x.massG,x.shape.halfM[x.axis]);
   x.minimumFragmentG=bounds.minG;
   const eligible=Math.min(bounds.maxG,Math.floor(x.availableProxyUJ/x.specificProxyUJPerG));

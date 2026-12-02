@@ -599,6 +599,10 @@ test('ATT-10: composite instrument transmits measured loads through two passive 
  assert.ok(ticks.some(t=>t.receipt.result.instrumentLoads.find(r=>r.jointId==='bd').peakForceN>0));
  assert.ok(ticks.some(t=>t.receipt.result.toolContactLoads.some(r=>r.impulseMagnitudeSumNs>0)));
  assert.ok(fabrica.observeInstruments(out).every(r=>r.samples===64&&r.status==='active'&&r.damage>0));
+ const selective=v.step(out,{id:'res-selective-dismantle',kind:'service-instrument-joint',expectedRevision:out.revision,actor:'agent',jointId:'bc',gripGroup:'att-composite',mode:'dismantle'});
+ assert.equal(selective.receipt.result.workUJ,20000);assert.deepEqual(selective.state.mechanics.joints,out.mechanics.joints.filter(j=>j.id!=='bc'));assert.deepEqual(selective.state.mechanics.bodies,out.mechanics.bodies);
+ assert.deepEqual(fabrica.observeInstruments(selective.state).find(j=>j.jointId==='bd'),fabrica.observeInstruments(out).find(j=>j.jointId==='bd'));
+ assert.deepEqual(v.audit(selective.state).constituentG,v.audit(out).constituentG);assert.deepEqual(v.restore(v.checkpoint(selective.state)),selective.state);
  assert.deepEqual(v.audit(out).constituentG,v.audit(s).constituentG);assert.equal(v.audit(s).workRemainingUJ-v.audit(out).workRemainingUJ,prepared.receipt.workUJ);
  assert.equal(JSON.stringify(s),snap);assert.equal(prepared.committed,false);
  const bad=structuredClone(program);bad.nodes.find(n=>n.id==='tick0').witnesses.at(-1).jointIds=['bd'];
@@ -645,11 +649,16 @@ test('RES-02/04/07: funded sibling recovery conserves stock and retires the abso
  const bad=structuredClone(plan);bad.stages[3].command.axis=2;assert.throws(()=>composition.execute(s,bad),/matching physical seam/);assert.equal(JSON.stringify(s),snap);
 });
 test('RES-06: paid separated reconditioning retains the material identity and exact volume',()=>{
- const c=cfg(0);c.supports=[];const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const c=cfg(0);c.supports=[];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.actors[0].positionM=c.matter.slots.find(x=>x.id==='a').positionM;const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
  const cmd={id:'res-recondition',kind:'recondition-solid-body',expectedRevision:0,actor:'agent',body:'b',shape:{kind:'box',halfM:[.1,.025,.05]}};
  const out=v.step(s,cmd);assert.equal(out.receipt.result.workUJ,20000);assert.equal(out.receipt.result.bodyId,'b');
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.equal(v.audit(s).workRemainingUJ-v.audit(out.state).workRemainingUJ,20000);
  assert.equal(fabrica.observeMaintenance(out.state).find(x=>x.bodyId==='b').events[0].kind,'recondition-solid-body');
+ const registered=v.step(s,{id:'res-policy',kind:'register-tool-wear',expectedRevision:0,actor:'agent',bodyId:'b',axis:0,sign:1,specificProxyUJPerG:10}).state;
+ const reshaped=v.step(registered,{...cmd,expectedRevision:1}).state;
+ const restored=v.step(reshaped,{...cmd,id:'res-original-shape',expectedRevision:2,shape:{kind:'box',halfM:[.05,.05,.05]}}).state;
+ const wear=fabrica.observeWear(restored)[0];assert.equal(wear.status,'geometry-changed');assert.equal(wear.eligibleG,0);assert.equal(wear.invalidatedRevision,2);
+ assert.deepEqual(v.restore(v.checkpoint(restored)),restored);
  assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(s),snap);
 });
 

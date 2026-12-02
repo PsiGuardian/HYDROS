@@ -752,6 +752,7 @@ function stepWorld(state,command){
    req(s.mappedIds.includes(h.connectorBodyId)&&s.mappedIds.includes(spare)&&!s.mechanics.joints.some(j=>[j.a,j.b].includes(spare))&&!s.links.some(j=>[j.a,j.b].includes(spare)),'physical spare and recovered old connector required');
    const provenance=materialMaintenanceHistory(s).find(x=>x.bodyId===spare);
    req(!provenance||!provenance.retired&&!provenance.damageSources.length&&!provenance.parents.length&&!provenance.events.some(e=>e.kind==='funded-attach-joint'),'spare has prior damage or connection lineage');
+   req(!s.journal.some(j=>['attach-joint','funded-attach-joint','attach','bond','funded-bond'].includes(j.receipt.kind)&&[JSON.parse(j.command).a,JSON.parse(j.command).b].includes(spare)),'spare has prior mechanical connection');
    req(s.genesis.matter.slots.some(x=>x.id===spare)&&!s.matter.journal.some(j=>{const q=JSON.parse(j.command);return [q.from,q.to,q.slot,q.otherId].includes(spare);}), 'spare must be an untransferred original stock');
    const oldBody=body(s,h.connectorBodyId),newBody=body(s,spare),survivingBody=body(s,survivor);
    req(!convexWorldManifold(oldBody,newBody).some(p=>p.depthM>.0001),'replacement intersects retired connector');
