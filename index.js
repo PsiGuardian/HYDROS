@@ -99,3 +99,5 @@ export * from './numeric-kernel.js';
 export {installNucleusWasm} from './nucleus-kernel.js';
 
 export * from './perpetuitas-ensemble.js';
+
+export * from './identitas.js';
