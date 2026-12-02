@@ -43,12 +43,13 @@ function audit(s){
  if(s.version>=3){req(Array.isArray(s.actorBindings)&&s.actorBindings.length<=128&&new Set(s.actorBindings.map(x=>x.actorId)).size===s.actorBindings.length&&new Set(s.actorBindings.map(x=>x.bodyId)).size===s.actorBindings.length,'actor bindings');for(const x of s.actorBindings){const a=actor(s,x.actorId),b=body(s,x.bodyId);req(mapped(s,b.id)&&!b.fixed&&a.positionM.every((v,i)=>v===b.positionM[i]),'actor pose binding');req(num(a.torqueNm,0,1e10),'actor torque');}if(s.version===5){req(Array.isArray(s.actorSegments)&&s.actorSegments.length<=128,'actor segments');const all=[...s.actorBindings,...s.actorSegments];req(new Set(all.map(x=>x.bodyId)).size===all.length,'duplicate actor segment');for(const x of s.actorSegments){req(s.actorBindings.some(b=>b.actorId===x.actorId)&&mapped(s,x.bodyId)&&!body(s,x.bodyId).fixed,'actor segment binding');}}
  for(const g of (s.version===5?cin.observe(s.mechanics).grips:(s.version===4?act:grip).observe(s.mechanics))){const bind=actorForBody(s,g.a);req(bind&&mapped(s,g.b),'grip binding');const a=actor(s,bind.actorId);req(g.preloadN<=a.gripN&&g.friction===a.gripFriction&&g.maxForceN<=a.forceN&&g.maxTorqueNm<=a.torqueNm,'grip capacity');}}
  if(s.version>=4){req(s.mechanics.actuators.length===s.actorBindings.length,'actuator binding count');for(const x of s.actorBindings){const a=actor(s,x.actorId),r=s.mechanics.actuators.find(y=>y.body===x.bodyId);req(r&&r.remainingUJ===a.workUJ&&r.spentUJ===a.spentUJ&&r.initialUJ===a.initialWorkUJ&&r.maxForceN===a.forceN&&r.maxTorqueNm===a.torqueNm,'actuator ledger mismatch');const gs=s.mechanics.grips.filter(g=>actorOwnsBody(s,x.actorId,g.a)&&g.status==='active');req(gs.reduce((n,g)=>n+g.preloadN,0)<=a.gripN+1e-8&&gs.reduce((n,g)=>n+g.maxForceN,0)<=a.forceN+1e-8&&gs.reduce((n,g)=>n+g.maxTorqueNm+(g.angularTorqueNm??0),0)<=a.torqueNm+1e-8,'aggregate grip capacity');}}
- if(s.version===5){for(const j of s.mechanics.joints){const bind=s.actorBindings.find(x=>x.bodyId===j.ownerBody);req(bind&&mapped(s,j.a)&&mapped(s,j.b),'joint material binding');const a=actor(s,bind.actorId);req(j.maxForceN<=a.forceN&&j.maxTorqueNm<=a.torqueNm,'joint declared capacity');}}
+ if(s.version===5){req(s.mechanics.bodies.length<=128&&s.mechanics.joints.length<=32,'physical v5 cardinality');for(const j of s.mechanics.joints){const bind=s.actorBindings.find(x=>x.bodyId===j.ownerBody);req(bind&&mapped(s,j.a)&&mapped(s,j.b),'joint material binding');const a=actor(s,bind.actorId);req(j.maxForceN<=a.forceN&&j.maxTorqueNm<=a.torqueNm,'joint declared capacity');}}
  if(s.locomotion!==undefined){req(s.version===5,'locomotion requires v5');auditLocomotionBindings(s);}
  return {...m,revision:s.revision,physicalTimeS:s.mechanics.timeS,bodyCount:s.mechanics.bodies.length,linkCount:s.links.length};
 }
 function createWorld(config,version){
  req(config&&Array.isArray(config.bodies)&&Array.isArray(config.supports)&&config.bodies.length+config.supports.length<=(version>=2?128:L.bodies),'config');
+ req(config.populationProfile===undefined||(version===5&&config.populationProfile==='scala-v1'),'physical population profile');
  const m=matter.create(config.matter),s={version,revision:0,matter:m,mappedIds:[],links:[],journal:[],genesis:copy(config)};
  for(const a of m.actors)req(num(a.gripN,0,1e9)&&num(a.gripFriction,0,2),'grip declaration');
  const mobile=Array.from(config.bodies,d=>{
@@ -61,7 +62,62 @@ function createWorld(config,version){
  const supports=Array.from(config.supports,d=>{req(!m.slots.some(x=>x.id===d.id),'support identity');return {...d,fixed:true};});
  if(version>=3){req(Array.isArray(config.actorBindings),'actor bindings required');s.actorBindings=copy(config.actorBindings);if(version===5)s.actorSegments=copy(config.actorSegments??[]);}
  const actuators=version>=4?s.actorBindings.map(x=>{const a=actor(s,x.actorId);return {body:x.bodyId,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:a.workUJ};}):undefined;
- s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{})});audit(s);return s;
+ s.mechanics=model(s).create({bodies:[...supports,...mobile],gravityMps2:[0,-m.gravityMps2,0],...(version>=4?{actuators}:{}),...(version===5&&config.populationProfile?{populationProfile:config.populationProfile}:{})});audit(s);return s;
+}
+// Admission maps existing solid stock at its existing position; it is not mass creation.
+function admitAnatomy(s,c){
+ req(s.version===5,'cinematica world required');
+ const a=actor(s,c.actor);
+ req(!s.actorBindings.some(x=>x.actorId===a.id)&&Array.isArray(c.segments)&&c.segments.length>=1&&c.segments.length<=32&&Array.isArray(c.joints)&&c.joints.length<=32,'anatomy admission');
+ const ids=new Set(c.segments.map(d=>d.id));req(ids.size===c.segments.length&&ids.has(c.primaryBodyId)&&s.mechanics.bodies.length+ids.size<=128&&s.mechanics.joints.length+c.joints.length<=32,'anatomy cardinality');
+ const segments=c.segments.map(d=>{
+  req(id(d.id)&&!mapped(s,d.id)&&!s.mechanics.bodies.some(b=>b.id===d.id)&&!bondedSlot(s,d.id),'segment identity or reserved stock');
+  const x=slot(s,d.id),p=matter.observe(s.matter,d.id);
+  req(x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[1]&&!g[2])&&p.massG>0,'solid slot');
+  req(d.shape&&['sphere','box','convex'].includes(d.shape.kind)&&Math.abs(shapeVolume(d.shape)-p.solidM3)<=1e-8*Math.max(shapeVolume(d.shape),p.solidM3),'shape volume mismatch');
+  req(Object.keys(d).every(k=>['id','shape','orientation','friction','restitution'].includes(k)),'segment placement is material-authoritative');
+  access(a,x);
+  return {id:d.id,shape:d.shape,positionM:x.positionM.slice(),massKg:mass(x),fixed:false,orientation:d.orientation??[1,0,0,0],velocityMps:[0,0,0],angularMomentum:[0,0,0],friction:d.friction??.8,restitution:d.restitution??0};
+ });
+ req(segments.find(b=>b.id===c.primaryBodyId).positionM.every((v,i)=>v===a.positionM[i]),'actor pose binding');
+ const fresh=cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:segments,actuators:[{body:c.primaryBodyId,maxForceN:a.forceN,maxTorqueNm:a.torqueNm,workUJ:a.workUJ}]});
+ const all=[...s.mechanics.bodies,...fresh.bodies];
+ for(const x of fresh.bodies)for(const y of all)if(x.id!==y.id)req(convexWorldManifold(x,y).every(p=>p.depthM<=.0001),'admission penetration');
+ const connected=new Set([c.primaryBodyId]);
+ for(const j of c.joints)req(id(j.id)&&ids.has(j.a)&&ids.has(j.b)&&j.a!==j.b&&num(j.maxForceN,0,a.forceN)&&num(j.maxTorqueNm,0,a.torqueNm),'anatomy joint scope or capacity');
+ for(let i=0;i<ids.size;i++)for(const j of c.joints){if(connected.has(j.a))connected.add(j.b);if(connected.has(j.b))connected.add(j.a);}
+ req(connected.size===ids.size,'disconnected anatomy');
+ s.mechanics={...s.mechanics,bodies:all,actuators:[...s.mechanics.actuators,{...fresh.actuators[0],initialUJ:a.initialWorkUJ,remainingUJ:a.workUJ,spentUJ:a.spentUJ}],cache:[],lastStepS:0};
+ s.mappedIds.push(...ids);s.actorBindings.push({actorId:a.id,bodyId:c.primaryBodyId});s.actorSegments.push(...[...ids].filter(i=>i!==c.primaryBodyId).map(bodyId=>({actorId:a.id,bodyId})));
+ for(const j of c.joints){
+  const points=convexWorldManifold(body(s,j.a),body(s,j.b)),p=j.contactIndex==='centroid'&&points.length?{pointM:mul(points.reduce((sum,c)=>add(sum,c.pointM),[0,0,0]),1/points.length)}:points[j.contactIndex];
+  req(p,'confirmed contact required');access(a,{positionM:p.pointM});
+  s.mechanics=cin.attachJoint(s.mechanics,{...j,ownerBody:c.primaryBodyId,workUJ:0});
+ }
+ if(c.controller)bindLocomotion(s,{actor:a.id,profile:c.controller.profile,config:c.controller.config});
+ return {actorId:a.id,primaryBodyId:c.primaryBodyId,bodyIds:[...ids],jointIds:c.joints.map(j=>j.id),massKg:segments.reduce((n,b)=>n+b.massKg,0),mechanicalPotentialIntroducedJ:segments.reduce((n,b)=>n-b.massKg*dot(s.mechanics.gravityMps2,b.positionM),0),constituentDeltaG:s.matter.initialG.map(()=>0),model:'admission of existing stationary solid stock'};
+}
+function releaseAnatomy(s,c){
+ req(s.version===5,'cinematica world required');
+ const a=actor(s,c.actor),primary=s.actorBindings.find(x=>x.actorId===a.id);req(primary,'actor mechanical binding');
+ const ids=new Set([primary.bodyId,...s.actorSegments.filter(x=>x.actorId===a.id).map(x=>x.bodyId)]);
+ req(!s.locomotion?.some(b=>b.actorId===a.id),'unbind locomotion first');
+ req(!s.mechanics.joints.some(j=>ids.has(j.a)||ids.has(j.b)||j.ownerBody===primary.bodyId)&&!s.mechanics.grips.some(g=>ids.has(g.a)||ids.has(g.b)),'detach joints and clear grip references first');
+ s.actorBindings=s.actorBindings.filter(x=>x.actorId!==a.id);s.actorSegments=s.actorSegments.filter(x=>x.actorId!==a.id);
+ s.mechanics.actuators=s.mechanics.actuators.filter(x=>x.body!==primary.bodyId);
+ return {actorId:a.id,bodyIds:[...ids],materialRetained:true,mechanicalBodiesRetained:true,workUJ:a.workUJ,spentUJ:a.spentUJ};
+}
+// Restricted remesh of a separated, resting unowned stock. No constitutive
+// transformation or manufacturing energy is claimed by this representation operation.
+function remeshRestingBody(s,c){
+ req(s.version===5,'cinematica world required');const a=actor(s,c.actor),b=body(s,c.body),x=slot(s,b.id);
+ req(mapped(s,b.id)&&!actorForBody(s,b.id)&&zero(b.velocityMps)&&zero(b.angularMomentum)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id)&&!s.mechanics.grips.some(g=>g.a===b.id||g.b===b.id)&&!active(s,b.id),'resting unowned unconstrained stock required');access(a,b);
+ req(['sphere','box'].includes(b.shape.kind)&&['sphere','box'].includes(c.shape?.kind),'centered primitive remesh');
+ const p=matter.observe(s.matter,x.id),volume=shapeVolume(c.shape);req(Number.isFinite(volume)&&Math.abs(volume-p.solidM3)<=1e-8*Math.max(volume,p.solidM3),'shape volume mismatch');
+ const next=cin.create({gravityMps2:s.mechanics.gravityMps2,bodies:[{...b,shape:c.shape}],actuators:[]}).bodies[0];
+ for(const other of s.mechanics.bodies)if(other.id!==b.id)req(!convexWorldManifold(b,other).length&&!convexWorldManifold(next,other).length,'remesh requires separated stock');
+ replaceBody(s,next);
+ return {body:b.id,massKg:b.massKg,volumeM3:volume,mechanicalEnergyChangeJ:0,model:'resting stock geometry; constitutive work not modeled'};
 }
 function replaceBody(s,b){const i=s.mechanics.bodies.findIndex(x=>x.id===b.id);s.mechanics.bodies[i]=b;slot(s,b.id).positionM=b.positionM.slice();}
 function work(a,j){const n=Math.ceil(j*1e6);req(nat(n,1e15)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;return n;}
@@ -81,9 +137,11 @@ function advance(s,c){
  }
  const before=energy(s);let fracture=0,projection=0,impulse=0,free=0,workUnits=0;const gripReports=[];let externalChangeJ=0;const actuationReceipts=[];
  const wrenches=s.version>=4?(c.wrenches??[]):[];req(Array.isArray(wrenches)&&wrenches.length<=128,'wrenches');const nativeWrenches=wrenches.map(x=>({body:actorBody(s,x.actor).id,forceN:x.forceN,torqueNm:x.torqueNm}));
+ const kernel=c.kernel??'reference';
+ req(['reference','nucleus','nucleus-parallel'].includes(kernel)&&(kernel==='reference'||s.version===5&&s.mechanics.populationProfile==='scala-v1'),'physical packed execution profile');
  const locomotion=s.version===5&&s.locomotion?.length?prepareWorldLocomotion(s,c):null;
  const contractions=s.version===5?[...(c.contractions??[]),...(locomotion?.contractions??[])]:[];req(Array.isArray(c.contractions??[])&&contractions.length<=32,'contractions');
- const nativeSamples=locomotion?[]:null;for(const x of contractions){const j=s.mechanics.joints.find(j=>j.id===x.jointId);req(j&&j.ownerBody===actorBody(s,x.actor).id,'motor ownership');}
+ const nativeSamples=locomotion?[]:null;let gripFallbackSubsteps=0;for(const x of contractions){const j=s.mechanics.joints.find(j=>j.id===x.jointId);req(j&&j.ownerBody===actorBody(s,x.actor).id,'motor ownership');}
  for(let k=0;k<c.substeps;k++){
   const kicks=new Map();for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const a=body(s,l.a),b=body(s,l.b),ia=a.fixed?0:1/a.massKg,ib=b.fixed?0:1/b.massKg;
    req(h*Math.sqrt(l.stiffnessNpm*(ia+ib))<=.1,'link step guard');
@@ -92,7 +150,8 @@ function advance(s,c){
   }
   const linkImpulses=locomotion?[...kicks].map(([i,dv])=>({body:i,impulseNs:mul(dv,body(s,i).massKg)})):null;
   for(const [i,dv] of kicks){const b=body(s,i);b.velocityMps=add(b.velocityMps,dv);}
-  const r=model(s).step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations,...(s.version>=2?{skinM:c.skinM??.0001,maxSteps:c.maxSteps??4096}:{}),...(s.version>=4?{actuationSteps:1,wrenches:nativeWrenches}:{}),...(s.version===5?{contractions,...(locomotion?{observeMobileReactions:true,equilibrium:c.equilibrium??null}:{} )}:{})});
+  const r=model(s).step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations,...(s.version>=2?{skinM:c.skinM??.0001,maxSteps:c.maxSteps??4096}:{}),...(s.version>=4?{actuationSteps:1,wrenches:nativeWrenches}:{}),...(s.version===5?{contractions,...(locomotion?{observeMobileReactions:true}:{}),...(locomotion||c.equilibrium!==undefined?{equilibrium:c.equilibrium??null}:{}),...(kernel!=='reference'?{kernel,compiled:true,accelerator:true,topology:cin.compileTopology(s.mechanics)}:{})}:{})});
+  if(kernel!=='reference')gripFallbackSubsteps+=(r.report.execution??[]).reduce((n,e)=>n+(e.nucleus?.gripFallbackSubsteps??0),0);
   if(locomotion)nativeSamples.push({report:r.report,linkImpulses});s.mechanics=r.state;workUnits+=r.report.work+s.links.length;req(workUnits<=L.work,'work cap');
   if(s.version===3)gripReports.push({outerSubstep:k,grips:r.report.grips});
   if(s.version>=4){externalChangeJ+=r.report.externalChangeJ;gripReports.push({outerSubstep:k,constraints:r.report.constraints});for(const x of s.actorBindings){const a=actor(s,x.actorId),ledger=s.mechanics.actuators.find(y=>y.body===x.bodyId),debit=a.workUJ-ledger.remainingUJ;req(nat(debit,a.workUJ)&&ledger.spentUJ===a.spentUJ+debit,'actuator debit');a.workUJ-=debit;a.spentUJ+=debit;}for(const x of r.report.receipts)actuationReceipts.push({...x,outerSubstep:k});}
@@ -103,14 +162,17 @@ function advance(s,c){
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
  if(s.version>=3)for(const x of s.actorBindings)actor(s,x.actorId).positionM=body(s,x.bodyId).positionM.slice();
  const locomotionReport=locomotion?finishWorldLocomotion(s,locomotion,nativeSamples):null;
- const delta=energy(s)-before;return {mode:'numeric',...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ const delta=energy(s)-before;return {mode:'numeric',...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');
  const prior=state.journal.find(x=>x.id===command.id);if(prior){req(prior.command===encoded,'transaction conflict');return {state:copy(state),receipt:copy(prior.receipt),retry:true};}
  req(command.expectedRevision===state.revision&&state.revision<L.transactions,'revision conflict');
  const s=copy(state);let r;
- if(command.kind==='bind-locomotion'){
+ if(command.kind==='admit-anatomy')r=admitAnatomy(s,command);
+ else if(command.kind==='release-anatomy')r=releaseAnatomy(s,command);
+ else if(command.kind==='remesh-resting-body')r=remeshRestingBody(s,command);
+ else if(command.kind==='bind-locomotion'){
   req(s.version===5,'cinematica world required');r=bindLocomotion(s,command);
  }else if(command.kind==='unbind-locomotion'){
   req(s.version===5,'cinematica world required');r=unbindLocomotion(s,command);
