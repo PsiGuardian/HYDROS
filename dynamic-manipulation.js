@@ -35,7 +35,7 @@ export function releaseGrip(state,id){validate(state);const s=copy(state),g=s.gr
 export function stepGripWorld(state,options={}){
  validate(state);const {skinM=1e-4,maxSteps=4096,...solver}=options;
  req(num(skinM,1e-6,.001)&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'step options');
- const out=stepPersistentRigidWorld({...state,version:2},solver,{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:state.grips});
+ const out=stepPersistentRigidWorld({...state,version:2},solver,{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:state.grips,broadphase:true});
  return {state:copy({...out.state,version:5}),report:copy(out.report)};
 }
 export function actuateGripBody(state,command){
