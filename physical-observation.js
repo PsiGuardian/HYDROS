@@ -21,7 +21,7 @@ function connected(bodies,links){
 }
 export function observePhysicalWorld(state,{includeContacts=true,maxContactPoints=4096}={}){
  req(typeof includeContacts==='boolean'&&Number.isInteger(maxContactPoints)&&maxContactPoints>=1&&maxContactPoints<=4096,'options');
- const audit=physicalWorldPort.audit(state),slots=sorted(observeSpatialSlots(state)),bySlot=new Map(slots.map(x=>[x.id,x]));
+ const audit=physicalWorldPort.audit(state),slots=sorted(observeSpatialSlots(state.matter)),bySlot=new Map(slots.map(x=>[x.id,x]));
  const bodies=sorted(state.mechanics.bodies.map(b=>({id:b.id,materialSlotId:state.mappedIds.includes(b.id)?b.id:null,massKg:b.massKg,massAuthority:b.fixed?'external-fixed-boundary':'material-slot',fixed:b.fixed,positionM:b.positionM.slice(),orientationWXYZ:b.orientation.slice(),velocityMps:b.velocityMps.slice(),angularMomentumKgM2ps:b.angularMomentum.slice(),angularVelocityRadps:rigidInertia(b).angularRadps,shape:copy(b.shape),materialStocks:copy(bySlot.get(b.id)?.materialStocks??[])})));
  const byBody=new Map(bodies.map(b=>[b.id,b]));
  const links=sorted(state.links.map(l=>({id:l.id,a:l.a,b:l.b,broken:l.broken,model:'centre-axial-spring',anchorAWorldM:byBody.get(l.a).positionM.slice(),anchorBWorldM:byBody.get(l.b).positionM.slice(),restLengthM:l.restLengthM,currentLengthM:norm(sub(byBody.get(l.a).positionM,byBody.get(l.b).positionM)),stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,materialSlotId:l.materialSlot??null,materialDepositPositionM:l.materialSlot?bySlot.get(l.materialSlot).positionM.slice():null})));
