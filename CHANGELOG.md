@@ -22,3 +22,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Material-derived reduced axial bond: homogeneous mixture transfer, face area and local material-volume admission, explicit saturation/solid fraction law, one reserved material slot per active link. Binder inertia and curing remain open.
 
 - Reduced Darcy infiltration and separate analytic fixed-pressure enthalpy/phase reference; exact-work aggregate guard, bond reservation correction, benchmark commands and CI workflow.
+
+- Release hardening: state schema and identity validation, pure-liquid gravity flow admission, aggregate spring timestep guard, checkpoint replay witness, enthalpy resolution checks.

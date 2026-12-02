@@ -10,3 +10,9 @@ test('spatial matter: excavation, mixing, compaction, deposit and mass/work bala
 test('spatial matter: hydraulic downhill transfer, exact constituent balance and no reverse creation',()=>{let s=p.create(config());const r=op(s,'f','flow',{from:'source',to:'lower',constituent:1,conductanceM2ps:1,durationS:1});assert.equal(r.receipt.grams,10000);assert.deepEqual(p.audit(r.state).constituentG,[10000,10000]);assert.equal(op(r.state,'z','flow',{from:'lower',to:'source',constituent:1,conductanceM2ps:1,durationS:1}).receipt.grams,0);});
 test('spatial matter: reversible latent transfer and exact heat budget',()=>{const s=p.create(config());const r=op(s,'p','phase',{from:'source',to:'gas',constituent:1,grams:100,evaporate:true});assert.equal(r.state.latentUJ,2e11);const b=op(r.state,'q','phase',{from:'gas',to:'source',constituent:1,grams:100,evaporate:false}).state;assert.equal(b.heatUJ,s.heatUJ);assert.equal(b.latentUJ,0);assert.deepEqual(p.audit(b).constituentG,[10000,10000]);});
 test('spatial matter: refusal atomic and replay exact',()=>{const s=p.create(config()),snapshot=JSON.stringify(s);const c={id:'a1',kind:'excavate',expectedRevision:0,actor:'a',from:'ground',to:'mix',constituent:0,phase:'solid',grams:1000};const r=p.step(s,c);assert.deepEqual(p.step(r.state,c).receipt,r.receipt);assert.throws(()=>p.step(r.state,{...c,grams:1}),/conflict/);assert.throws(()=>p.step(s,{...c,grams:20000}),/stock|load/);assert.equal(JSON.stringify(s),snapshot);});
+
+test('stable gate: zero gravity forbids passive head flow, malformed state refused',()=>{
+ const c=config();c.gravityMps2=0;const s=p.create(c);const r=op(s,'f','flow',{from:'source',to:'lower',constituent:1,conductanceM2ps:1,durationS:1});assert.equal(r.receipt.grams,0);
+ const bad=structuredClone(s);bad.slots[0].porosity=1;assert.throws(()=>p.audit(bad),/slot schema/);
+ const dup=structuredClone(s);dup.slots[1].id=dup.slots[0].id;assert.throws(()=>p.audit(dup),/duplicate/);
+});

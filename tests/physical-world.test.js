@@ -42,3 +42,8 @@ test('physical world: homogeneous mixture transfer and deposited material produc
  assert.deepEqual(p.audit(w).constituentG,[10000,10000,4000]);assert.deepEqual(p.restore(p.checkpoint(w)),w);
  w=op(w,'release-bond','detach',{actor:'agent',linkId:'material-link'});w=stock(w,'remove','transfer','joint','mix',0,'solid',100);assert.deepEqual(p.audit(w).constituentG,[10000,10000,4000]);
 });
+
+test('stable gate: checkpoint refuses silently altered state even if ledger balances',()=>{
+ const w=p.create(cfg(0));const bad=structuredClone(w);bad.mechanics.bodies.find(b=>b.id==='a').velocityMps=[.1,0,0];assert.throws(()=>p.checkpoint(bad),/differs from replay/);
+ const invalid=structuredClone(w);invalid.mechanics.bodies.find(b=>b.id==='a').orientation=[2,0,0,0];assert.throws(()=>p.audit(invalid),/quaternion/);
+});

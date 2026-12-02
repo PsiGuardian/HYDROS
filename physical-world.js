@@ -18,15 +18,16 @@ function body(s,i){const x=s.mechanics.bodies.find(x=>x.id===i);req(x,'body');re
 function actor(s,i){const x=s.matter.actors.find(x=>x.id===i);req(x,'actor');return x;}
 function mapped(s,id){return s.mappedIds.includes(id);}
 function audit(s){
- req(s?.version===1&&nat(s.revision,L.transactions)&&s.journal.length===s.revision,'revision');
+ req(s?.version===1&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
+ req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=8192&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  const m=matter.audit(s.matter);
  req(s.mechanics?.version===1&&num(s.mechanics.timeS,0,1e9)&&s.mechanics.bodies.length<=L.bodies&&s.links.length<=L.links,'mechanics');
  req(s.mappedIds.length===new Set(s.mappedIds).size&&new Set(s.mechanics.bodies.map(b=>b.id)).size===s.mechanics.bodies.length,'identity');
  req(s.mechanics.gravityMps2.every((g,i)=>g===[0,-s.matter.gravityMps2,0][i]),'gravity mismatch');
- for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');}else req(b.fixed,'unbacked mobile mass');}
+ rigid.create(s.mechanics);for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');}else req(b.fixed,'unbacked mobile mass');}
  req(s.mappedIds.every(i=>s.mechanics.bodies.some(b=>b.id===i)),'missing mobile body');
  req(new Set(s.links.map(x=>x.id)).size===s.links.length,'link identity');
- for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');body(s,l.a);body(s,l.b);if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
+ for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
  req(new Set(s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).map(l=>l.materialSlot)).size===s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).length,'duplicate bond stock');
  return {...m,revision:s.revision,physicalTimeS:s.mechanics.timeS,bodyCount:s.mechanics.bodies.length,linkCount:s.links.length};
 }
@@ -53,7 +54,8 @@ function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:.5*l.stiffness
 function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,rigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}
 function advance(s,c){
  req(num(c.durationS,1e-6,1)&&Number.isInteger(c.substeps)&&c.substeps>=1&&c.substeps<=L.substeps&&Number.isInteger(c.iterations)&&c.iterations>=1&&c.iterations<=64,'advance options');
- const h=c.durationS/c.substeps,end=s.mechanics.timeS+c.durationS;req(end>s.mechanics.timeS&&end<=1e9,'clock');
+ const h=c.durationS/c.substeps,end=s.mechanics.timeS+c.durationS;
+ const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+l.stiffnessNpm/b.massKg);}}req([...rates.values()].every(r=>h*Math.sqrt(2*r)<=.1),'aggregate link step guard');req(end>s.mechanics.timeS&&end<=1e9,'clock');
  // Only exact rest in zero gravity, no links and no broadphase candidates is admitted.
  if(c.adaptive!==false&&zero(s.mechanics.gravityMps2)&&s.links.every(x=>x.broken)&&s.mechanics.bodies.every(b=>zero(b.velocityMps)&&zero(b.angularMomentum))){
   const p=orientedCandidates(s.mechanics.bodies);if(!p.pairs.length){s.mechanics.timeS=end;return {mode:'invariant-rest',work:p.work,energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};}
@@ -113,6 +115,6 @@ export function stepPhysicalWorld(state,command){
  else throw new RangeError('HYDROS PHYSICAL WORLD: unsupported operation');
  s.revision++;const receipt={id:command.id,kind:command.kind,revision:s.revision,result:r};s.journal.push({id:command.id,command:encoded,receipt});audit(s);return {state:s,receipt:copy(receipt),retry:false};
 }
-export function checkpointPhysicalWorld(s){audit(s);return {version:1,config:copy(s.genesis),journal:s.journal.map(x=>JSON.parse(x.command))};}
+export function checkpointPhysicalWorld(s){audit(s);const checkpoint={version:1,config:copy(s.genesis),journal:s.journal.map(x=>JSON.parse(x.command))};req(JSON.stringify(restorePhysicalWorld(checkpoint))===JSON.stringify(s),'checkpoint state differs from replay');return checkpoint;}
 export function restorePhysicalWorld(c){req(c?.version===1&&Array.isArray(c.journal)&&c.journal.length<=L.transactions,'checkpoint');let s=createPhysicalWorld(c.config);for(const command of c.journal){const o=stepPhysicalWorld(s,command);req(!o.retry,'duplicate replay');s=o.state;}return s;}
 export const physicalWorldPort=Object.freeze({version:1,create:createPhysicalWorld,step:stepPhysicalWorld,audit,checkpoint:checkpointPhysicalWorld,restore:restorePhysicalWorld});

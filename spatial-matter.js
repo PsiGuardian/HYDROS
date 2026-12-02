@@ -21,12 +21,17 @@ function props(s,x){
  return {massG:mass,solidM3:solid,liquidM3:liquid,volumeM3:volume,bulkDensityKgM3:volume?sum(x.grams.map(g=>g[0]+g[1]))/1000/volume:null,saturation:pore?Math.min(1,liquid/pore):null,heatCapacityJK:unknown?null:cp,heightM:volume/x.areaM2,excessLiquidM3:Math.max(0,liquid-pore)};
 }
 function audit(s){
- req(s.version===1&&nat(s.revision,L.transactions)&&s.journal.length===s.revision,'revision');
+ req(s?.version===1&&nat(s.revision,L.transactions)&&Array.isArray(s.journal)&&s.journal.length===s.revision,'revision');
+ req(Array.isArray(s.materials)&&s.materials.length>0&&Array.isArray(s.slots)&&Array.isArray(s.actors)&&Array.isArray(s.initialG)&&s.initialG.length===s.materials.length,'state schema');
  req(s.materials.length<=L.materials&&s.slots.length<=L.slots&&s.actors.length<=L.actors,'limits');
- for(const x of s.slots){req(x.grams.length===s.materials.length&&x.grams.every(g=>Array.isArray(g)&&g.length===3&&g.every(v=>nat(v,L.maxG)))&&nat(total(x),L.maxG),'slot mass');req(props(s,x).volumeM3<=x.capacityM3+1e-12,'capacity');req(x.grams.every((g,i)=>g[2]===0||x.kind==='gas'&&s.materials[i].latentUJPerG!==null),'vapour destination');}
+ req(s.materials.every(m=>m&&id(m.ref?.id)&&nat(m.ref.revision,4096)&&m.ref.revision>0&&num(m.density,1,1e6)&&(m.heatCapacity===null||num(m.heatCapacity,1e-12,1e15))&&(m.youngPa===null||num(m.youngPa,1e-12,1e15))&&(m.rupturePa===null||num(m.rupturePa,0,1e15))&&(m.latentUJPerG===null||nat(m.latentUJPerG,1e12)&&m.latentUJPerG>0))&&new Set(s.materials.map(m=>key(m.ref))).size===s.materials.length,'material schema');
+ req(num(s.gravityMps2,0,100)&&nat(s.handlingUJPerG,1e9)&&nat(s.excavationUJPerG,1e9)&&nat(s.compactionPa,1e9),'policy');
+ req(new Set(s.slots.map(x=>x.id)).size===s.slots.length&&new Set(s.actors.map(x=>x.id)).size===s.actors.length,'duplicate identity');
+ req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=4096&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
+ for(const x of s.slots){req(id(x.id)&&vec(x.positionM)&&['bed','vessel','bulk','gas'].includes(x.kind)&&num(x.areaM2,1e-6,1e6)&&num(x.capacityM3,0,1e6)&&num(x.porosity,0,.9),'slot schema');req(Array.isArray(x.grams)&&x.grams.length===s.materials.length&&Array.from(x.grams).every(g=>Array.isArray(g)&&g.length===3&&Array.from(g).every(v=>nat(v,L.maxG)))&&nat(total(x),L.maxG),'slot mass');req(x.kind!=='gas'||x.grams.every(g=>!g[0]&&!g[1]),'gas only');req(props(s,x).volumeM3<=x.capacityM3+1e-12,'capacity');req(x.grams.every((g,i)=>g[2]===0||x.kind==='gas'&&s.materials[i].latentUJPerG!==null),'vapour destination');}
  const t=totals(s);req(t.every((n,i)=>nat(n,L.maxG)&&n===s.initialG[i]),'constituent balance');
- req(s.actors.every(a=>nat(a.workUJ,L.energyUJ)&&nat(a.spentUJ,L.energyUJ)&&a.workUJ+a.spentUJ===a.initialWorkUJ)&&Number.isSafeInteger(sum(s.actors.map(a=>a.initialWorkUJ))),'work budget');
- req(nat(s.heatUJ,L.energyUJ)&&nat(s.latentUJ,L.energyUJ)&&s.heatUJ+s.latentUJ===s.initialHeatUJ,'latent balance');
+ req(s.actors.every(a=>id(a.id)&&vec(a.positionM)&&num(a.reachM,0,100)&&num(a.forceN,0,1e8)&&nat(a.initialWorkUJ,L.energyUJ)&&nat(a.workUJ,L.energyUJ)&&nat(a.spentUJ,L.energyUJ)&&a.workUJ+a.spentUJ===a.initialWorkUJ)&&Number.isSafeInteger(sum(s.actors.map(a=>a.initialWorkUJ))),'work budget');
+ req(nat(s.heatUJ,L.energyUJ)&&nat(s.latentUJ,L.energyUJ)&&nat(s.initialHeatUJ,L.energyUJ)&&s.heatUJ+s.latentUJ===s.initialHeatUJ,'latent balance');
  const latent=sum(s.slots.flatMap(x=>x.grams.map((g,i)=>g[2]*(s.materials[i].latentUJPerG??0))));req(latent===s.latentUJ,'latent witness');
  return {revision:s.revision,constituentG:t,workRemainingUJ:sum(s.actors.map(x=>x.workUJ)),workSpentUJ:sum(s.actors.map(x=>x.spentUJ)),heatUJ:s.heatUJ,latentUJ:s.latentUJ};
 }
@@ -88,10 +93,10 @@ export function stepSpatialMatter(state,command){
   const before=props(s,x).volumeM3;x.porosity=command.porosity;const after=props(s,x).volumeM3;
   req(s.compactionPa*x.areaM2<=a.forceN,'compression force');const w=Math.ceil(s.compactionPa*Math.max(0,before-after)*1e6);debit(a,w);receipt={...receipt,volumeBeforeM3:before,volumeAfterM3:after,workUJ:w};
  }else if(op==='flow'){
-  const from=slot(s,command.from),to=slot(s,command.to),m=component(s,command.constituent);req(from!==to&&from.kind!=='gas'&&to.kind!=='gas'&&num(command.conductanceM2ps,0,1e4)&&num(command.durationS,1e-6,100),'flow');
+  const from=slot(s,command.from),to=slot(s,command.to),m=component(s,command.constituent);req(from!==to&&from.kind!=='gas'&&to.kind!=='gas'&&from.grams.every((g,i)=>!g[0]&&!g[2]&&(i===command.constituent||!g[1]))&&to.grams.every((g,i)=>!g[0]&&!g[2]&&(i===command.constituent||!g[1]))&&num(command.conductanceM2ps,0,1e4)&&num(command.durationS,1e-6,100),'flow');
   // Quasi-static head relaxation. Equal area and pure free liquid are not assumed for beds.
   const a=props(s,from),b=props(s,to),head=from.positionM[1]+a.heightM-to.positionM[1]-b.heightM;
-  const maxVol=Math.min(a.excessLiquidM3,Math.max(0,to.capacityM3-b.volumeM3),Math.max(0,head)/(1/from.areaM2+1/to.areaM2),Math.max(0,head)*command.conductanceM2ps*command.durationS);
+  const maxVol=s.gravityMps2===0?0:Math.min(a.excessLiquidM3,Math.max(0,to.capacityM3-b.volumeM3),Math.max(0,head)/(1/from.areaM2+1/to.areaM2),Math.max(0,head)*command.conductanceM2ps*command.durationS);
   const g=Math.min(from.grams[command.constituent][1],Math.floor(maxVol*m.density*1000));if(g>0)moveMass(s,from,to,command.constituent,'liquid',g);
   receipt={...receipt,from:from.id,to:to.id,headM:head,grams:g,gravityPotentialLossEstimateJ:g/1000*s.gravityMps2*Math.max(0,head)};
   }else if(op==='infiltrate'){

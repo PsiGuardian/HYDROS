@@ -9,6 +9,7 @@ export function thermalPhaseState({massG,enthalpyJ,material}={}){
  req(Number.isSafeInteger(massG)&&massG>0&&massG<=1e9&&num(enthalpyJ,0,1e15),'state');
  const c=spec(material),mass=massG/1000,h=enthalpyJ/mass;
  const a=c.cpSolidJKgK*c.meltingK,b=a+c.fusionJkg,d=b+c.cpLiquidJKgK*(c.boilingK-c.meltingK),e=d+c.vaporizationJkg;
+ req(a<b&&b<d&&d<e,'enthalpy resolution');
  let temperatureK,fractions;
  if(h<a){temperatureK=h/c.cpSolidJKgK;fractions=[1,0,0];}
  else if(h<b){const f=(h-a)/c.fusionJkg;temperatureK=c.meltingK;fractions=[1-f,f,0];}
@@ -21,6 +22,7 @@ export function thermalPhaseState({massG,enthalpyJ,material}={}){
 export function thermalPhaseExchange(state,heatJ){
  req(state?.version===1&&num(heatJ,-1e15,1e15),'exchange');
  const before=thermalPhaseState(state),next=thermalPhaseState({...before,enthalpyJ:before.enthalpyJ+heatJ});
+ req(heatJ===0||next.enthalpyJ!==before.enthalpyJ,'heat below numerical resolution');
  return {state:next,heatJ,energyResidualJ:next.enthalpyJ-before.enthalpyJ-heatJ};
 }
 export const thermophasePort=Object.freeze({version:1,create:thermalPhaseState,exchange:thermalPhaseExchange});
