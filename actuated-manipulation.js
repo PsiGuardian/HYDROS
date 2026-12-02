@@ -43,24 +43,26 @@ export function attachActuatedConstraint(state,c){
  }validate(s);return copy(s);
 }
 export function releaseActuatedConstraint(state,group){validate(state);const s=copy(state),gs=s.grips.filter(g=>g.group===group&&g.status==='active');req(gs.length,'active constraint');for(const g of gs){g.status='released';g.reason='command';}return s;}
-export function stepActuatedWorld(state,{durationS,actuationSteps=1,iterations=32,skinM=.0001,maxSteps=4096,wrenches=[]}={}){
+export function stepActuatedWorld(state,options){return stepActuatedCore(state,options);}
+export function stepActuatedCore(state,{durationS,actuationSteps=1,iterations=32,skinM=.0001,maxSteps=4096,wrenches=[]}={},extension=null){
  const ids=validate(state);req(num(durationS,1e-6,1)&&Number.isInteger(actuationSteps)&&actuationSteps>=1&&actuationSteps<=128&&durationS/actuationSteps>=1e-6&&num(skinM,1e-6,.001)&&Number.isInteger(maxSteps)&&maxSteps>=1&&maxSteps<=4096,'options');
  req(Array.isArray(wrenches)&&wrenches.length<=128&&new Set(wrenches.map(x=>x.body)).size===wrenches.length,'wrenches');
  for(const c of wrenches){const a=state.actuators.find(a=>a.body===c.body);req(a&&ids.has(c.body)&&v(c.forceN)&&v(c.torqueNm)&&norm(c.forceN)<=a.maxForceN&&norm(c.torqueNm)<=a.maxTorqueNm,'wrench capacity');}
  let s=copy(state),work=0,workUJ=0,externalChangeJ=0,exportedWorkJ=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0,first=null,last=null;
  const h=durationS/actuationSteps,receipts=[],constraints=[];
  for(let k=0;k<actuationSteps;k++){
-  let change=0;for(const c of wrenches){
+  let change=0;if(extension){const kick=extension.kick(s,h,k);change+=kick.changeJ;workUJ+=kick.workUJ;req(Number.isSafeInteger(workUJ),'work sum');exportedWorkJ+=kick.exportedWorkJ;receipts.push(...kick.receipts);}
+  for(const c of wrenches){
    const a=s.actuators.find(x=>x.body===c.body),i=s.bodies.findIndex(x=>x.id===c.body),b=s.bodies[i];
    const next={...b,velocityMps:add(b.velocityMps,mul(c.forceN,h/b.massKg)),angularMomentum:add(b.angularMomentum,mul(c.torqueNm,h))};
    const delta=kinetic(next)-kinetic(b),debit=Math.ceil(Math.max(0,delta)*1e6);req(Number.isSafeInteger(debit)&&debit<=a.remainingUJ,'work budget');
    a.remainingUJ-=debit;a.spentUJ+=debit;workUJ+=debit;req(Number.isSafeInteger(workUJ),'work sum');change+=delta;exportedWorkJ+=Math.max(0,-delta);s.bodies[i]=next;
    receipts.push({substep:k,body:b.id,impulseNs:mul(c.forceN,h),angularImpulseKgM2ps:mul(c.torqueNm,h),kineticChangeJ:delta,workUJ:debit});
   }
-  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true});
+  const o=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,grips:s.grips,broadphase:true,articulated:true,...(extension?{joints:extension.joints,observeReactions:true}:{})});
   if(first===null)first=o.report.beforeJ-change;last=o.report.afterJ;externalChangeJ+=change;
   work+=o.report.work;req(work<=20000000,'work cap');freeDriftJ+=o.report.freeDriftJ;impulseChangeJ+=o.report.impulseChangeJ;projectionChangeJ+=o.report.projectionChangeJ;
-  constraints.push({substep:k,grips:o.report.grips});s={...o.state,version:6,actuators:s.actuators};
+  constraints.push({substep:k,grips:o.report.grips,...(extension?{joints:o.report.joints,fixedContactReactions:o.report.fixedContactReactions}:{})});s={...o.state,version:6,actuators:s.actuators};
  }
  s.timeS=state.timeS+durationS;validate(s);
  return copy({state:s,report:{beforeJ:first,afterJ:last,externalChangeJ,workUJ,exportedWorkJ,freeDriftJ,impulseChangeJ,projectionChangeJ,closureJ:last-first-externalChangeJ-freeDriftJ-impulseChangeJ-projectionChangeJ,work,receipts,constraints}});

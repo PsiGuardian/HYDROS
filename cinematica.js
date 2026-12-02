@@ -1,0 +1,54 @@
+// CINEMATICA: shared native grip, joint and contact solve; one actuator budget per owner.
+import {actuatedManipulationPort as act,stepActuatedCore} from './actuated-manipulation.js';
+import {articulatedWorldPort as joints,applySampledJointMotor} from './articulated-world.js';
+import {mixedRigidInertia} from './rigid-contact.js';
+const req=(x,m)=>{if(!x)throw new RangeError('HYDROS CINEMATICA: '+m)};
+const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
+const copy=x=>JSON.parse(JSON.stringify(x));
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>Math.hypot(...a);
+const v6=s=>({...s,version:6}),v7=s=>({...s,version:7});
+function validate(s){
+ req(s?.version===8&&Array.isArray(s.joints)&&Array.isArray(s.grips)&&Array.isArray(s.actuators),'state');
+ act.observe(v6(s));joints.observe(v7(s));
+ for(const j of s.joints){const a=s.actuators.find(a=>a.body===j.ownerBody);req(a&&j.initialUJ===0&&j.remainingUJ===0&&j.spentUJ===0,'joint funding binding');req(j.maxMotorEffort<=(j.kind==='hinge'?a.maxTorqueNm:j.kind==='slider'?a.maxForceN:0),'owner motor capacity');}
+}
+export function createCinematica(config){return {...act.create(config),version:8,joints:[]};}
+export function attachCinematicaGrip(s,c){validate(s);const next=act.attach(v6(s),c);return {...next,version:8,joints:copy(s.joints)};}
+export function releaseCinematicaGrip(s,g){validate(s);return {...act.release(v6(s),g),version:8,joints:copy(s.joints)};}
+export function attachCinematicaJoint(s,c){
+ validate(s);req(s.actuators.some(a=>a.body===c.ownerBody),'joint owner');req(c.workUJ===undefined||c.workUJ===0,'no separate joint budget');
+ const next=joints.attach(v7(s),{...c,workUJ:0});next.joints.at(-1).ownerBody=c.ownerBody;const out={...next,version:8,grips:copy(s.grips),actuators:copy(s.actuators)};validate(out);return out;
+}
+export function detachCinematicaJoint(s,id){validate(s);return {...joints.detach(v7(s),id).state,version:8,grips:copy(s.grips),actuators:copy(s.actuators)};}
+export function stepCinematica(s,{contractions=[],...options}={}){
+ validate(s);req(Array.isArray(contractions)&&contractions.length<=32&&new Set(contractions.map(x=>x.jointId)).size===contractions.length,'contractions');
+ // Independent dimensionless activation of two opposing effort generators.
+ // Coactivation is charged explicitly; it is not physiological reserve conversion.
+ const commands=contractions.map(c=>{const j=s.joints.find(j=>j.id===c.jointId);req(j&&j.kind!=='ball'&&num(c.positive,0,1)&&num(c.negative,0,1)&&num(c.activationCostW,0,1e6),'contraction');return {...c,j,effort:(c.positive-c.negative)*j.maxMotorEffort};});
+ const caps=new Map();for(const c of commands){const k=c.j.ownerBody,cap=caps.get(k)??{force:0,torque:0};cap[c.j.kind==='hinge'?'torque':'force']+=(c.positive+c.negative)*c.j.maxMotorEffort;caps.set(k,cap);}
+ for(const a of s.actuators){const c=caps.get(a.body)??{force:0,torque:0},w=(options.wrenches??[]).find(w=>w.body===a.body);req(c.force+(w?norm(w.forceN):0)<=a.maxForceN+1e-10&&c.torque+(w?norm(w.torqueNm):0)<=a.maxTorqueNm+1e-10,'aggregate actuator effort');}
+ const js=copy(s.joints);
+ const extension={joints:js,kick(state,h,k){let changeJ=0,workUJ=0,exportedWorkJ=0;const receipts=[];
+ for(const c of commands){const a=state.actuators.find(a=>a.body===c.j.ownerBody),overhead=Math.ceil(c.activationCostW*(c.positive+c.negative)*h*1e6);req(Number.isSafeInteger(overhead)&&overhead<=a.remainingUJ,'activation budget');
+ const temp={...c.j,initialUJ:a.remainingUJ-overhead,remainingUJ:a.remainingUJ-overhead,spentUJ:0};
+ const out=applySampledJointMotor(state,temp,c.effort,h),debit=out.workUJ+overhead;a.remainingUJ-=debit;a.spentUJ+=debit;changeJ+=out.kineticChangeJ;workUJ+=debit;exportedWorkJ+=out.exportedWorkJ;
+ receipts.push({...out,body:a.body,substep:k,positiveActivation:c.positive,negativeActivation:c.negative,activationCostUJ:overhead,mechanicalWorkUJ:out.workUJ,workUJ:debit});}
+ return {changeJ,workUJ,exportedWorkJ,receipts};}};
+ const o=stepActuatedCore(v6(s),options,extension);const state={...o.state,version:8,joints:js};validate(state);return copy({state,report:o.report});
+}
+export function observeCinematica(s){validate(s);return {joints:joints.observe(v7(s)),grips:act.observe(v6(s)),actuators:copy(s.actuators)};}
+export function observeBalance(s,{bodyIds,supportIds}){
+ validate(s);req(Array.isArray(bodyIds)&&bodyIds.length>0&&new Set(bodyIds).size===bodyIds.length&&Array.isArray(supportIds)&&new Set(supportIds).size===supportIds.length,'balance scope');
+ const bs=bodyIds.map(id=>s.bodies.find(b=>b.id===id));req(bs.every(b=>b&&!b.fixed)&&supportIds.every(id=>s.bodies.some(b=>b.id===id&&b.fixed)),'balance bodies');
+ const g=s.gravityMps2;req(g[0]===0&&g[2]===0&&g[1]<0,'vertical gravity required');
+ const mass=bs.reduce((n,b)=>n+b.massKg,0),com=[0,1,2].map(i=>bs.reduce((n,b)=>n+b.massKg*b.positionM[i],0)/mass),velocity=[0,1,2].map(i=>bs.reduce((n,b)=>n+b.massKg*b.velocityMps[i],0)/mass);
+ // Native contact geometry only; no inferred support force or stability certificate.
+ const points=[];for(const a of s.bodies.filter(b=>supportIds.includes(b.id)))for(const b of bs)for(const c of contact(a,b))if(c.normal[1]>.5)points.push(c.pointM);
+ const p=points.map(x=>[x[0],x[2]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const half=ps=>{const h=[];for(const x of ps){while(h.length>=2&&cross(h.at(-2),h.at(-1),x)<=0)h.pop();h.push(x);}return h;};
+ const h=p.length<=1?p:[...half(p).slice(0,-1),...half(p.slice().reverse()).slice(0,-1)],q=[com[0],com[2]];
+ const margin=h.length>=3?Math.min(...h.map((a,i)=>cross(a,h[(i+1)%h.length],q)/norm(sub(h[(i+1)%h.length],a)))):null;
+ return copy({centreOfMassM:com,centreVelocityMps:velocity,supportHullXZ:h,projectedMarginM:margin,status:margin===null?'insufficient-support-polygon':margin>=0?'inside':'outside',model:'geometric-static-indicator-not-dynamic-stability'});
+}
+import {convexWorldManifold as contact} from './rigid-contact.js';
+export const cinematicaPort=Object.freeze({version:1,create:createCinematica,attachGrip:attachCinematicaGrip,releaseGrip:releaseCinematicaGrip,attachJoint:attachCinematicaJoint,detachJoint:detachCinematicaJoint,step:stepCinematica,observe:observeCinematica,balance:observeBalance});

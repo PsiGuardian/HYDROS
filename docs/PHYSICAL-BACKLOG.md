@@ -147,3 +147,5 @@ M-01–M-04 increment: actuatedManipulationPort v1 / snapshot v6 with sampled fo
 M-01–M-04 integration: actuatedPhysicalWorldPort v4 / physicalObservationPortV4; native ledger mirror and grouped constraints, sampled wrench advance. General articulated locomotion, convergence, tool transformations and consumer validation remain open.
 
 M-01–M-04 / L-01 increment: articulatedWorldPort v1 / snapshot v7, native ball/hinge/slider constraints and reciprocal motor ledgers. Drift, long-duration convergence, material binding, anatomical integration and general mechanisms remain open.
+
+CINEMATICA increment: CIN-01/03/04 native mixed constraints and antagonistic effort, CIN-05 fixed contact impulse telemetry, CIN-06 geometric support indicator. Material binding, locomotion/recovery validation and stable gate remain open.

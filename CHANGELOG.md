@@ -59,3 +59,5 @@ Voir README.md, les contrats et le rapport de validation du workspace pour le d√
 - Actuated physical world v4 / observation v4 candidate with native actor-funded wrench transactions, grouped multipoint constraints and pivot observations.
 
 - Articulated world v1 experimental: contact-admitted ball/hinge/slider constraints, passive bounded limits, reciprocal funded motors and chain observations.
+
+- CINEMATICA candidate: shared grip/joint solve, actuator-funded antagonist commands, fixed contact impulse telemetry and geometric support observation.

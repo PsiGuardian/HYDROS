@@ -35,7 +35,7 @@ export function attachArticulatedJoint(state,c){
  const s=copy(state);s.joints.push(j);validate(s);return copy(s);
 }
 export function detachArticulatedJoint(state,jointId){validate(state);const s=copy(state),j=s.joints.find(j=>j.id===jointId);req(j,'joint identity');s.joints=s.joints.filter(j=>j.id!==jointId);return {state:s,receipt:{jointId,unspentUJ:j.remainingUJ,spentUJ:j.spentUJ}};}
-function motor(s,j,effort,h){
+export function applySampledJointMotor(s,j,effort,h){
  const i=s.bodies.findIndex(b=>b.id===j.a),k=s.bodies.findIndex(b=>b.id===j.b),a=s.bodies[i],b=s.bodies[k],f=articulatedJointFrame(a,b,j),q=j.kind==='hinge'?f.angleRad:f.displacementM;
  req(q!==null,'motor frame');const applied=(q<=j.min&&effort<0)||(q>=j.max&&effort>0)?0:effort;
  const impulse=mul(f.axisWorld,applied*h),hinge=j.kind==='hinge';
@@ -51,7 +51,7 @@ export function stepArticulatedWorld(state,{durationS,substeps=1,iterations=48,s
  let s=copy(state),first=null,last=null,work=0,workUJ=0,motorChangeJ=0,freeDriftJ=0,impulseChangeJ=0,projectionChangeJ=0;
  const h=durationS/substeps,receipts=[],reactions=[];
  for(let k=0;k<substeps;k++){
-  let change=0;for(const m of motors){const r=motor(s,s.joints.find(j=>j.id===m.jointId),m.effort,h);change+=r.kineticChangeJ;workUJ+=r.workUJ;req(nat(workUJ),'aggregate work');receipts.push({...r,substep:k});}
+  let change=0;for(const m of motors){const r=applySampledJointMotor(s,s.joints.find(j=>j.id===m.jointId),m.effort,h);change+=r.kineticChangeJ;workUJ+=r.workUJ;req(nat(workUJ),'aggregate work');receipts.push({...r,substep:k});}
   const out=stepPersistentRigidWorld({...s,version:2},{durationS:h,iterations},{skinM,maxSteps,query:linearTimeOfImpact,convex:true,broadphase:true,joints:s.joints});
   if(first===null)first=out.report.beforeJ-change;last=out.report.afterJ;motorChangeJ+=change;work+=out.report.work;req(work<=20000000,'work cap');
   freeDriftJ+=out.report.freeDriftJ;impulseChangeJ+=out.report.impulseChangeJ;projectionChangeJ+=out.report.projectionChangeJ;reactions.push({substep:k,joints:out.report.joints});s={...out.state,version:7,joints:s.joints};

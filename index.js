@@ -83,3 +83,5 @@ export * from './dynamic-manipulation.js';
 export * from './actuated-manipulation.js';
 
 export * from './articulated-world.js';
+
+export * from './cinematica.js';
