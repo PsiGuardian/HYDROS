@@ -201,3 +201,14 @@ export function observeCohesiveAlignment(s,linkId){
  const residualLoads=residual.patches.filter(p=>!p.broken).map(p=>({patchId:p.patchId,trialForceN:p.trialForceN,normalForceN:p.normalForceN,shearForceN:p.shearForceN,wouldFail:p.wouldFail}));
  return {linkId,bodyIds:[a.id,b.id],gaps,maxGapM,projectedContactAreaM2,residualStoredJ:residual.storedJ,residualLoads,normalA,normalB,normalOpposition,normalMisalignmentRad:normalOpposition===null?null:Math.acos(normalOpposition),maxRelativeAnchorSpeedMps:Math.max(...gaps.map(p=>p.relativeSpeedMps)),maxSpeedMps,maxAngularMomentumKgM2ps,contactPoints:contact.length,maxDepthM:contact.reduce((n,p)=>Math.max(n,p.depthM),0),model:'native anchor alignment and endpoint motion observation; not authorization to rebuild or move bodies'};
 }
+
+// CONTACTUS: instantaneous read-only witness; never a reconstruction authorization.
+export function observeReconstructionContact(s,q){
+ const limits=['maxGapM','maxRelativeAnchorSpeedMps','maxNormalMisalignmentRad','minProjectedContactAreaM2','maxDepthM','maxResidualStoredJ'];
+ req(q&&typeof q.linkId==='string'&&typeof q.actorId==='string'&&Object.keys(q).length===limits.length+2&&limits.every(k=>Number.isFinite(q[k])&&q[k]>=0)&&q.maxNormalMisalignmentRad<=Math.PI/2&&q.minProjectedContactAreaM2>0,'explicit contact thresholds required');
+ const o=observeCohesiveAlignment(s,q.linkId);if(!o)return null;
+ const root=s.actorBindings.find(x=>x.actorId===q.actorId);
+ const held=!!root&&s.mechanics.grips.some(g=>g.a===root.bodyId&&o.bodyIds.includes(g.b)&&g.status==='active');
+ const checks={damaged:o.gaps.some(p=>p.broken),held,gap:o.maxGapM<=q.maxGapM,speed:o.maxRelativeAnchorSpeedMps<=q.maxRelativeAnchorSpeedMps,normals:o.normalMisalignmentRad!==null&&o.normalMisalignmentRad<=q.maxNormalMisalignmentRad,area:o.projectedContactAreaM2>=q.minProjectedContactAreaM2,depth:o.maxDepthM<=q.maxDepthM,residual:o.residualStoredJ<=q.maxResidualStoredJ&&!o.residualLoads.some(p=>p.wouldFail)};
+ return {version:1,revision:s.revision,linkId:q.linkId,actorId:q.actorId,thresholds:{...q},checks,instantaneousCandidate:Object.values(checks).every(Boolean),observation:o,model:'instantaneous geometric and cohesive witness; no sustained hold proof, stock admission or reconstruction authorization'};
+}
