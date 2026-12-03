@@ -5,7 +5,7 @@ import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometr
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,observeInstrumentContactGeometry,instrumentContactLoads} from './instrumentum.js';
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
-import {materialMaintenanceHistory,materialLineage} from './restitutio.js';
+import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
 import {auditAeternitas,attenuateMotors} from './aeternitas.js';
@@ -733,15 +733,15 @@ function stepWorld(state,command){
   // repaired. Until material-lineage-aware replacement exists, refuse the
   // same damaged endpoint pair, including the untracked attach path.
   const damaged=new Set(instrumentHistory(s).filter(r=>r.damage>0).map(r=>r.jointId));
-  req(!s.journal.some(j=>{
+  req(command.replacementMode==='recycle-v1'||!s.journal.some(j=>{
    if(j.receipt.kind!=='funded-attach-joint'||!damaged.has(j.receipt.result.jointId))return false;
    const q=JSON.parse(j.command);
    return q.a===command.a&&q.b===command.b||q.a===command.b&&q.b===command.a;
   }),'damaged material connection requires genuine replacement');
   const fatigue=command.fatigue===undefined?null:validateInstrumentFatigue(command.fatigue);
   req(!fatigue||funded&&command.constitutiveMode==='uniform-traction-ceiling-v1','fatigue requires material connector');
-  let replacement=null;
-  req(command.replacementMode===undefined||command.replacementMode==='lineage-v1'&&command.replacesJointId!==undefined,'replacement provenance mode');
+  let replacement=null,residual=null;
+  req(command.replacementMode===undefined||['lineage-v1','recycle-v1'].includes(command.replacementMode)&&command.replacesJointId!==undefined,'replacement provenance mode');
   if(command.replacesJointId!==undefined){
    req(funded&&fatigue&&id(command.replacesJointId)&&command.constitutiveMode==='uniform-traction-ceiling-v1','tracked material replacement required');
    const h=instrumentHistory(s).find(x=>x.jointId===command.replacesJointId);
@@ -753,7 +753,9 @@ function stepWorld(state,command){
    req(s.mappedIds.includes(h.connectorBodyId)&&s.mappedIds.includes(spare)&&!s.mechanics.joints.some(j=>[j.a,j.b].includes(spare))&&!s.links.some(j=>[j.a,j.b].includes(spare)),'physical spare and recovered old connector required');
    const provenance=materialMaintenanceHistory(s).find(x=>x.bodyId===spare);
    const recycled=command.replacementMode==='lineage-v1'?materialLineage(s).live.find(x=>x.bodyId===spare):null;
-   if(command.replacementMode==='lineage-v1')req(recycled?.admissibleSpare&&!actorForBody(s,spare),'spare lineage incomplete, damaged or previously connected');
+   if(command.replacementMode==='recycle-v1'){
+    residual=residualConnectorHistory(s,[spare,survivor]);req(residual.admissible&&!actorForBody(s,spare),'residual connector history not admissible');
+   }else if(command.replacementMode==='lineage-v1')req(recycled?.admissibleSpare&&!actorForBody(s,spare),'spare lineage incomplete, damaged or previously connected');
    else{
    req(!provenance||!provenance.retired&&!provenance.damageSources.length&&!provenance.parents.length&&!provenance.events.some(e=>e.kind==='funded-attach-joint'),'spare has prior damage or connection lineage');
    req(!s.journal.some(j=>['attach-joint','funded-attach-joint','attach','bond','funded-bond'].includes(j.receipt.kind)&&[JSON.parse(j.command).a,JSON.parse(j.command).b].includes(spare)),'spare has prior mechanical connection');
@@ -774,8 +776,9 @@ function stepWorld(state,command){
    req(gs.length&&gs.every(g=>g.status==='active'&&g.b===connector.id&&actorOwnsBody(s,a.id,g.a)),'held connector required');
    const constitutive=command.constitutiveMode?connectorContactEnvelope(s,b.id,c.id):null;
    req(!constitutive||command.maxForceN<=constitutive.forceCeilingN&&command.maxTorqueNm<=constitutive.torqueCeilingNm,'connector constitutive ceiling exceeded');
+   req(!residual||command.maxForceN<=constitutive.forceCeilingN*residual.capacityScale&&command.maxTorqueNm<=constitutive.torqueCeilingNm*residual.capacityScale,'residual connector capacity exceeded');
    const grams=slot(s,connector.id).grams.flat().reduce((n,g)=>n+g,0),workUJ=fabricationDebit(s,a,grams);
-   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,...(constitutive?{constitutive}:{}),...(fatigue?{fatigue}:{}),...(replacement?{replacement}:{}),model:constitutive?'passive native articulation with reduced material admission ceilings; not a fracture model':'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
+   installation={connectorBodyId:connector.id,connectorMassG:grams,workUJ,...(constitutive?{constitutive}:{}),...(fatigue?{fatigue}:{}),...(replacement?{replacement}:{}),...(residual?{residual}:{}),model:constitutive?'passive native articulation with reduced material admission ceilings; not a fracture model':'passive native articulation on existing connector; handling tariff, not fastener strength derivation'};
   }
   s.mechanics=cin.attachJoint(s.mechanics,{id:command.jointId,ownerBody:owner.id,a:b.id,b:c.id,kind:command.jointKind,contactIndex:command.contactIndex,axisWorld:command.axisWorld,min:command.min,max:command.max,limitTolerance:command.limitTolerance,maxAxisErrorRad:command.maxAxisErrorRad,maxGapM:command.maxGapM,maxForceN:command.maxForceN,maxTorqueNm:command.maxTorqueNm,maxMotorEffort:command.maxMotorEffort});r={jointId:command.jointId,status:'attached',...(installation??{})};
  }else if(command.kind==='detach-joint'){

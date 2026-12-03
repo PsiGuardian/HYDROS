@@ -13,7 +13,7 @@ export function instrumentHistory(s){
   const r=entry.receipt.result;
   if(entry.receipt.kind==='funded-attach-joint'&&r.fatigue){
    req(!rows.has(r.jointId),'reused instrument joint identity');
-   rows.set(r.jointId,{jointId:r.jointId,installationRevision:entry.receipt.revision,connectorBodyId:r.connectorBodyId,policy:validateInstrumentFatigue(r.fatigue),envelope:copy(r.constitutive),...(r.replacement?{replacement:copy(r.replacement)}:{}),damage:0,samples:0,loadedSamples:0,peakForceN:0,peakTorqueNm:0,exposureS:0,status:'active'});
+   rows.set(r.jointId,{jointId:r.jointId,installationRevision:entry.receipt.revision,connectorBodyId:r.connectorBodyId,policy:validateInstrumentFatigue(r.fatigue),envelope:copy(r.constitutive),...(r.replacement?{replacement:copy(r.replacement)}:{}),...(r.residual?{initialDamage:r.residual.initialDamage,residual:copy(r.residual)}:{}),damage:r.residual?.initialDamage??0,samples:0,loadedSamples:0,peakForceN:0,peakTorqueNm:0,exposureS:0,status:'active'});
   }else if(entry.receipt.kind==='advance'){
    for(const d of r.instrumentLoads??[]){
     const x=rows.get(d.jointId);req(x&&x.status==='active'&&d.damageBefore===x.damage&&num(d.damageAfter,x.damage,1),'fatigue history closure');

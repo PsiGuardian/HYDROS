@@ -6,7 +6,7 @@ import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {dynamicCompositionPort as dynamic} from './compositio.js';
 import {instrumentHistory} from './instrumentum.js';
 import {surfaceWearHistory} from './attritio.js';
-import {materialMaintenanceHistory,materialLineage} from './restitutio.js';
+import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS FABRICATIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const sum=a=>a.reduce((n,x)=>n+x,0);
@@ -60,4 +60,4 @@ export function prepareMaintenance(s,program){
  const oldIds=new Set(before.nodes.map(n=>n.id));
  return {...candidate,maintenance:{contractVersion:1,baseRevision:before.revision,finalRevision:after.revision,addedNodes:after.nodes.filter(n=>!oldIds.has(n.id)),addedEdges:after.edges.filter(e=>!oldIds.has(e.to)),live:after.live,unsupportedRevisions:after.unsupportedRevisions,uncorrelatedMatterIds:after.uncorrelatedMatterIds}};
 }
-export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,prepareMaintenance,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);}});
+export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,prepareMaintenance,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);},observeResidual:(s,ids)=>{pw.audit(s);return residualConnectorHistory(s,ids);}});

@@ -144,3 +144,28 @@ export function materialLineage(s){
  for(const [id,g] of Object.entries(accounted))if(g>roots.get(id))throw RangeError('HYDROS RENOVATIO: origin mass duplicated');
  return {contractVersion:1,revision:s.revision,nodes,edges,live,uncorrelatedMatterIds:uncorrelated,unsupportedRevisions,model:'exact original-stock mass shares for supported solid partitions and sibling recombinations; conservative historical damage tags, not a local residual-strength law'};
 }
+
+// Reduced residual capacity for fully traced material with tracked joint
+// exposure only. Unknown damage modes cannot be assigned a scalar strength.
+export function residualConnectorHistory(s,ids){
+ const lineage=materialLineage(s),history=instrumentHistory(s),byJoint=new Map(history.map(h=>[h.jointId,h])),byCommand=new Map(s.journal.map(j=>[j.id,j]));
+ const rows=ids.map(id=>{
+  const lot=lineage.live.find(x=>x.bodyId===id);
+  if(!lot?.complete||lot.massG<=0)return {bodyId:id,admissible:false,reason:'incomplete material lineage'};
+  const sources=new Set();
+  for(const source of lot.damageSources){
+   if(!source.startsWith('joint:')||!byJoint.has(source.slice(6)))return {bodyId:id,admissible:false,reason:'unresolved damage mode'};
+   sources.add(source.slice(6));
+  }
+  for(const source of lot.connectionSources){
+   const j=byCommand.get(source),h=j&&byJoint.get(j.receipt.result.jointId);
+   if(j?.receipt.kind!=='funded-attach-joint'||!h||h.status==='active')return {bodyId:id,admissible:false,reason:'unqualified or active previous connection'};
+   sources.add(h.jointId);
+  }
+  return {bodyId:id,admissible:true,rootGrams:copy(lot.rootGrams),version:lot.version,sources:[...sources].sort()};
+ });
+ const sources=[...new Set(rows.flatMap(x=>x.sources??[]))].sort();
+ const contributions=sources.map(jointId=>{const h=byJoint.get(jointId);return {jointId,increment:Math.max(0,h.damage-(h.initialDamage??0))};});
+ const initialDamage=Math.min(1,contributions.reduce((n,x)=>n+x.increment,0));
+ return {contractVersion:1,revision:s.revision,rows,contributions,initialDamage,capacityScale:1-initialDamage,admissible:rows.every(x=>x.admissible)&&initialDamage<1,model:'conservative scalar sum of distinct tracked joint exposure increments; whole-lot inheritance, no measured residual material strength'};
+}

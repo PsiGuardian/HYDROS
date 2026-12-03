@@ -761,3 +761,47 @@ test('REC-02: exact native constituent transfers preserve provenance and refuse 
  assert.deepEqual(fabrica.observeLineage(full).live.find(x=>x.bodyId==='joint').rootGrams,{soil:1000,soil2:500});
  assert.deepEqual(v.audit(full).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(full)),full);assert.equal(JSON.stringify(s),snap);
 });
+
+test('REC-03/04/05/08/09/10: alternating recovered connectors retain inherited damage and reduced limits',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='rock'?{...e,properties:{...e.properties,young:{value:100000,lower:100000,upper:100000,status:'estimated',source:'synthetic'},ruptureStress:{value:10000,lower:10000,upper:10000,status:'estimated',source:'synthetic'}}}:e);
+ const a=c.matter.slots.find(x=>x.id==='a'),b0=c.matter.slots.find(x=>x.id==='b');a.positionM=[0,.2,0];b0.positionM=[0,.1,0];
+ for(const [id,pos] of [['c',[0,0,0]],['spare',[0,-.1,0]],['hand',[.1,-.1,0]]]){c.matter.slots.push({...structuredClone(b0),id,positionM:pos});c.bodies.push(b(id));}
+ c.matter.actors[0].positionM=a.positionM;c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.actorSegments=[{actorId:'agent',bodyId:'hand'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ const grip=(id,manipulatorBody,body)=>({id,kind:'funded-constrain',actor:'agent',manipulatorBody,body,group:id,constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ let world=step(s,grip('res-old-grip','a','b'));world=step(world,grip('res-spare-grip','hand','spare'));
+ const joint={id:'res-old-install',kind:'funded-attach-joint',actor:'agent',connectorBodyId:'b',gripGroup:'res-old-grip',a:'b',b:'c',jointId:'res-old',jointKind:'ball',contactIndex:'centroid',maxGapM:.01,maxForceN:90,maxTorqueNm:5,maxMotorEffort:0,constitutiveMode:'uniform-traction-ceiling-v1',fatigue:{referenceLifeS:1,exponent:1}};
+ world=step(world,joint);
+ world=step(world,{id:'res-load',kind:'advance',durationS:.0025,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,-10,0],torqueNm:z}]});
+ const old=fabrica.observeInstruments(world)[0];assert.ok(old.damage>0&&old.damage<1);
+ const retire={kind:'service-instrument-joint',actor:'agent',jointId:'res-old',gripGroup:'res-old-grip',mode:'dismantle'};
+ const {id,...rest}=joint,replace={...rest,a:'spare',b:'c',connectorBodyId:'spare',gripGroup:'res-spare-grip',jointId:'res-new',replacesJointId:'res-old'};
+ const make=renew=>({version:1,maxDurationS:.0025,maxCommands:3,maxTransitions:4,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'retire',nodes:[
+ {id:'retire',kind:'native',command:retire,next:renew?'replace':'done'},
+ {id:'replace',kind:'native',command:replace,next:'load'},
+ {id:'load',kind:'native',command:{kind:'advance',durationS:.0025,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,-1,0],torqueNm:z}]},next:'done'},
+ {id:'done',kind:'finish',conditions:[]}]});
+ const saved=JSON.stringify(world),campaign={version:1,id:'res-maintenance',maxWorkUJ:100000,maxDurationS:.0025,objectives:[{kind:'joint-absent',jointId:'res-old'},{kind:'instrument-damage-at-most',jointId:'res-new',maxDamage:.1}],candidates:[{id:'dismantle',program:make(false)},{id:'replace',program:make(true)}]};
+ // joint-absent is a state predicate but not a PRAXIS goal; use tracked active replacement alone.
+ campaign.objectives.shift();
+ const report=praxis.compare([{id:'native',world}],campaign);
+ assert.deepEqual(report.results.map(x=>x.status),['objective-unmet','effective'],JSON.stringify(report.results.map(x=>({status:x.status,reason:x.reason}))));
+ const result=praxis.prepareReuse(world,campaign,'replace'),out=v.restore(result.prepared.checkpoint),history=fabrica.observeInstruments(out);
+ assert.equal(history[0].damage,old.damage);assert.equal(history[0].status,'maintenance-dismantled');assert.equal(history[1].replacement.oldDamage,old.damage);
+ assert.ok(out.mechanics.joints.some(x=>x.id==='res-new')&&!out.mechanics.joints.some(x=>x.id==='res-old'));
+ assert.ok(out.mechanics.bodies.some(x=>x.id==='b')&&out.mechanics.bodies.some(x=>x.id==='spare'));
+ assert.equal(result.prepared.receipt.stages[1].receipt.result.workUJ,20000);
+ assert.deepEqual(v.audit(out).constituentG,v.audit(world).constituentG);assert.equal(JSON.stringify(world),saved);assert.equal(JSON.stringify(s),snap);
+ const provenance=fabrica.observeMaintenance(out);assert.ok(provenance.find(x=>x.bodyId==='b').damageSources.includes('joint:res-old'));
+ assert.ok(provenance.find(x=>x.bodyId==='spare').events.some(x=>x.kind==='connector-replacement-installed'));
+ assert.ok(history[1].damage>0);
+ const dismantled=step(out,{id:'rec-retire-second',kind:'service-instrument-joint',actor:'agent',jointId:'res-new',gripGroup:'res-spare-grip',mode:'dismantle'});
+ const residual=fabrica.observeResidual(dismantled,['b','c']);assert.ok(residual.admissible&&residual.initialDamage>=old.damage&&residual.capacityScale<1);
+ const reused={...joint,id:'rec-reused-install',jointId:'rec-reused',replacesJointId:'res-new',replacementMode:'recycle-v1',maxForceN:10,maxTorqueNm:.5};
+ const bad={...reused,maxForceN:100};assert.throws(()=>step(dismantled,bad),/residual connector capacity exceeded|connector constitutive ceiling exceeded/);
+ const revived=step(dismantled,reused),h=fabrica.observeInstruments(revived).at(-1);assert.equal(h.damage,residual.initialDamage);assert.equal(h.initialDamage,residual.initialDamage);assert.ok(h.residual.capacityScale<1);
+ const loaded=step(revived,{id:'rec-load-again',kind:'advance',durationS:.0025,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,-1,0],torqueNm:z}]});
+ assert.ok(fabrica.observeInstruments(loaded).at(-1).damage>=h.damage);assert.deepEqual(v.audit(loaded).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(loaded)),loaded);
+});
+
