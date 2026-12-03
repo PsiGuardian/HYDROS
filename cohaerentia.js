@@ -187,5 +187,17 @@ export function observeCohesiveAlignment(s,linkId){
  const normalB=best>1e-12&&Math.abs(dot(normalBLocal,centreB))>1e-12?rotate(b.orientation,mul(normalBLocal,Math.sign(dot(normalBLocal,centreB)))):null;
  const normalOpposition=normalB?Math.max(-1,Math.min(1,-dot(normalA,normalB))):null;
  const contact=convexWorldManifold(a,b),maxGapM=Math.max(...gaps.map(p=>p.gapM)),maxSpeedMps=Math.max(norm(a.velocityMps),norm(b.velocityMps)),maxAngularMomentumKgM2ps=Math.max(norm(a.angularMomentum),norm(b.angularMomentum));
- return {linkId,bodyIds:[a.id,b.id],gaps,maxGapM,normalA,normalB,normalOpposition,normalMisalignmentRad:normalOpposition===null?null:Math.acos(normalOpposition),maxRelativeAnchorSpeedMps:Math.max(...gaps.map(p=>p.relativeSpeedMps)),maxSpeedMps,maxAngularMomentumKgM2ps,contactPoints:contact.length,maxDepthM:contact.reduce((n,p)=>Math.max(n,p.depthM),0),model:'native anchor alignment and endpoint motion observation; not authorization to rebuild or move bodies'};
+ // Project only native manifold points onto the original face plane.
+ // This is a geometric footprint, not a pressure-bearing area measurement.
+ const facePoints=contact.filter(p=>dot(p.normal,normalA)>1-1e-6).map(p=>p.pointM);
+ let projectedContactAreaM2=0;
+ if(facePoints.length>=3){
+  const origin=mul(facePoints.reduce(add,zero()),1/facePoints.length);
+  const seed=Math.abs(normalA[0])<.9?[1,0,0]:[0,1,0],u0=cross(normalA,seed),u=mul(u0,1/norm(u0)),v=cross(normalA,u);
+  const xy=facePoints.map(p=>{const d=sub(p,origin);return [dot(d,u),dot(d,v)];}).sort((p,q)=>Math.atan2(p[1],p[0])-Math.atan2(q[1],q[0]));
+  projectedContactAreaM2=Math.abs(xy.reduce((sum,p,i)=>{const q=xy[(i+1)%xy.length];return sum+p[0]*q[1]-p[1]*q[0];},0))*.5;
+ }
+ const residual=cohesiveObservation(l,a,b);
+ const residualLoads=residual.patches.filter(p=>!p.broken).map(p=>({patchId:p.patchId,trialForceN:p.trialForceN,normalForceN:p.normalForceN,shearForceN:p.shearForceN,wouldFail:p.wouldFail}));
+ return {linkId,bodyIds:[a.id,b.id],gaps,maxGapM,projectedContactAreaM2,residualStoredJ:residual.storedJ,residualLoads,normalA,normalB,normalOpposition,normalMisalignmentRad:normalOpposition===null?null:Math.acos(normalOpposition),maxRelativeAnchorSpeedMps:Math.max(...gaps.map(p=>p.relativeSpeedMps)),maxSpeedMps,maxAngularMomentumKgM2ps,contactPoints:contact.length,maxDepthM:contact.reduce((n,p)=>Math.max(n,p.depthM),0),model:'native anchor alignment and endpoint motion observation; not authorization to rebuild or move bodies'};
 }
