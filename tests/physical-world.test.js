@@ -1182,7 +1182,15 @@ test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact
  const goal={kind:'cohesive-alignment',linkId:'ten-link',maxGapM:alignment.maxGapM*.95,maxSpeedMps:100,maxAngularMomentumKgM2ps:1e9,minContactPoints:0,maxDepthM:.1};
  const correction={kind:'correct-interface-alignment',actor:'agent',bodyId:'b',linkId:'ten-link',kpNPerM:2000,kdNsPerM:30,kpNmPerRad:10,kdNmsPerRad:.2,maxForceN:10,maxTorqueNm:2,durationS:.0005,substeps:2,iterations:48,skinM:.001};
  const plan={version:1,id:'rsl-align',expectedRevision:recovered.state.revision,maxDurationS:.032,maxCommands:64,maxTransitions:129,budgets:[{actorId:'agent',maxWorkUJ:1000000}],entry:'move',nodes:[{id:'move',kind:'primitive',primitive:correction,next:'check'},{id:'check',kind:'branch',condition:goal,yes:'done',no:'move'},{id:'done',kind:'finish',conditions:[goal]}]};
- const candidate=dynamic.prepareMotus(recovered.state,plan),realigned=v.restore(candidate.checkpoint),endAlignment=fabrica.observeCohesiveAlignment(realigned,'ten-link');
+ let candidate;
+ try{candidate=dynamic.prepareMotus(recovered.state,plan);}catch(e){
+  if(e.diagnostic){
+   const rows=e.diagnostic.branches.map(x=>{const m=x.observed.measured;return {revision:x.revision,passed:x.observed.passed,gapM:m?.maxGapM,speedMps:m?.maxRelativeAnchorSpeedMps,angleRad:m?.normalMisalignmentRad,areaM2:m?.projectedContactAreaM2,depthM:m?.maxDepthM,patches:m?.gaps.map(p=>({id:p.patchId,gap:p.gapM,rate:p.gapRateMps}))};});
+   console.error('AEQ trajectory '+JSON.stringify({initialGapM:alignment.maxGapM,goalGapM:goal.maxGapM,rows,commands:e.diagnostic.stages.map(x=>x.command.wrenches),debits:e.diagnostic.debits}));
+  }
+  throw e;
+ }
+ const realigned=v.restore(candidate.checkpoint),endAlignment=fabrica.observeCohesiveAlignment(realigned,'ten-link');
  assert.ok(endAlignment.maxGapM<=goal.maxGapM&&candidate.receipt.physicalDurationS>0&&candidate.receipt.workUJ>0);
  assert.ok(candidate.receipt.stages.every(x=>x.command.kind==='advance'&&Math.hypot(...x.command.wrenches[0].forceN)<=10+1e-10&&Math.hypot(...x.command.wrenches[0].torqueNm)<=2+1e-10));
  assert.ok(realigned.links[0].cohesive.patches[failed.patchId].broken);assert.deepEqual(v.audit(realigned).constituentG,v.audit(s).constituentG);
