@@ -48,8 +48,18 @@ function primitive(s,p){
   const scale=u.reduce((n,x)=>n+x.reduce((n,v)=>n+v*v,0),0);
   req(scale>1e-12&&u.some(x=>u.some(y=>Math.hypot(...cross(x,y))>1e-10)),'noncollinear material anchors required');
   const error=u.reduce((n,x,k)=>n.map((z,i)=>z+cross(x,v[k])[i]/scale),[0,0,0]),omega=mixedRigidInertia(b).angularRadps,otherOmega=mixedRigidInertia(other).angularRadps;
-  const forceN=clamp(centre.map((x,i)=>p.kpNPerM*(target[i]-x)-p.kdNsPerM*(b.velocityMps[i]-other.velocityMps[i])),Math.min(p.maxForceN,a.forceN));
-  const torqueNm=clamp(error.map((x,i)=>p.kpNmPerRad*x-p.kdNmsPerRad*(omega[i]-otherOmega[i])),Math.min(p.maxTorqueNm,a.torqueNm));
+  // Damping must use the velocity of the material interface, not the
+  // centres of mass: rotation can dominate the actual gap rate.
+  const add=(x,y)=>x.map((v,i)=>v+y[i]);
+  const sourceVelocity=add(b.velocityMps,cross(omega,sub(centre,b.positionM)));
+  const targetVelocity=add(other.velocityMps,cross(otherOmega,sub(target,other.positionM)));
+  const forceN=clamp(centre.map((x,i)=>p.kpNPerM*(target[i]-x)-p.kdNsPerM*(sourceVelocity[i]-targetVelocity[i])),Math.min(p.maxForceN,a.forceN));
+  const actuator=body(s,root.bodyId);
+  req(actuator,'primary actuator body required');
+  // The wrench is applied at the primary actuator COM. Transport the
+  // interface force to that origin before enforcing the actuator torque cap.
+  const moment=cross(sub(centre,actuator.positionM),forceN);
+  const torqueNm=clamp(error.map((x,i)=>p.kpNmPerRad*x-p.kdNmsPerRad*(omega[i]-otherOmega[i])+moment[i]),Math.min(p.maxTorqueNm,a.torqueNm));
   return {kind:'advance',durationS:p.durationS,substeps:p.substeps,iterations:p.iterations,...(p.skinM===undefined?{}:{skinM:p.skinM}),wrenches:[{actor:p.actor,forceN,torqueNm}],observeInterfaceLinks:l.broken?[]:[l.id]};
  }
  if(p.kind==='correct-position'){
