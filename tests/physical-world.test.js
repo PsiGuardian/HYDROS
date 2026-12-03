@@ -976,9 +976,46 @@ test('COH-02/03/04/05/06/07: distributed cohesive point law conserves internal w
  assert.equal(link.cohesive.patches.length,4);assert.equal(cohesiveEnergy(link,a,b),0);
  const moved={...b,positionM:[.101,.002,0]},r=evaluateCohesive(link,a,moved);
  assert.ok(Math.abs(r.forceOnAN[0]-1)<1e-10&&Math.abs(r.forceOnAN[1]-2)<1e-10);
- const bend={...b,orientation:[Math.cos(.12),0,0,Math.sin(.12)]},f=evaluateCohesive(link,a,bend);
+ const bend={...b,positionM:[.1,.05*Math.sin(.36),0],orientation:[Math.cos(.18),0,0,Math.sin(.18)]},f=evaluateCohesive(link,a,bend);
  assert.ok(f.samples.some(p=>p.failed)&&f.samples.some(p=>!p.broken));assert.ok(f.fractureLossJ>0&&!f.link.broken);
  const next=evaluateCohesive(f.link,a,bend);assert.equal(next.fractureLossJ,0);assert.ok(next.samples.filter(p=>p.broken).every(p=>p.forceOnAN.every(x=>x===0)));
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],orb=cross(moved.positionM,r.forceOnBN);
  assert.ok(r.torqueOnANm.every((x,i)=>Math.abs(x+r.torqueOnBNm[i]+orb[i])<1e-12));
 });
+
+test('COH-03/04/05/08/09/10: funded distributed reconstruction carries observed shear and moments under native dynamics',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'left',positionM:[0,0,0]},{...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});
+ c.bodies.push(b('left'),b('right'));
+ c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'repair-deposit'});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ let w=step(s,{id:'int2-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
+ w=step(w,{id:'int2-water',kind:'matter',operation:{kind:'mix',actor:'agent',from:'water',to:'mix',constituent:1,phase:'liquid',grams:500}});
+ for(const to of ['joint','repair-deposit'])w=step(w,{id:'int2-stock-'+to,kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to,grams:600}});
+ const bond={kind:'funded-bond',actor:'agent',a:'left',b:'right',linkId:'old-interface',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5}};
+ w=step(w,{id:'int2-install',...bond});w=step(w,{id:'int2-retire',kind:'detach',actor:'agent',linkId:'old-interface'});
+ w=step(w,{id:'int2-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'int2-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ // Hold the left endpoint directly using the actor's second owned manipulator
+ // is unnecessary here: the held intermediate body presses it through contact.
+ const rebuild={...bond,linkId:'new-interface',materialSlot:'repair-deposit',repairMode:'interface-rebuild-v1',replacesLinkId:'old-interface',interfaceMode:'isotropic-point-cohesion-v1'};
+ assert.throws(()=>step(w,{id:'int2-reused-deposit',...rebuild,materialSlot:'joint'}),/fresh independent repair deposit/);
+ const installed=v.step(w,{id:'int2-rebuild',...rebuild,expectedRevision:w.revision}),r=installed.receipt.result;
+ assert.equal(r.repair.replacesLinkId,'old-interface');assert.deepEqual(r.repair.depositOriginGrams,{soil:400,water:200});assert.equal(r.workUJ,6000+r.repair.additionalWorkUJ);
+ const after=fabrica.observeInterfaces(installed.state);assert.equal(after.length,2);assert.equal(after[0].active,false);assert.equal(after[1].active,true);assert.equal(after[0].materialG,600);assert.equal(after[1].materialG,600);assert.equal(after[1].cohesive.patches.length,4);
+ assert.deepEqual(v.audit(installed.state).constituentG,v.audit(s).constituentG);
+ // Directly use the existing native axial interface as a measured compressive
+ // load path: the actuator pushes the held intermediate into the left body.
+ let world=installed.state;
+ for(let i=0;i<16;i++)world=step(world,{id:'int2-load-'+i,kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.2,-1,0],torqueNm:z}],observeInterfaceLinks:['new-interface']});
+ const hold={kind:'cohesive-proof-load',linkId:'new-interface',minActiveFraction:1,minShearN:1e-9,minMomentNm:1e-10,minDurationS:.063};const proof=fabrica.observeCohesiveProof(world,hold);assert.ok(proof.qualified&&proof.samples===256,JSON.stringify(proof));assert.equal(fabrica.observeInterfaceProof(world,'new-interface'),null);
+ const samples=world.journal.flatMap(j=>j.receipt.result.cohesiveLoads??[]);assert.ok(samples.every(x=>x.forceOnAN.every((v,i)=>v===-x.forceOnBN[i])));assert.equal(samples.length,512);
+ const {id:unused,...repairCommand}=rebuild;
+ const program=repair=>({version:1,maxDurationS:.064,maxCommands:17,maxTransitions:18,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:repair?'rebuild':'tick0',nodes:[...(repair?[{id:'rebuild',kind:'native',command:repairCommand,next:'tick0'}]:[]),...Array.from({length:16},(_,i)=>({id:'tick'+i,kind:'native',command:{kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.2,-1,0],torqueNm:z}],...(repair?{observeInterfaceLinks:['new-interface']}:{})},next:i===15?'done':'tick'+(i+1)})),{id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'int-repair-choice',maxWorkUJ:100000,maxDurationS:.064,objectives:[hold],candidates:[{id:'dismantled',program:program(false)},{id:'rebuilt',program:program(true)}]};
+ assert.deepEqual(praxis.compare([{id:'native',world:w}],campaign).results.map(r=>r.status),['objective-unmet','effective']);
+ const prepared=fabrica.prepareMaintenance(w,{...program(true),id:'int-maintenance-interfaces',expectedRevision:w.revision});assert.equal(prepared.committed,false);assert.ok(prepared.maintenance.interfaceDelta.some(x=>x.linkId==='new-interface'&&x.before===null&&x.after.active));assert.deepEqual(v.restore(prepared.checkpoint).mechanics,world.mechanics);
+ assert.deepEqual(v.audit(world).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(world)),world);assert.equal(JSON.stringify(s),snap);
+});
+

@@ -44,3 +44,15 @@ export function cohesiveObservation(l,a,b){
  const r=evaluateCohesive(l,a,b);
  return {model:l.cohesive.model,patches:r.samples.map((p,i)=>({...p,broken:l.cohesive.patches[i].broken,wouldFail:p.failed})),activeAreaM2:l.cohesive.patches.reduce((n,p)=>n+(p.broken?0:p.areaM2),0),storedJ:cohesiveEnergy(l,a,b)};
 }
+
+export function observeCohesiveProof(s,q){
+ const l=s.links.find(l=>l.id===q.linkId&&l.cohesive);if(!l)return null;
+ const samples=s.journal.filter(j=>j.receipt.kind==='advance').flatMap(j=>(j.receipt.result.cohesiveLoads??[]).filter(x=>x.linkId===l.id&&x.phase==='kick'));
+ let peakShearN=0,peakMomentNm=0,observedDurationS=0;
+ for(const x of samples){
+  peakShearN=Math.max(peakShearN,x.patches.reduce((n,p)=>n+p.shearForceN,0));
+  peakMomentNm=Math.max(peakMomentNm,norm(x.torqueOnANm),norm(x.torqueOnBNm));observedDurationS+=x.durationS;
+ }
+ const activeAreaM2=l.cohesive.patches.reduce((n,p)=>n+(p.broken?0:p.areaM2),0),totalAreaM2=l.cohesive.patches.reduce((n,p)=>n+p.areaM2,0);
+ return {linkId:l.id,samples:samples.length,observedDurationS,peakShearN,peakMomentNm,activeAreaM2,totalAreaM2,brokenPatches:l.cohesive.patches.filter(p=>p.broken).map(p=>p.id),qualified:!l.broken&&samples.length>0&&activeAreaM2/totalAreaM2>=q.minActiveFraction&&peakShearN>=q.minShearN&&peakMomentNm>=q.minMomentNm&&observedDurationS>=q.minDurationS,model:'finite observed patch shear magnitude sum and endpoint moment peaks; not simultaneous or continuous threshold proof'};
+}
