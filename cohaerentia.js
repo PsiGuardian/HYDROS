@@ -6,8 +6,14 @@ const req=(x,m)=>{if(!x)throw RangeError('HYDROS COHAERENTIA: '+m)};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,k)=>a.map(v=>v*k),dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),norm=a=>Math.hypot(...a),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const zero=()=>[0,0,0],local=(b,v)=>rotate([b.orientation[0],...mul(b.orientation.slice(1),-1)],v);
 export function validateCohesiveLaw(q){
- req(q&&Object.keys(q).length===3&&['tangentialStiffnessRatio','tangentialStrengthRatio','damageOnset'].every(k=>typeof q[k]==='number'&&Number.isFinite(q[k]))&&q.tangentialStiffnessRatio>=.05&&q.tangentialStiffnessRatio<=1&&q.tangentialStrengthRatio>=.05&&q.tangentialStrengthRatio<=1&&q.damageOnset>=.05&&q.damageOnset<=.95,'explicit bounded mixed law');
- return {tangentialStiffnessRatio:q.tangentialStiffnessRatio,tangentialStrengthRatio:q.tangentialStrengthRatio,damageOnset:q.damageOnset};
+ req(q&&Object.keys(q).every(k=>['tangentialStiffnessRatio','tangentialStrengthRatio','damageOnset','fatigue'].includes(k))&&['tangentialStiffnessRatio','tangentialStrengthRatio','damageOnset'].every(k=>typeof q[k]==='number'&&Number.isFinite(q[k]))&&q.tangentialStiffnessRatio>=.05&&q.tangentialStiffnessRatio<=1&&q.tangentialStrengthRatio>=.05&&q.tangentialStrengthRatio<=1&&q.damageOnset>=.05&&q.damageOnset<=.95,'explicit bounded mixed law');
+ let fatigue;
+ if(q.fatigue!==undefined){
+  const f=q.fatigue;
+  req(f&&Object.keys(f).length===3&&['referenceLifeS','exponent','enduranceUtilization'].every(k=>Number.isFinite(f[k]))&&f.referenceLifeS>=1e-6&&f.referenceLifeS<=1e9&&f.exponent>=1&&f.exponent<=8&&f.enduranceUtilization>=0&&f.enduranceUtilization<1,'explicit fatigue exposure law');
+  fatigue={referenceLifeS:f.referenceLifeS,exponent:f.exponent,enduranceUtilization:f.enduranceUtilization};
+ }
+ return {tangentialStiffnessRatio:q.tangentialStiffnessRatio,tangentialStrengthRatio:q.tangentialStrengthRatio,damageOnset:q.damageOnset,...(fatigue?{fatigue}:{})};
 }
 export function createCohesivePatches(a,b,points,centre,normal,area,l,law){
  law=law===undefined?null:validateCohesiveLaw(law);
@@ -18,7 +24,7 @@ export function createCohesivePatches(a,b,points,centre,normal,area,l,law){
  const scale=Math.sqrt(Math.min(1,area/total));
  const patches=triangles.map((p,i)=>{
   const world=add(centre,mul(p.offset,scale)),fraction=p.area/total;
-  return {id:i,areaM2:area*fraction,anchorALocalM:local(a,sub(world,a.positionM)),anchorBLocalM:local(b,sub(world,b.positionM)),stiffnessNpm:l.stiffnessNpm*fraction,breakForceN:l.breakForceN*fraction,broken:false,...(law?{damage:0}:{})};
+  return {id:i,areaM2:area*fraction,anchorALocalM:local(a,sub(world,a.positionM)),anchorBLocalM:local(b,sub(world,b.positionM)),stiffnessNpm:l.stiffnessNpm*fraction,breakForceN:l.breakForceN*fraction,broken:false,...(law?{damage:0}:{}),...(law?.fatigue?{fatigueState:{overloadDamage:0,exposureDamage:0,loadedDurationS:0,dissipatedJ:0,samples:0}}:{})};
  });
  req(patches.every(p=>[p.anchorALocalM,p.anchorBLocalM].every((v,i)=>v.every((x,k)=>Math.abs(x)<=[a,b][i].shape.halfM[k]+.0001))),'anchors inside contact faces');
  return {model:law?'mixed-point-cohesion-v1':'isotropic-point-cohesion-v1',...(law?{law}:{}),normalALocal:local(a,normal),patches};
@@ -42,7 +48,8 @@ export function cohesiveEnergy(l,a,b){
   return n+.5*(1-p.damage)*p.stiffnessNpm*(dn**2+q.tangentialStiffnessRatio*dot(dt,dt));
  },0);
 }
-export function evaluateCohesive(l,a,b){
+export function evaluateCohesive(l,a,b,exposureDurationS=0){
+ req(Number.isFinite(exposureDurationS)&&exposureDurationS>=0&&exposureDurationS<=1,'fatigue exposure duration');
  let forceOnAN=zero(),torqueOnANm=zero(),torqueOnBNm=zero(),fractureLossJ=0,storedJ=0;
  const normal=rotate(a.orientation,l.cohesive.normalALocal),samples=[];
  const patches=l.cohesive.patches.map(p=>{
@@ -51,17 +58,30 @@ export function evaluateCohesive(l,a,b){
   if(law){
    const dn=dot(d,normal),dt=sub(d,mul(normal,dn)),kn=p.stiffnessNpm,kt=kn*law.tangentialStiffnessRatio;
    const fn=kn*dn,ft=mul(dt,kt),rho=Math.hypot(fn/p.breakForceN,norm(ft)/(p.breakForceN*law.tangentialStrengthRatio));
-   const damage=p.broken?p.damage:Math.max(p.damage,Math.min(1,Math.max(0,(rho-law.damageOnset)/(1-law.damageOnset))));
+   const overload=Math.min(1,Math.max(0,(rho-law.damageOnset)/(1-law.damageOnset)));
+   let history=law.fatigue?{...p.fatigueState}:null,exposureIncrement=0;
+   if(history&&!p.broken){
+    history.overloadDamage=Math.max(history.overloadDamage,overload);
+    const f=law.fatigue,util=Math.max(0,Math.min(1,(rho-f.enduranceUtilization)/(1-f.enduranceUtilization)));
+    if(exposureDurationS>0){
+     exposureIncrement=Math.min(1-history.exposureDamage,exposureDurationS/f.referenceLifeS*util**f.exponent);
+     history.exposureDamage+=exposureIncrement;
+     history.samples++;
+     if(util>0)history.loadedDurationS+=exposureDurationS;
+    }
+   }
+   const damage=p.broken?p.damage:history?Math.max(p.damage,1-(1-history.overloadDamage)*(1-history.exposureDamage)):Math.max(p.damage,overload);
    const broken=p.broken||damage===1,failed=!p.broken&&broken,raw=.5*(kn*dn**2+kt*dot(dt,dt));
    const loss=p.broken?0:(damage-p.damage)*raw,f=broken?zero():mul(add(mul(normal,fn),ft),1-damage);
+   if(history)history.dissipatedJ+=loss;
    // Derivative of the rotating normal in U adds the orientation torque.
    // This term exactly balances the noncentral force pair's orbital moment.
    const ta=add(cross(ra,f),cross(d,f)),tb=cross(rb,mul(f,-1)),stored=broken?0:(1-damage)*raw;
    forceOnAN=add(forceOnAN,f);torqueOnANm=add(torqueOnANm,ta);torqueOnBNm=add(torqueOnBNm,tb);
    fractureLossJ+=loss;storedJ+=stored;
    const normalForceN=dot(f,normal);
-   samples.push({patchId:p.id,areaM2:p.areaM2,pointAM:pa,pointBM:pb,forceOnAN:f,normalForceN,shearForceN:norm(sub(f,mul(normal,normalForceN))),trialForceN:p.broken?0:Math.hypot(fn,norm(ft)),mixedUtilization:p.broken?0:rho,damageBefore:p.damage,damageAfter:damage,damageDissipationJ:loss,torqueOnANm:ta,torqueOnBNm:tb,broken,failed,storedJ:stored,fractureLossJ:loss});
-   return {...p,broken,damage};
+   samples.push({patchId:p.id,areaM2:p.areaM2,pointAM:pa,pointBM:pb,forceOnAN:f,normalForceN,shearForceN:norm(sub(f,mul(normal,normalForceN))),trialForceN:p.broken?0:Math.hypot(fn,norm(ft)),mixedUtilization:p.broken?0:rho,damageBefore:p.damage,damageAfter:damage,damageDissipationJ:loss,...(history?{fatigueExposureIncrement:exposureIncrement,fatigueState:{...history}}:{}),torqueOnANm:ta,torqueOnBNm:tb,broken,failed,storedJ:stored,fractureLossJ:loss});
+   return {...p,broken,damage,...(history?{fatigueState:history}:{})};
   }
   const energy=.5*p.stiffnessNpm*dot(d,d),broken=p.broken||norm(trial)>p.breakForceN,failed=!p.broken&&broken,f=broken?zero():trial;
   const ta=cross(ra,f),tb=cross(rb,mul(f,-1));
@@ -101,7 +121,7 @@ export function reconstructCohesivePatches(prior,current,ids,area,stiffness,brea
 
 export function observeCohesiveDamage(s,linkId){
  const l=s.links.find(l=>l.id===linkId&&l.cohesive);if(!l)return null;
- const rows=l.cohesive.patches.map(p=>({patchId:p.id,areaM2:p.areaM2,damage:p.damage??null,broken:p.broken,observedDissipationJ:0,observedFailureRevision:null,observedSamples:0}));
+ const rows=l.cohesive.patches.map(p=>({patchId:p.id,areaM2:p.areaM2,damage:p.damage??null,broken:p.broken,...(p.fatigueState?{fatigueState:{...p.fatigueState}}:{}),observedDissipationJ:0,observedFailureRevision:null,observedSamples:0}));
  for(const j of s.journal)if(j.receipt.kind==='advance')for(const x of j.receipt.result.cohesiveLoads??[])if(x.linkId===linkId)for(const p of x.patches){
   const row=rows[p.patchId];row.observedSamples++;row.observedDissipationJ+=p.damageDissipationJ??p.fractureLossJ;
   if(p.failed)row.observedFailureRevision=j.receipt.revision;

@@ -1090,3 +1090,21 @@ test('TEN-04/05/08: native mixed interface progressively softens and ruptures lo
  assert.deepEqual(v.audit(after.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(after.state)),after.state);
  assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
 });
+
+test('RSL-02/03: repeated subcritical exposures accumulate fatigue once per physical duration and retain regional dissipation',async()=>{
+ const {createCohesivePatches,evaluateCohesive,cohesiveEnergy}=await import('../cohaerentia.js');
+ const a={id:'a',positionM:[0,0,0],orientation:[1,0,0,0],shape:{kind:'box',halfM:[.05,.05,.05]}},b={...a,id:'b',positionM:[.1,0,0]},points=[[-.05,-.05],[.05,-.05],[.05,.05],[-.05,.05]].map(([y,z])=>({pointM:[.05,y,z],depthM:0}));
+ let l={id:'rsl',a:'a',b:'b',stiffnessNpm:1000,breakForceN:10,broken:false};
+ l.cohesive=createCohesivePatches(a,b,points,[.05,0,0],[1,0,0],.01,l,{tangentialStiffnessRatio:.5,tangentialStrengthRatio:.5,damageOnset:.8,fatigue:{referenceLifeS:.1,exponent:1,enduranceUtilization:.1}});
+ let loss=0;
+ for(let i=0;i<10;i++){
+  const moved={...b,positionM:[.105,0,0]},before=cohesiveEnergy(l,a,moved),kick=evaluateCohesive(l,a,moved);
+  assert.deepEqual(kick.link,l);assert.equal(kick.fractureLossJ,0);
+  const post=evaluateCohesive(kick.link,a,moved,.01);loss+=post.fractureLossJ;
+  assert.ok(Math.abs(before-post.storedJ-post.fractureLossJ)<1e-12);l=post.link;
+  const unloaded=evaluateCohesive(l,a,b,.01);assert.equal(unloaded.fractureLossJ,0);l=unloaded.link;
+ }
+ assert.ok(l.cohesive.patches.every(p=>Math.abs(p.damage-4/9)<1e-12&&p.fatigueState.overloadDamage===0&&p.fatigueState.samples===20&&Math.abs(p.fatigueState.loadedDurationS-.1)<1e-12));
+ assert.ok(Math.abs(l.cohesive.patches.reduce((n,p)=>n+p.fatigueState.dissipatedJ,0)-loss)<1e-12);
+ assert.ok(!l.broken&&loss>0);
+});
