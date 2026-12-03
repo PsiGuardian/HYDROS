@@ -174,6 +174,18 @@ export function observeCohesiveAlignment(s,linkId){
   const delta=sub(pointBM,pointAM),gapM=norm(delta);
   return {patchId:p.id,broken:p.broken,pointAM,pointBM,gapM,relativeVelocityMps,relativeSpeedMps:norm(relativeVelocityMps),gapRateMps:gapM>1e-12?dot(delta,relativeVelocityMps)/gapM:null};
  });
+ // Infer B's original face normal from the coplanar local material anchors.
+ // Its sign is chosen outward using the local face centroid.
+ const anchorsB=l.cohesive.patches.map(p=>p.anchorBLocalM);
+ const centreB=mul(anchorsB.reduce(add,zero()),1/anchorsB.length);
+ let normalBLocal=null,best=0;
+ for(let i=1;i<anchorsB.length;i++)for(let j=i+1;j<anchorsB.length;j++){
+  const n=cross(sub(anchorsB[i],anchorsB[0]),sub(anchorsB[j],anchorsB[0])),length=norm(n);
+  if(length>best){best=length;normalBLocal=mul(n,1/length);}
+ }
+ const normalA=rotate(a.orientation,l.cohesive.normalALocal);
+ const normalB=best>1e-12&&Math.abs(dot(normalBLocal,centreB))>1e-12?rotate(b.orientation,mul(normalBLocal,Math.sign(dot(normalBLocal,centreB)))):null;
+ const normalOpposition=normalB?Math.max(-1,Math.min(1,-dot(normalA,normalB))):null;
  const contact=convexWorldManifold(a,b),maxGapM=Math.max(...gaps.map(p=>p.gapM)),maxSpeedMps=Math.max(norm(a.velocityMps),norm(b.velocityMps)),maxAngularMomentumKgM2ps=Math.max(norm(a.angularMomentum),norm(b.angularMomentum));
- return {linkId,bodyIds:[a.id,b.id],gaps,maxGapM,maxRelativeAnchorSpeedMps:Math.max(...gaps.map(p=>p.relativeSpeedMps)),maxSpeedMps,maxAngularMomentumKgM2ps,contactPoints:contact.length,maxDepthM:contact.reduce((n,p)=>Math.max(n,p.depthM),0),model:'native anchor alignment and endpoint motion observation; not authorization to rebuild or move bodies'};
+ return {linkId,bodyIds:[a.id,b.id],gaps,maxGapM,normalA,normalB,normalOpposition,normalMisalignmentRad:normalOpposition===null?null:Math.acos(normalOpposition),maxRelativeAnchorSpeedMps:Math.max(...gaps.map(p=>p.relativeSpeedMps)),maxSpeedMps,maxAngularMomentumKgM2ps,contactPoints:contact.length,maxDepthM:contact.reduce((n,p)=>Math.max(n,p.depthM),0),model:'native anchor alignment and endpoint motion observation; not authorization to rebuild or move bodies'};
 }
