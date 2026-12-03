@@ -108,3 +108,28 @@ export function observeCohesiveDamage(s,linkId){
  }
  return {linkId,model:l.cohesive.model,patches:rows,activeAreaM2:rows.reduce((n,p)=>n+(p.broken?0:p.areaM2),0),observedDissipationJ:rows.reduce((n,p)=>n+p.observedDissipationJ,0),limitations:'native current damage; dissipation and rupture revisions cover only explicitly observed samples'};
 }
+
+export function observeMixedCohesiveHold(s,q){
+ req(q&&typeof q.linkId==='string'&&['tension','compression','magnitude'].includes(q.normalMode)&&[q.minNormalN,q.minShearN,q.minMomentNm,q.minDurationS,q.minActiveFraction].every(v=>Number.isFinite(v)&&v>0)&&q.minActiveFraction<=1&&Number.isFinite(q.maxDamage)&&q.maxDamage>=0&&q.maxDamage<=1,'mixed proof declaration');
+ const l=s.links.find(l=>l.id===q.linkId&&l.cohesive?.model==='mixed-point-cohesion-v1');if(!l)return null;
+ const totalArea=l.cohesive.patches.reduce((n,p)=>n+p.areaM2,0),activeArea=l.cohesive.patches.reduce((n,p)=>n+(p.broken?0:p.areaM2),0),maxDamage=Math.max(...l.cohesive.patches.map(p=>p.damage));
+ const from=s.journal.find(j=>j.receipt.kind==='funded-bond'&&j.receipt.result.link===l.id)?.receipt.revision??0;
+ let duration=0,longestDurationS=0,currentSamples=0,longestSamples=0;
+ const reset=()=>{duration=0;currentSamples=0;};
+ const metrics=x=>{
+  const normalN=x.patches.reduce((n,p)=>n+(q.normalMode==='tension'?Math.max(0,p.normalForceN):q.normalMode==='compression'?Math.max(0,-p.normalForceN):Math.abs(p.normalForceN)),0),shearN=x.patches.reduce((n,p)=>n+p.shearForceN,0),momentNm=Math.max(norm(x.torqueOnANm),norm(x.torqueOnBNm));
+  return {normalN,shearN,momentNm,activeFraction:x.patches.reduce((n,p)=>n+(p.broken?0:p.areaM2),0)/totalArea,maxDamage:Math.max(...x.patches.map(p=>p.damageAfter))};
+ };
+ const passes=x=>x.normalN>=q.minNormalN&&x.shearN>=q.minShearN&&x.momentNm>=q.minMomentNm&&x.activeFraction+1e-12>=q.minActiveFraction&&x.maxDamage<=q.maxDamage;
+ for(const j of s.journal){
+  if(j.receipt.revision<=from)continue;
+  if(j.receipt.kind!=='advance'){reset();continue;}
+  const c=JSON.parse(j.command),h=c.durationS/c.substeps,rows=new Map((j.receipt.result.cohesiveLoads??[]).filter(x=>x.linkId===l.id).map(x=>[x.outerSubstep+':'+x.phase,x]));
+  for(let k=0;k<c.substeps;k++){
+   const a=rows.get(k+':kick'),b=rows.get(k+':post');
+   if(!a||!b||a.durationS!==h||b.durationS!==h||!passes(metrics(a))||!passes(metrics(b))){reset();continue;}
+   duration+=h;currentSamples++;if(duration>longestDurationS){longestDurationS=duration;longestSamples=currentSamples;}
+  }
+ }
+ return {linkId:l.id,normalMode:q.normalMode,longestDurationS,longestSamples,activeFraction:activeArea/totalArea,maxDamage,qualified:!l.broken&&activeArea/totalArea+1e-12>=q.minActiveFraction&&maxDamage<=q.maxDamage&&longestDurationS+1e-12>=q.minDurationS,model:'simultaneous sampled patch force magnitudes and endpoint moments at kick/post; no continuous-time or service life guarantee'};
+}

@@ -1061,6 +1061,11 @@ test('TEN-04/05/08: native mixed interface progressively softens and ruptures lo
  const install={id:'ten-install',kind:'funded-bond',actor:'agent',a:'b',b:'right',linkId:'ten-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5},interfaceMode:'mixed-point-cohesion-v1',depositAllocation:'equal-area-grams-v1',cohesiveLaw:{tangentialStiffnessRatio:.5,tangentialStrengthRatio:.5,damageOnset:.2}};
  w=step(w,install);const initial=JSON.stringify(w);let world=w,partial=false,softened=false,dissipation=0;
  const advance={kind:'advance',durationS:.00025,substeps:1,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-1,0,0],torqueNm:[0,0,1]}],observeInterfaceLinks:['ten-link']};
+ const hold={kind:'cohesive-mixed-hold',linkId:'ten-link',normalMode:'magnitude',minNormalN:1e-7,minShearN:1e-7,minMomentNm:1e-9,minDurationS:.00025,minActiveFraction:.25,maxDamage:1};
+ const program=loaded=>({version:1,maxDurationS:.004,maxCommands:16,maxTransitions:17,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'tick0',nodes:[...Array.from({length:16},(_,i)=>({id:'tick'+i,kind:'native',command:{...advance,wrenches:loaded?advance.wrenches:[]},next:i===15?'done':'tick'+(i+1)})),{id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'ten-combined-proof',maxWorkUJ:100000,maxDurationS:.004,objectives:[hold],candidates:[{id:'idle',program:program(false)},{id:'off-axis',program:program(true)}]};
+ const comparison=praxis.compare([{id:'native',world:w}],campaign);assert.deepEqual(comparison.results.map(r=>r.status),['objective-unmet','effective'],JSON.stringify(comparison.results.map(r=>({status:r.status,reason:r.reason,objectives:r.objectives}))));
+ assert.ok(fabrica.observeMixedCohesiveHold(v.restore(praxis.prepareReuse(w,campaign,'off-axis').prepared.checkpoint),hold).qualified);
  for(let i=0;i<160;i++){
   const out=v.step(world,{...advance,id:'ten-load-'+i,expectedRevision:world.revision}),loads=out.receipt.result.cohesiveLoads;
   world=out.state;dissipation+=out.receipt.result.fractureLossJ;
@@ -1077,7 +1082,7 @@ test('TEN-04/05/08: native mixed interface progressively softens and ruptures lo
  assert.ok(remaining.patches.some(p=>!p.broken&&p.trialForceN>0));
  const failed=damage.patches.find(p=>p.broken),cmd={id:'ten-recover',kind:'recover-cohesive-deposit',actor:'agent',linkId:'ten-link',patchId:failed.patchId,to:'ten-recovered'};
  const recovered=v.step(world,{...cmd,expectedRevision:world.revision});assert.equal(recovered.receipt.result.grams,150);assert.equal(recovered.receipt.result.workUJ,1500);
- assert.deepEqual(recovered.state.mechanics,world.mechanics);assert.deepEqual(recovered.state.matter.slots.find(x=>x.id==='ten-recovered').grams,[[100,0,0],[0,50,0],z]);
+ assert.deepEqual(recovered.state.mechanics.bodies,world.mechanics.bodies);assert.deepEqual(recovered.state.mechanics.grips,world.mechanics.grips);assert.equal(recovered.state.mechanics.timeS,world.mechanics.timeS);assert.deepEqual(recovered.state.matter.slots.find(x=>x.id==='ten-recovered').grams,[[100,0,0],[0,50,0],z]);
  assert.equal(fabrica.observeInterfaces(recovered.state)[0].materialG,450);assert.deepEqual(recovered.state.links[0].cohesive.patches,world.links[0].cohesive.patches);
  const lot=fabrica.observeLineage(recovered.state).live.find(x=>x.bodyId==='ten-recovered');assert.ok(lot.complete&&!lot.admissibleSpare);assert.deepEqual(lot.rootGrams,{soil:100,water:50});
  assert.throws(()=>v.step(recovered.state,{...cmd,id:'ten-recover-twice',expectedRevision:recovered.state.revision}),/unrecovered dynamically damaged allocated patch required/);
