@@ -415,15 +415,30 @@ function reconditionSolid(s,c){
 }
 // Recombine only directly recorded sibling boxes at their actual common seam.
 function recombineSolid(s,c){
- req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','otherBodyId','axis'].includes(k))&&[0,1,2].includes(c.axis)&&c.bodyId!==c.otherBodyId,'recombination declaration');
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','otherBodyId','axis','mode','toolBodyId','gripGroup'].includes(k))&&[0,1,2].includes(c.axis)&&c.bodyId!==c.otherBodyId,'recombination declaration');
+ const incorporation=c.mode==='material-incorporation-v1';
+ req(incorporation?id(c.toolBodyId)&&id(c.gripGroup):c.mode===undefined&&c.toolBodyId===undefined&&c.gripGroup===undefined,'recombination mode');
  const a=actor(s,c.actor),b=body(s,c.bodyId),d=body(s,c.otherBodyId),x=slot(s,b.id),y=slot(s,d.id),ids=[b.id,d.id];
  const history=s.journal.filter(j=>['cut-solid-body','abrade-solid-body'].includes(j.receipt.kind)&&j.receipt.result.bodyId===b.id&&j.receipt.result.newBodyId===d.id);
- req(history.length===1&&!s.journal.some(j=>j.receipt.kind==='recombine-solid-fragments'&&j.receipt.result.otherBodyId===d.id),'direct unrecombined siblings required');
+ req((incorporation||history.length===1)&&!s.journal.some(j=>j.receipt.kind==='recombine-solid-fragments'&&j.receipt.result.otherBodyId===d.id),'direct unrecombined siblings required');
  req([b,d].every(v=>mapped(s,v.id)&&solidFreeStock(s,slot(s,v.id))&&!actorForBody(s,v.id)&&!v.fixed&&v.shape.kind==='box'&&JSON.stringify(v.orientation)==='[1,0,0,0]'&&zero(v.velocityMps)&&zero(v.angularMomentum))&&!s.links.some(l=>ids.includes(l.a)||ids.includes(l.b))&&!s.mechanics.joints.some(l=>ids.includes(l.a)||ids.includes(l.b))&&!s.mechanics.grips.some(l=>ids.includes(l.a)||ids.includes(l.b)),'resting unowned unconstrained sibling boxes required');
  access(a,b,d);
  const axis=c.axis,h=b.shape.halfM.slice(),k=d.shape.halfM,delta=sub(d.positionM,b.positionM);
  req(h.every((n,i)=>i===axis||Math.abs(n-k[i])<=1e-12&&Math.abs(delta[i])<=1e-10)&&Math.abs(Math.abs(delta[axis])-h[axis]-k[axis])<=1e-10,'matching physical seam required');
  req(convexWorldManifold(b,d).length>=3,'actual sibling face contact required');
+ let incorporationEvidence=null;
+ if(incorporation){
+  const lineage=materialLineage(s),lots=ids.map(id=>lineage.live.find(x=>x.bodyId===id));
+  req(lots.every(x=>x?.complete),'incorporation requires complete material provenance');
+  req(x.grams.filter(g=>g[0]>0).length===1&&y.grams.filter(g=>g[0]>0).length===1&&x.grams.findIndex(g=>g[0]>0)===y.grams.findIndex(g=>g[0]>0),'incorporation requires same homogeneous solid');
+  const tool=body(s,c.toolBodyId),gs=s.mechanics.grips.filter(g=>g.group===c.gripGroup);
+  req(!ids.includes(tool.id)&&mapped(s,tool.id)&&solidFreeStock(s,slot(s,tool.id))&&!actorForBody(s,tool.id)&&zero(tool.velocityMps)&&zero(tool.angularMomentum)&&gs.length&&gs.every(g=>g.status==='active'&&g.b===tool.id&&actorOwnsBody(s,a.id,g.a)),'incorporation requires held resting tool');
+  access(a,tool);
+  const seam=b.positionM[axis]+Math.sign(delta[axis])*h[axis];
+  const contacts=[b,d].map(v=>convexWorldManifold(tool,v));
+  req(contacts.every(ps=>ps.length>=3&&ps.every(p=>p.depthM<=.0001)&&ps.some(p=>Math.abs(p.pointM[axis]-seam)<=1e-8)),'tool must contact both sides of incorporation seam');
+  incorporationEvidence={mode:c.mode,toolBodyId:tool.id,gripGroup:c.gripGroup,seamM:seam,origins:lots.map(x=>({bodyId:x.bodyId,rootGrams:copy(x.rootGrams),damageSources:copy(x.damageSources)}))};
+ }
  h[axis]+=k[axis];const gm=x.grams.flat().reduce((n,g)=>n+g,0),gn=y.grams.flat().reduce((n,g)=>n+g,0);
  const total=gm+gn,gcd=(a,b)=>b?gcd(b,a%b):a,g=gcd(gm,total),ratio={numerator:gm/g,denominator:total/g};
  const before=energy(s),balance=matter.audit(s.matter);
@@ -434,7 +449,7 @@ function recombineSolid(s,c){
  s.mechanics.bodies=s.mechanics.bodies.filter(v=>v.id!==d.id).map(v=>v.id===b.id?next:v);s.mappedIds=s.mappedIds.filter(id=>id!==d.id);
  const workUJ=fabricationDebit(s,actor(s,c.actor),total),mechanicalEnergyChangeJ=energy(s)-before;
  req(Math.abs(mechanicalEnergyChangeJ)<=1e-8*Math.max(1,Math.abs(before))&&JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(balance.constituentG),'recombination closure');
- return {bodyId:b.id,otherBodyId:d.id,massG:total,shapeAfter:copy(next.shape),partitionRatio:ratio,workUJ,mechanicalEnergyChangeJ,model:'paid ideal homogeneous sibling recombination at existing seam; not welding or damage healing'};
+ return {bodyId:b.id,otherBodyId:d.id,massG:total,shapeAfter:copy(next.shape),partitionRatio:ratio,workUJ,mechanicalEnergyChangeJ,...(incorporationEvidence?{incorporation:incorporationEvidence}:{}),model:incorporation?'paid ideal homogeneous material incorporation at a contacted seam; not welding or damage healing':'paid ideal homogeneous sibling recombination at existing seam; not welding or damage healing'};
 }
 
 function remeshRestingBody(s,c){

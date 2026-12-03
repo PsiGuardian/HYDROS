@@ -68,8 +68,11 @@ export function materialLineage(s){
    inherit(b,a);if(k==='abrade-solid-body'){const source='wear:'+a.bodyId+':'+rev;tag(a,'damageSources',source);tag(b,'damageSources',source);}
    const ratio=op?.partitionRatio;
    if(a.complete&&b.complete){
-    const n=BigInt(ratio.numerator),d=BigInt(ratio.denominator);
-    if(Object.values(a.rootConstituents).some(g=>g.flat().some(v=>BigInt(v)*n%d!==0n))){a.complete=false;b.complete=false;}
+    const n=BigInt(ratio.numerator),d=BigInt(ratio.denominator),origins=Object.values(a.rootConstituents);
+    // Native homogeneous constituent division does not identify spatial origins
+    // when the same constituent/phase came from multiple lots.
+    const ambiguous=origins.some(g=>g.some((row,i)=>row.some((v,k)=>v>0&&origins.filter(h=>h[i]?.[k]>0).length>1)));
+    if(ambiguous||origins.some(g=>g.flat().some(v=>BigInt(v)*n%d!==0n))){a.complete=false;b.complete=false;}
     else for(const [id,g] of Object.entries(a.rootConstituents)){const left=g.map(row=>row.map(v=>Number(BigInt(v)*n/d)));b.rootConstituents[id]=g.map((row,i)=>row.map((v,k)=>v-left[i][k]));a.rootConstituents[id]=left;}
    }
    if(a.complete&&b.complete){

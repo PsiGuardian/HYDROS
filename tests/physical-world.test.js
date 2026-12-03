@@ -805,3 +805,24 @@ test('REC-03/04/05/08/09/10: alternating recovered connectors retain inherited d
  assert.ok(fabrica.observeInstruments(loaded).at(-1).damage>=h.damage);assert.deepEqual(v.audit(loaded).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(loaded)),loaded);
 });
 
+
+test('REC-06/07/08: instrumented incorporation of two original stocks preserves mass and provenance without inventing post-cut origin shares',()=>{
+ const c=cfg(0);c.supports=[];c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ for(const [id,pos] of [['target',[-.05,0,0]],['donor',[.05,0,0]]])c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id,positionM:pos});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const plan={version:1,id:'rec-incorporation',expectedRevision:0,maxDurationS:0,budgets:[{actorId:'agent',maxWorkUJ:100000}],stages:[
+ ...['target','donor'].map(slotId=>({command:{id:'rec-admit-'+slotId,kind:'materialize-solid-stock',actor:'agent',slotId,shape:{kind:'box',halfM:[.05,.05,.05]}}})),
+ {command:{id:'rec-inc-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'rec-inc-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}},
+ {command:{id:'rec-inc-merge',kind:'recombine-solid-fragments',actor:'agent',bodyId:'target',otherBodyId:'donor',axis:0,mode:'material-incorporation-v1',toolBodyId:'b',gripGroup:'rec-inc-tool'},witnesses:[{kind:'body-absent',bodyId:'donor'}]}]};
+ const out=composition.execute(s,plan),rr=out.receipt.stages[3].receipt.result;
+ assert.equal(rr.massG,4000);assert.equal(rr.workUJ,40000);assert.equal(out.receipt.workUJ,100000);
+ assert.ok(rr.incorporation&&rr.incorporation.origins.length===2);
+ assert.deepEqual(fabrica.observeLineage(out.state).live.find(x=>x.bodyId==='target').rootGrams,{target:2000,donor:2000});
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.equal(v.audit(s).workRemainingUJ-v.audit(out.state).workRemainingUJ,100000);
+ assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+ const cut=v.step(out.state,{id:'rec-inc-recut',kind:'cut-solid-body',expectedRevision:out.state.revision,actor:'agent',bodyId:'target',newBodyId:'rec-fragment',axis:0,partitionRatio:{numerator:1,denominator:2},toolBodyId:'b',gripGroup:'rec-inc-tool'});
+ const lineage=fabrica.observeLineage(cut.state);assert.ok(lineage.live.filter(x=>['target','rec-fragment'].includes(x.bodyId)).every(x=>!x.complete));
+ assert.deepEqual(v.audit(cut.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(cut.state)),cut.state);
+ const bad=structuredClone(plan);bad.stages[3].command.gripGroup='missing';assert.throws(()=>composition.execute(s,bad),/incorporation requires held resting tool/);
+ assert.equal(JSON.stringify(s),snap);
+});
