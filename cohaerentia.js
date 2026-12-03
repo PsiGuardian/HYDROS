@@ -153,3 +153,10 @@ export function observeMixedCohesiveHold(s,q){
  }
  return {linkId:l.id,normalMode:q.normalMode,longestDurationS,longestSamples,activeFraction:activeArea/totalArea,maxDamage,qualified:!l.broken&&activeArea/totalArea+1e-12>=q.minActiveFraction&&maxDamage<=q.maxDamage&&longestDurationS+1e-12>=q.minDurationS,model:'simultaneous sampled patch force magnitudes and endpoint moments at kick/post; no continuous-time or service life guarantee'};
 }
+
+export function observeFatigueBudget(s,linkId){
+ const l=s.links.find(l=>l.id===linkId&&l.cohesive?.law?.fatigue);if(!l)return null;
+ const rows=l.cohesive.patches.map(p=>({patchId:p.id,areaM2:p.areaM2,broken:p.broken,damage:p.damage,...p.fatigueState}));
+ const totalArea=rows.reduce((n,p)=>n+p.areaM2,0),activeArea=rows.reduce((n,p)=>n+(p.broken?0:p.areaM2),0);
+ return {linkId,active:!l.broken,activeFraction:activeArea/totalArea,maxDamage:Math.max(...rows.map(p=>p.damage)),maxExposureDamage:Math.max(...rows.map(p=>p.exposureDamage)),dissipatedJ:rows.reduce((n,p)=>n+p.dissipatedJ,0),patches:rows,model:'persistent native fatigue state independent of optional load instrumentation'};
+}

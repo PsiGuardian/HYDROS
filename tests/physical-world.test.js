@@ -1108,3 +1108,37 @@ test('RSL-02/03: repeated subcritical exposures accumulate fatigue once per phys
  assert.ok(Math.abs(l.cohesive.patches.reduce((n,p)=>n+p.fatigueState.dissipatedJ,0)-loss)<1e-12);
  assert.ok(!l.broken&&loss>0);
 });
+
+test('RSL-02/03/08/09: native alternating loads accumulate persistent exposure independently of instrumentation and PRAXIS compares fatigue budgets',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});c.bodies.push(b('right'));
+ c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'ten-recovered'});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s),step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ let w=step(s,{id:'ten-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
+ w=step(w,{id:'ten-water',kind:'matter',operation:{kind:'mix',actor:'agent',from:'water',to:'mix',constituent:1,phase:'liquid',grams:500}});
+ w=step(w,{id:'ten-stock',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}});
+ w=step(w,{id:'ten-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'ten-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ const install={id:'ten-install',kind:'funded-bond',actor:'agent',a:'b',b:'right',linkId:'ten-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5},interfaceMode:'mixed-point-cohesion-v1',depositAllocation:'equal-area-grams-v1',cohesiveLaw:{tangentialStiffnessRatio:.5,tangentialStrengthRatio:.5,damageOnset:.95,fatigue:{referenceLifeS:.01,exponent:1,enduranceUtilization:0}}};
+ w=step(w,install);const initial=JSON.stringify(w);
+ const advance={kind:'advance',durationS:.00025,substeps:1,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-1,0,0],torqueNm:[0,0,1]}],observeInterfaceLinks:['ten-link']};
+
+ const budget={kind:'cohesive-fatigue-budget',linkId:'ten-link',maxExposureDamage:0,maxDissipatedJ:0,minActiveFraction:1};
+ const program=loaded=>({version:1,maxDurationS:.004,maxCommands:16,maxTransitions:17,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'tick0',nodes:[...Array.from({length:16},(_,i)=>({id:'tick'+i,kind:'native',command:{...advance,wrenches:loaded?[{actor:'agent',forceN:[i%2?.1:-.1,0,0],torqueNm:[0,0,i%2?.1:-.1]}]:[]},next:i===15?'done':'tick'+(i+1)})),{id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'rsl-exposure',maxWorkUJ:100000,maxDurationS:.004,objectives:[budget],candidates:[{id:'idle',program:program(false)},{id:'cycled',program:program(true)}]};
+ // Even an initially touching resting grip may create numerical residual loads.
+ // Compare exact native exposure and choose a threshold between measured trials
+ // only in the test, not in the production admission logic.
+ const run=pr=>dynamic.prepareMotus(w,{...pr,id:'rsl-trial',expectedRevision:w.revision});
+ const active=run(program(true)),idle=run(program(false)),state=v.restore(active.checkpoint),rest=v.restore(idle.checkpoint);
+ const exposure=fabrica.observeFatigueBudget(state,'ten-link'),quiet=fabrica.observeFatigueBudget(rest,'ten-link');
+ assert.ok(exposure.active&&exposure.maxExposureDamage>quiet.maxExposureDamage&&exposure.dissipatedJ>0,JSON.stringify({exposure,quiet}));
+ assert.ok(exposure.patches.every(p=>p.samples===16&&p.overloadDamage===0));
+ const loss=active.receipt.stages.reduce((n,x)=>n+(x.receipt.result.fractureLossJ??0),0);assert.ok(Math.abs(loss-exposure.dissipatedJ)<1e-12);
+ const silent=program(true);for(const n of silent.nodes)if(n.command)delete n.command.observeInterfaceLinks;
+ const without=v.restore(run(silent).checkpoint);assert.deepEqual(without.links,state.links);assert.deepEqual(without.mechanics,state.mechanics);
+ assert.deepEqual(fabrica.observeFatigueBudget(without,'ten-link'),exposure);
+ campaign.objectives[0]={...budget,maxExposureDamage:(quiet.maxExposureDamage+exposure.maxExposureDamage)/2,maxDissipatedJ:1e9};
+ const comparison=praxis.compare([{id:'native',world:w}],campaign);assert.deepEqual(comparison.results.map(x=>x.status),['effective','objective-unmet']);
+ assert.deepEqual(v.audit(state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(state)),state);
+ assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
+});
