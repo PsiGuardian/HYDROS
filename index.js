@@ -141,3 +141,6 @@ export * from './compositio.js';
 export * from './praxis-experiment.js';
 
 export * from './fabricatio.js';
+
+export {observeReconstructionContact} from './cohaerentia.js';
+export * from './reconstruction-stability.js';
