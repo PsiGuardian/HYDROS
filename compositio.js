@@ -107,7 +107,12 @@ function runDynamicComposition(world,plan,captureFrames=false,trackedBodies=[]){
    req(d.every(a=>nat(a.spentUJ)&&a.spentUJ<=a.maxWorkUJ)&&nat(workUJ)&&after.workSpentUJ-before.workSpentUJ===workUJ,'aggregate work closure');
    return {state,...(captureFrames?{frames}:{}),...(trackedBodies.length?{motion}:{}),receipt:copy({contractVersion:1,compositionId:plan.id,baseRevision:world.revision,finalRevision:state.revision,physicalDurationS:state.mechanics.timeS-world.mechanics.timeS,workUJ,debits:d,stages,trace,status:'executed',model:'bounded state-conditioned native execution; not a goal discovery engine'})};
   }
-  req(stages.length<plan.maxCommands,'native command limit');
+  if(stages.length>=plan.maxCommands){
+   // Preserve the refusal; expose detached diagnostic data only.
+   const error=new RangeError('HYDROS COMPOSITIO: native command limit');
+   error.diagnostic=copy({compositionId:plan.id,baseRevision:world.revision,finalRevision:state.revision,physicalDurationS:state.mechanics.timeS-world.mechanics.timeS,stages:stages.map(x=>({index:x.index,command:x.command,revision:x.receipt.revision})),branches:trace.filter(x=>x.kind==='branch').map(x=>({revision:x.revision,nodeId:x.nodeId,observed:x.observed})),debits:debits(state),committed:false});
+   throw error;
+  }
   const command={...(n.kind==='native'?copy(n.command):primitive(state,n.primitive)),id:plan.id+':'+stages.length};
   const remaining=plan.budgets.map(b=>({actorId:b.actorId,maxWorkUJ:Math.min(actor(state,b.actorId).workUJ,b.maxWorkUJ-(actor(state,b.actorId).spentUJ-start.get(b.actorId)))}));
   const previous=captureFrames?observation.world(state,{includeContacts:false}):null;
@@ -127,4 +132,5 @@ export function prepareMotusComposition(s,p){
  const out=runDynamicComposition(s,p,true);
  return {contractVersion:1,committed:false,expectedRevision:s.revision,finalRevision:out.state.revision,checkpoint:pw.checkpoint(out.state),receipt:out.receipt,frames:out.frames};
 }
-export const dynamicCompositionPort=Object.freeze({version:1,execute:executeDynamicComposition,observeMotion:(s,p,ids)=>runDynamicComposition(s,p,false,ids),prepareMotus:prepareMotusComposition,preview:(s,p)=>({contractVersion:1,committed:false,baseRevision:s.revision,receipt:executeDynamicComposition(s,p).receipt})});
+export function diagnoseDynamicComposition(s,p){try{const out=runDynamicComposition(s,p);return {status:'executed',committed:false,receipt:out.receipt};}catch(e){if(!e.diagnostic)throw e;return {status:'command-limit',...e.diagnostic};}}
+export const dynamicCompositionPort=Object.freeze({version:1,diagnose:diagnoseDynamicComposition,execute:executeDynamicComposition,observeMotion:(s,p,ids)=>runDynamicComposition(s,p,false,ids),prepareMotus:prepareMotusComposition,preview:(s,p)=>({contractVersion:1,committed:false,baseRevision:s.revision,receipt:executeDynamicComposition(s,p).receipt})});
