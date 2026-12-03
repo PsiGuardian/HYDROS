@@ -43,17 +43,17 @@ export function materialLineage(s){
  const rows=new Map(),edges=[],nodes=[],roots=new Map(),sum=g=>g.flat().reduce((n,x)=>n+x,0),clone=copy;
  const unsupportedWorld=new Set(['admit-anatomy','release-anatomy','retire-anatomy','split-anatomical-body','merge-anatomical-bodies','grow-anatomy','grow-articulated-anatomy','transfer-body-material','circulate-material','repair-tissue','consume-material','metabolize-material']);
  const unsupportedRevisions=[];
- const newRow=id=>({bodyId:id,version:null,rootGrams:{},complete:false,damageSources:[],connectionSources:[],retired:false});
+ const newRow=id=>({bodyId:id,version:null,rootGrams:{},rootConstituents:{},complete:false,damageSources:[],connectionSources:[],retired:false});
  const get=id=>{if(!rows.has(id))rows.set(id,newRow(id));return rows.get(id);};
  const tag=(x,field,value)=>{if(!x[field].includes(value))x[field].push(value);};
  const inherit=(to,from)=>{for(const field of ['damageSources','connectionSources'])for(const v of from[field])tag(to,field,v);};
  const snapshot=(x,revision,kind,parents=[])=>{
   const id=x.bodyId+'@'+revision;
-  x.version=id;nodes.push({id,bodyId:x.bodyId,revision,kind,rootGrams:clone(x.rootGrams),complete:x.complete,damageSources:x.damageSources.slice(),connectionSources:x.connectionSources.slice()});
+  x.version=id;nodes.push({id,bodyId:x.bodyId,revision,kind,rootGrams:clone(x.rootGrams),rootConstituents:clone(x.rootConstituents),complete:x.complete,damageSources:x.damageSources.slice(),connectionSources:x.connectionSources.slice()});
   for(const p of new Set(parents.filter(Boolean)))edges.push({from:p,to:id,kind});
  };
  for(const x of s.genesis.matter.slots){
-  const q=get(x.id);q.rootGrams={[x.id]:sum(x.grams)};q.complete=true;roots.set(x.id,sum(x.grams));snapshot(q,0,'genesis');
+  const q=get(x.id);q.rootGrams={[x.id]:sum(x.grams)};q.rootConstituents={[x.id]:clone(x.grams)};q.complete=true;roots.set(x.id,sum(x.grams));snapshot(q,0,'genesis');
  }
  const matterById=new Map(s.matter.journal.map(j=>[j.id,j]));
  const seenMatter=new Set(),jointConnectors=new Map();
@@ -68,23 +68,53 @@ export function materialLineage(s){
    inherit(b,a);if(k==='abrade-solid-body'){const source='wear:'+a.bodyId+':'+rev;tag(a,'damageSources',source);tag(b,'damageSources',source);}
    const ratio=op?.partitionRatio;
    if(a.complete&&b.complete){
+    const n=BigInt(ratio.numerator),d=BigInt(ratio.denominator);
+    if(Object.values(a.rootConstituents).some(g=>g.flat().some(v=>BigInt(v)*n%d!==0n))){a.complete=false;b.complete=false;}
+    else for(const [id,g] of Object.entries(a.rootConstituents)){const left=g.map(row=>row.map(v=>Number(BigInt(v)*n/d)));b.rootConstituents[id]=g.map((row,i)=>row.map((v,k)=>v-left[i][k]));a.rootConstituents[id]=left;}
+   }
+   if(a.complete&&b.complete){
     for(const [id,g] of Object.entries(a.rootGrams)){
      const n=BigInt(g)*BigInt(ratio.numerator),d=BigInt(ratio.denominator);
      if(n%d!==0n){a.complete=false;b.complete=false;break;}
     }
     if(a.complete)for(const [id,g] of Object.entries(a.rootGrams)){const n=Number(BigInt(g)*BigInt(ratio.numerator)/BigInt(ratio.denominator));a.rootGrams[id]=n;b.rootGrams[id]=g-n;}
    }
-   if(!a.complete||!b.complete){a.complete=false;b.complete=false;a.rootGrams={};b.rootGrams={};}
+   if(!a.complete||!b.complete){a.complete=false;b.complete=false;a.rootGrams={};b.rootGrams={};a.rootConstituents={};b.rootConstituents={};}
    snapshot(a,rev,k,[parent]);snapshot(b,rev,k,[parent]);
   }else if(k==='recombine-solid-fragments'){
    const a=get(r.bodyId),b=get(r.otherBodyId),parents=[a.version,b.version];inherit(a,b);
    a.complete=a.complete&&b.complete&&op?.kind==='merge-bulk'&&op.slot===a.bodyId&&op.otherId===b.bodyId;
-   if(a.complete)for(const [id,g] of Object.entries(b.rootGrams))a.rootGrams[id]=(a.rootGrams[id]??0)+g;else a.rootGrams={};
+   if(a.complete){for(const [id,g] of Object.entries(b.rootGrams))a.rootGrams[id]=(a.rootGrams[id]??0)+g;for(const [id,g] of Object.entries(b.rootConstituents)){const old=a.rootConstituents[id];a.rootConstituents[id]=old?old.map((row,i)=>row.map((v,k)=>v+g[i][k])):clone(g);}}else{a.rootGrams={};a.rootConstituents={};}
    b.retired=true;snapshot(a,rev,k,parents);snapshot(b,rev,'retired',[parents[1]]);
+  }else if(k==='matter'&&m&&['transfer','excavate','mix','deposit','separate','transfer-mixture','flow','infiltrate'].includes(op.kind)){
+   const a=get(op.from),b=get(op.to),parents=[a.version,b.version],phase={solid:0,liquid:1,vapour:2};
+   const parts=op.kind==='transfer-mixture'?m.receipt.parts:[{constituent:op.constituent,phase:['flow','infiltrate'].includes(op.kind)?'liquid':op.phase,grams:m.receipt.grams}];
+   let valid=a.complete&&b.complete&&a!==b&&Array.isArray(parts);
+   const moves=[];
+   if(valid)for(const p of parts){
+    const i=p.constituent,k=phase[p.phase],g=p.grams;
+    if(!Number.isSafeInteger(g)||g<0||!Number.isInteger(i)||k===undefined){valid=false;break;}
+    if(!g)continue;
+    const available=Object.entries(a.rootConstituents).filter(([id,v])=>v[i]?.[k]>0);
+    const total=available.reduce((n,[id,v])=>n+v[i][k],0);
+    // Do not guess which origin was withdrawn from a mixed constituent.
+    if(g>total||available.length!==1&&g!==total){valid=false;break;}
+    for(const [id,v] of available)moves.push({id,i,k,g:g===total?v[i][k]:g});
+   }
+   if(valid){
+    if(moves.length)inherit(b,a);
+    for(const p of moves){
+     const {id,i,k,g}=p,src=a.rootConstituents[id];
+     if(!b.rootConstituents[id])b.rootConstituents[id]=src.map(row=>row.map(()=>0));
+     src[i][k]-=g;b.rootConstituents[id][i][k]+=g;
+    }
+    for(const x of [a,b]){x.rootGrams={};for(const [id,g] of Object.entries(x.rootConstituents)){const n=sum(g);if(n)x.rootGrams[id]=n;else delete x.rootConstituents[id];}}
+   }else{for(const x of [a,b]){x.complete=false;x.rootGrams={};x.rootConstituents={};tag(x,'damageSources','unqualified-matter:'+m.id);}}
+   snapshot(a,rev,valid?'material-transfer':'unqualified-matter',[parents[0]]);if(a!==b)snapshot(b,rev,valid?'material-transfer':'unqualified-matter',parents);
   }else if(m){
    // Unsupported transfers, anatomical repartitions, phase changes etc.
    for(const id of new Set([op.from,op.to,op.slot,op.otherId].filter(x=>typeof x==='string'))){
-    const x=get(id),p=x.version;x.complete=false;x.rootGrams={};tag(x,'damageSources','unqualified-matter:'+m.id);snapshot(x,rev,'unqualified-matter',[p]);
+    const x=get(id),p=x.version;x.complete=false;x.rootGrams={};x.rootConstituents={};tag(x,'damageSources','unqualified-matter:'+m.id);snapshot(x,rev,'unqualified-matter',[p]);
    }
   }
   if(['attach-joint','funded-attach-joint','attach','bond','funded-bond'].includes(k)){
@@ -105,10 +135,12 @@ export function materialLineage(s){
  const uncorrelated=s.matter.journal.filter(j=>!seenMatter.has(j.id)).map(j=>j.id);
  const live=s.matter.slots.map(slot=>{
   const x=get(slot.id),massG=sum(slot.grams),originMassG=Object.values(x.rootGrams).reduce((n,g)=>n+g,0);
-  const complete=x.complete&&!x.retired&&originMassG===massG&&!uncorrelated.length&&!unsupportedRevisions.length;
+  const constituentClosure=slot.grams.every((row,i)=>row.every((v,k)=>v===Object.values(x.rootConstituents).reduce((n,g)=>n+(g[i]?.[k]??0),0)));
+  const complete=x.complete&&!x.retired&&constituentClosure&&originMassG===massG&&!uncorrelated.length&&!unsupportedRevisions.length;
   return {...clone(x),massG,complete,admissibleSpare:complete&&massG>0&&!x.damageSources.length&&!x.connectionSources.length};
  });
  const accounted=Object.create(null);for(const x of live.filter(x=>x.complete))for(const [id,g] of Object.entries(x.rootGrams))accounted[id]=(accounted[id]??0)+g;
+ for(const source of s.genesis.matter.slots)for(let i=0;i<source.grams.length;i++)for(let k=0;k<3;k++)if(live.filter(x=>x.complete).reduce((n,x)=>n+(x.rootConstituents[source.id]?.[i]?.[k]??0),0)>source.grams[i][k])throw RangeError('HYDROS RECIRCULATIO: origin constituent duplicated');
  for(const [id,g] of Object.entries(accounted))if(g>roots.get(id))throw RangeError('HYDROS RENOVATIO: origin mass duplicated');
  return {contractVersion:1,revision:s.revision,nodes,edges,live,uncorrelatedMatterIds:uncorrelated,unsupportedRevisions,model:'exact original-stock mass shares for supported solid partitions and sibling recombinations; conservative historical damage tags, not a local residual-strength law'};
 }

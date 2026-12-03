@@ -741,3 +741,23 @@ test('REN-06/07/08/09/10: native manufactured spare restores a connection withou
  const provenance=fabrica.observeMaintenance(out);assert.ok(provenance.find(x=>x.bodyId==='b').damageSources.includes('joint:res-old'));
  assert.ok(provenance.find(x=>x.bodyId==='spare').events.some(x=>x.kind==='connector-replacement-installed'));
 });
+
+test('REC-02: exact native constituent transfers preserve provenance and refuse ambiguous partial withdrawals',()=>{
+ const c=cfg(0);c.supports=[];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.actors[0].positionM=c.matter.slots.find(x=>x.id==='a').positionM;
+ const source=c.matter.slots.find(x=>x.id==='soil');c.matter.slots.push({...structuredClone(source),id:'soil2',grams:[[1000,0,0],z,z]});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const move=(s,id,kind,from,to,constituent,phase,grams)=>v.step(s,{id,kind:'matter',expectedRevision:s.revision,operation:{kind,actor:'agent',from,to,constituent,phase,grams}}).state;
+ let w=move(s,'rec-ex','excavate','soil','mix',0,'solid',1000);
+ w=move(w,'rec-water','mix','water','mix',1,'liquid',300);
+ w=move(w,'rec-deposit','deposit','mix','joint',0,'solid',500);
+ const p=fabrica.observeLineage(w),lot=id=>p.live.find(x=>x.bodyId===id);
+ assert.ok(lot('mix').complete&&lot('joint').complete);assert.deepEqual(lot('mix').rootGrams,{soil:500,water:300});assert.deepEqual(lot('joint').rootGrams,{soil:500});
+ assert.deepEqual(lot('mix').rootConstituents.water,[z,[0,300,0],z]);
+ w=move(w,'rec-other','excavate','soil2','mix',0,'solid',500);
+ const mixed=fabrica.observeLineage(w).live.find(x=>x.bodyId==='mix');assert.ok(mixed.complete);
+ const ambiguous=move(w,'rec-ambiguous','deposit','mix','joint',0,'solid',100);
+ assert.ok(!fabrica.observeLineage(ambiguous).live.find(x=>x.bodyId==='joint').complete);
+ const full=move(w,'rec-full','deposit','mix','joint',0,'solid',1000);
+ assert.deepEqual(fabrica.observeLineage(full).live.find(x=>x.bodyId==='joint').rootGrams,{soil:1000,soil2:500});
+ assert.deepEqual(v.audit(full).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(full)),full);assert.equal(JSON.stringify(s),snap);
+});
