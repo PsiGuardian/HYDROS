@@ -845,3 +845,34 @@ test('REC-06/07/08: instrumented incorporation of two original stocks preserves 
  const bad=structuredClone(plan);bad.stages[3].command.gripGroup='missing';assert.throws(()=>composition.execute(s,bad),/incorporation requires held resting tool/);
  assert.equal(JSON.stringify(s),snap);
 });
+
+test('REP-04/05/07/09: funded excision transfers the modeled affected layer and qualifies PRAXIS without strength reset',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='rock'?{...e,properties:{...e.properties,young:{value:100000,lower:100000,upper:100000,status:'estimated',source:'synthetic'},ruptureStress:{value:10000,lower:10000,upper:10000,status:'estimated',source:'synthetic'}}}:e);c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'blank',positionM:[0,0,0]});c.bodies.push({...b('blank'),velocityMps:[.2,0,0]});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c);
+ const hold=v.step(s,{id:'att-wear-hold',kind:'funded-constrain',expectedRevision:0,actor:'agent',body:'b',group:'att-wear-tool',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02}).state;
+ const registered=v.step(hold,{id:'att-wear-policy',kind:'register-tool-wear',expectedRevision:1,actor:'agent',bodyId:'b',axis:1,sign:-1,specificProxyUJPerG:1,damageDepthM:.001}).state;
+ const wear={id:'att-wear-shed',kind:'abrade-solid-body',actor:'agent',bodyId:'b',newBodyId:'chip',maxGrams:50,repairMode:'surface-excision-v1'};
+ assert.throws(()=>v.step(registered,{...wear,expectedRevision:registered.revision}),/unspent observed wear dose/);
+ const sample=v.step(registered,{id:'att-wear-tick',kind:'advance',expectedRevision:registered.revision,durationS:.01,substeps:4,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[20,-10,0],torqueNm:z}],toolLoadPairs:[{toolBodyId:'b',workpieceBodyId:'blank'}],observeToolFriction:true}).state;
+ const history=fabrica.observeWear(sample)[0],snap=JSON.stringify(sample);
+ assert.ok(history.eligibleG>=50,JSON.stringify({history,friction:sample.journal.at(-1).receipt.result.toolFriction}));
+ assert.ok(Math.hypot(...sample.mechanics.bodies.find(x=>x.id==='b').velocityMps)>0);
+ assert.throws(()=>v.step(sample,{...wear,maxGrams:1,expectedRevision:sample.revision}),/fragment below native minimum half extent/);
+ const out=v.step(sample,{...wear,expectedRevision:sample.revision}),r=out.receipt.result;
+ assert.equal(r.removedG,50);assert.ok(r.excision.additionalWorkUJ>=12500&&r.excision.additionalWorkUJ<=12501);assert.equal(r.workUJ,500+r.excision.additionalWorkUJ);
+ const priorRegions=fabrica.observeDamageRegions(sample).find(x=>x.bodyId==='b');assert.ok(priorRegions.localizedEnvelopeAvailable&&priorRegions.regionCount>0);
+ const regions=fabrica.observeDamageRegions(out.state),retained=regions.find(x=>x.bodyId==='b'),chip=regions.find(x=>x.bodyId==='chip');assert.equal(retained.regionCount,0);assert.equal(chip.regionCount,priorRegions.regionCount);assert.ok(Math.abs(chip.regionVolumeSumM3-priorRegions.regionVolumeSumM3)<1e-12);assert.ok(retained.localizedEnvelopeAvailable&&chip.localizedEnvelopeAvailable);assert.ok(Math.hypot(...r.momentumDeltaKgMps)<1e-9&&Math.hypot(...r.angularMomentumDeltaKgM2ps)<1e-9);
+ assert.ok(Math.abs(r.mechanicalEnergyChangeJ)<1e-8);
+ assert.deepEqual(['b','chip'].map(id=>out.state.matter.slots.find(x=>x.id===id).grams[2][0]),[1950,50]);
+ assert.ok(out.state.mechanics.grips.filter(g=>g.group==='att-wear-tool').every(g=>g.status==='active'));
+ const h=fabrica.observeWear(out.state)[0];assert.equal(h.epoch,1);assert.equal(h.availableProxyUJ,0); const provenance=fabrica.observeLineage(out.state);for(const id of ['b','chip']){const p=provenance.live.find(x=>x.bodyId===id);assert.ok(p.complete&&!p.admissibleSpare&&p.damageSources.some(x=>x.startsWith('wear:')));}assert.deepEqual(provenance.live.find(x=>x.bodyId==='chip').rootGrams,{b:50});assert.equal(h.creditedProxyUJ,h.consumedProxyUJ+h.archivedProxyUJ);
+ assert.throws(()=>v.step(out.state,{...wear,id:'att-wear-repeat',newBodyId:'chip2',expectedRevision:out.state.revision}),/unspent observed wear dose/);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(sample).constituentG);assert.equal(v.audit(sample).workRemainingUJ-v.audit(out.state).workRemainingUJ,r.workUJ);
+ assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);assert.equal(JSON.stringify(sample),snap);
+
+ const program=repair=>({version:1,maxDurationS:0,maxCommands:1,maxTransitions:2,budgets:[{actorId:'agent',maxWorkUJ:20000}],entry:'op',nodes:[{id:'op',kind:'native',command:{kind:'abrade-solid-body',actor:'agent',bodyId:'b',newBodyId:'chip',maxGrams:50,...(repair?{repairMode:'surface-excision-v1'}:{})},next:'done'},{id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'rep-excision',maxWorkUJ:20000,maxDurationS:0,objectives:[{kind:'surface-excision-qualified',bodyId:'b'}],candidates:[{id:'ordinary',program:program(false)},{id:'qualified',program:program(true)}]};
+ const result=praxis.compare([{id:'native',world:sample}],campaign);assert.deepEqual(result.results.map(r=>r.status),['objective-unmet','effective']);assert.equal(result.committed,false);
+ assert.deepEqual(v.restore(praxis.prepareReuse(sample,campaign,'qualified').prepared.checkpoint).mechanics,out.state.mechanics);
+ assert.ok(!fabrica.observeLineage(out.state).live.find(x=>x.bodyId==='b').admissibleSpare);
+});

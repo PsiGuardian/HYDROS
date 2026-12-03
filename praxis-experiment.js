@@ -15,7 +15,7 @@ function validateGoal(q){
  req(q&&typeof q.kind==='string','objective declaration');
  if(q.kind==='directional-progress'){
   req(keys(q,['kind','bodyId','directionXYZ','minM'])&&token(q.bodyId)&&num(q.minM,1e-12,1e6)&&Array.isArray(q.directionXYZ)&&q.directionXYZ.length===3&&q.directionXYZ.every(x=>num(x,-1e6,1e6))&&Math.hypot(...q.directionXYZ)>0,'progress objective');
- }else req(['body-at','body-speed-at-most','contact','grip-active','grip-released','material-bound-link','link-active','stock-at-least','joint-present','body-present','body-absent','instrument-damage-at-most','surface-wear-eligible','surface-wear-removed-at-most'].includes(q.kind),'unsupported objective');
+ }else req(['body-at','body-speed-at-most','contact','grip-active','grip-released','material-bound-link','link-active','stock-at-least','joint-present','body-present','body-absent','instrument-damage-at-most','surface-wear-eligible','surface-wear-removed-at-most','surface-excision-qualified'].includes(q.kind),'unsupported objective');
 }
 function assess(before,after,q,motion=[]){
  if(q.kind!=='directional-progress')return {...observeCompositionCondition(after,q),objective:copy(q)};

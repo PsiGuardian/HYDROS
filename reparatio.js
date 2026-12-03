@@ -56,3 +56,21 @@ export function surfaceDamageRegions(s){
  });
 }
 function shift(p,v){return {...p,minM:p.minM.map((x,i)=>x+v[i]),maxM:p.maxM.map((x,i)=>x+v[i])};}
+
+export function surfaceExcisionPlan(s,bodyId,spatial,parts){
+ const req=(x,m)=>{if(!x)throw RangeError('HYDROS REPARATIO: '+m)};
+ req(spatial?.localizedEnvelopeAvailable&&spatial.regionCount>0,'localized affected-layer evidence required');
+ const retained=parts[0],removed=parts[1],bounds=p=>({min:p.centre.map((x,i)=>x-p.halfM[i]),max:p.centre.map((x,i)=>x+p.halfM[i])}),keep=bounds(retained),discard=bounds(removed);
+ req(spatial.regions.every(p=>p.minM.some((v,i)=>v>=keep.max[i]-1e-12||p.maxM[i]<=keep.min[i]+1e-12)&&p.minM.every((v,i)=>v>=discard.min[i]-1e-12&&p.maxM[i]<=discard.max[i]+1e-12)),'excision must contain every modeled affected layer');
+ const stock=s.matter.slots.find(x=>x.id===bodyId),material=s.matter.materials[stock.grams.findIndex(g=>g[0]>0)];
+ req(Number.isFinite(material.youngPa)&&material.youngPa>0&&Number.isFinite(material.rupturePa)&&material.rupturePa>0&&material.rupturePa/material.youngPa<=.1,'explicit small-strain constitutive data required');
+ const removedVolumeM3=removed.halfM.reduce((n,h)=>n*2*h,1),elasticReferenceJ=removedVolumeM3*material.rupturePa**2/(2*material.youngPa),additionalWorkUJ=Math.ceil(elasticReferenceJ*1e6);
+ req(Number.isSafeInteger(additionalWorkUJ)&&additionalWorkUJ>0,'invalid excision reference work');
+ return {model:'surface-excision-v1',regionCount:spatial.regionCount,sourceRevisions:[...new Set(spatial.regions.map(p=>p.sourceRevision))],removedVolumeM3,materialRef:copy(material.ref),elasticReferenceJ,additionalWorkUJ,limitations:'explicit affected-layer hypothesis and elastic reference tariff; not fracture energy or restored strength'};
+}
+export function observeSurfaceExcision(s,bodyId){
+ const x=surfaceDamageRegions(s).find(x=>x.bodyId===bodyId);
+ const j=s.journal.findLast(j=>j.receipt.kind==='abrade-solid-body'&&j.receipt.result.bodyId===bodyId&&j.receipt.result.excision);
+ const later=j?s.journal.slice(j.receipt.revision).some(j=>['cut-solid-body','recombine-solid-fragments','recondition-solid-body','remesh-resting-body'].includes(j.receipt.kind)&&[j.receipt.result.bodyId??j.receipt.result.body,j.receipt.result.otherBodyId].includes(bodyId)):false;
+ return {qualified:!!j&&!later&&!!x?.localizedEnvelopeAvailable&&x.regionCount===0,excisionRevision:j?.receipt.revision??null,remainingRegionCount:x?.regionCount??null,uncertainties:x?.uncertainties??[],additionalWorkUJ:j?.receipt.result.excision.additionalWorkUJ??null};
+}

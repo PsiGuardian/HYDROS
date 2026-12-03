@@ -5,7 +5,7 @@ import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometr
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,observeInstrumentContactGeometry,instrumentContactLoads} from './instrumentum.js';
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
-import {surfaceDamageRegions} from './reparatio.js';
+import {surfaceDamageRegions,surfaceExcisionPlan} from './reparatio.js';
 import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
@@ -334,7 +334,7 @@ function registerToolWear(s,c){
  return {bodyId:b.id,actorId:a.id,axis:c.axis,sign:c.sign,specificProxyUJPerG:c.specificProxyUJPerG,shape:copy(b.shape),massG:slot(s,b.id).grams.flat().reduce((n,g)=>n+g,0),...(c.damageDepthM===undefined?{}:{damageDepthM:c.damageDepthM}),workUJ:0,model:'explicit calibrated proxy threshold required; no physical wear coefficient inferred'};
 }
 function abradeSolid(s,c){
- req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','maxGrams'].includes(k))&&id(c.newBodyId)&&nat(c.maxGrams,1e6)&&c.maxGrams>0,'abrasion declaration');
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','maxGrams','repairMode'].includes(k))&&id(c.newBodyId)&&nat(c.maxGrams,1e6)&&c.maxGrams>0,'abrasion declaration');
  const a=actor(s,c.actor),b=body(s,c.bodyId),history=surfaceWearHistory(s).find(x=>x.bodyId===b.id);
  req(history&&history.actorId===a.id&&history.status==='active'&&wearSolid(s,b)&&history.eligibleG>0,'unspent observed wear dose required');
  req(!s.links.some(l=>l.a===b.id||l.b===b.id)&&!s.mechanics.joints.some(j=>j.a===b.id||j.b===b.id),'abrasion requires no attached structural constraints');
@@ -344,11 +344,13 @@ function abradeSolid(s,c){
  req(!s.journal.some(j=>['cut-solid-body','abrade-solid-body','recombine-solid-fragments'].includes(j.receipt.kind)&&(j.receipt.result.newBodyId===c.newBodyId||j.receipt.result.otherBodyId===c.newBodyId)),'retired fragment identity');
  const removedG=Math.min(c.maxGrams,history.eligibleG);
  const spatial=surfaceDamageRegions(s).find(x=>x.bodyId===b.id);
+ req(c.repairMode===undefined||c.repairMode==='surface-excision-v1','surface repair mode');
  req(removedG>=history.minimumFragmentG,'fragment below native minimum half extent');
  const remainingG=history.massG-removedG,ratio={numerator:remainingG,denominator:history.massG};
  const cut=partitionBox([0,0,0],b.shape.halfM,history.axis,history.sign===1?ratio:{numerator:removedG,denominator:history.massG});
  const local=[{halfM:cut.leftHalf,centre:cut.left},{halfM:cut.rightHalf,centre:cut.right}];
  if(history.sign===-1)local.reverse();
+ const excision=c.repairMode?surfaceExcisionPlan(s,b.id,spatial,local):null;
  const rot=v=>rotateWearVector(b.orientation,v),inverse=v=>rotateWearVector([b.orientation[0],...mul(b.orientation.slice(1),-1)],v);
  const pos=local.map(p=>add(b.positionM,rot(p.centre)));
  const omega=mixedRigidInertia(b).angularRadps,omegaLocal=inverse(omega),before=matter.audit(s.matter),mechanicalBefore=energy(s);
@@ -374,10 +376,10 @@ function abradeSolid(s,c){
  s.mechanics.bodies=s.mechanics.bodies.map(x=>x.id===b.id?fragments[0]:x);s.mechanics.bodies.push(fragments[1]);s.mappedIds.push(c.newBodyId);
  const mechanicalEnergyChangeJ=energy(s)-mechanicalBefore;
  req(Math.abs(mechanicalEnergyChangeJ)<=1e-8*Math.max(1,Math.abs(mechanicalBefore)),'abrasion mechanical energy closure');
- const workUJ=fabricationDebit(s,actor(s,c.actor),removedG);
+ const workUJ=fabricationDebit(s,actor(s,c.actor),removedG,excision?.additionalWorkUJ??0);
  req(JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(before.constituentG),'abrasion constituent closure');
  const consumedProxyUJ=removedG*history.specificProxyUJPerG,archivedProxyUJ=history.availableProxyUJ-consumedProxyUJ;
- return {bodyId:b.id,newBodyId:c.newBodyId,actorId:a.id,axis:history.axis,sign:history.sign,epoch:history.epoch,removedG,massGAfter:remainingG,shapeAfter:copy(fragments[0].shape),availableProxyUJ:history.availableProxyUJ,consumedProxyUJ,archivedProxyUJ,workUJ,momentumDeltaKgMps:dP,angularMomentumDeltaKgM2ps:dJ,mechanicalEnergyChangeJ,physicalTimeDeltaS:0,...(spatial?.regions.length||spatial?.policy?{regionPartition:copy(local)}:{}),fragments:fragments.map(x=>({bodyId:x.id,massKg:x.massKg,shape:x.shape,positionM:x.positionM,velocityMps:x.velocityMps,angularMomentum:x.angularMomentum})),model:'reduced local-face slab shedding from observed friction proxy; rigid velocity field preserved; not microscopic fracture or exact dissipation'};
+ return {bodyId:b.id,newBodyId:c.newBodyId,actorId:a.id,axis:history.axis,sign:history.sign,epoch:history.epoch,removedG,massGAfter:remainingG,shapeAfter:copy(fragments[0].shape),availableProxyUJ:history.availableProxyUJ,consumedProxyUJ,archivedProxyUJ,workUJ,momentumDeltaKgMps:dP,angularMomentumDeltaKgM2ps:dJ,mechanicalEnergyChangeJ,physicalTimeDeltaS:0,...(excision?{excision}:{}),...(spatial?.regions.length||spatial?.policy?{regionPartition:copy(local)}:{}),fragments:fragments.map(x=>({bodyId:x.id,massKg:x.massKg,shape:x.shape,positionM:x.positionM,velocityMps:x.velocityMps,angularMomentum:x.angularMomentum})),model:'reduced local-face slab shedding from observed friction proxy; rigid velocity field preserved; not microscopic fracture or exact dissipation'};
 }
 
 // Maintenance never erases historical damage or fabricates a fresh connector.
