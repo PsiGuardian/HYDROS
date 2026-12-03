@@ -2,7 +2,22 @@
 // The depth is a hypothesis, not a penetration-depth measurement.
 const copy=x=>JSON.parse(JSON.stringify(x));
 const volume=(lo,hi)=>lo.reduce((v,x,i)=>v*Math.max(0,hi[i]-x),1);
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Exact union of axis-aligned modeled regions on a bounded coordinate grid.
+// Repeated identical observations do not inflate coverage. Refuse expensive
+// grids rather than silently substitute a sum of overlapping volumes.
+export function modeledRegionUnionVolume(regions){
+ const unique=[...new Map(regions.map(p=>[JSON.stringify([p.minM,p.maxM]),p])).values()];
+ if(!unique.length)return 0;
+ const cuts=[0,1,2].map(i=>[...new Set(unique.flatMap(p=>[p.minM[i],p.maxM[i]]))].sort((a,b)=>a-b));
+ const cells=cuts.reduce((n,x)=>n*Math.max(0,x.length-1),1);
+ if(cells*unique.length>200000)return null;
+ let result=0;
+ for(let i=0;i<cuts[0].length-1;i++)for(let j=0;j<cuts[1].length-1;j++)for(let k=0;k<cuts[2].length-1;k++){
+  const lo=[cuts[0][i],cuts[1][j],cuts[2][k]],hi=[cuts[0][i+1],cuts[1][j+1],cuts[2][k+1]];
+  if(unique.some(p=>lo.every((v,n)=>v>=p.minM[n]&&hi[n]<=p.maxM[n])))result+=volume(lo,hi);
+ }
+ return result;
+}
 export function surfaceDamageRegions(s){
  const rows=new Map(),get=id=>{if(!rows.has(id))rows.set(id,{bodyId:id,regions:[],uncertainties:[],policy:null});return rows.get(id);};
  const uncertain=(r,reason)=>{if(!r.uncertainties.includes(reason))r.uncertainties.push(reason);};
@@ -52,7 +67,8 @@ export function surfaceDamageRegions(s){
  return [...rows.values()].map(x=>{
   const b=s.mechanics.bodies.find(b=>b.id===x.bodyId);
   const bounded=!!b&&b.shape.kind==='box'&&x.regions.every(p=>p.minM.every((v,i)=>v>=-b.shape.halfM[i]-1e-10&&p.maxM[i]<=b.shape.halfM[i]+1e-10));
-  return {...copy(x),present:!!b,localizedEnvelopeAvailable:bounded&&!x.uncertainties.length,regionCount:x.regions.length,regionVolumeSumM3:x.regions.reduce((n,p)=>n+volume(p.minM,p.maxM),0),limitations:'overlapping full-face hypotheses; volume sum is not damaged volume; no absence-of-damage or strength certification'};
+  const modeledCoveredVolumeM3=bounded?modeledRegionUnionVolume(x.regions):null,bodyVolumeM3=bounded?b.shape.halfM.reduce((n,h)=>n*2*h,1):null;
+  return {...copy(x),present:!!b,localizedEnvelopeAvailable:bounded&&!x.uncertainties.length,regionCount:x.regions.length,regionVolumeSumM3:x.regions.reduce((n,p)=>n+volume(p.minM,p.maxM),0),modeledCoveredVolumeM3,uncoveredWithinModelM3:modeledCoveredVolumeM3===null||x.uncertainties.length?null:Math.max(0,bodyVolumeM3-modeledCoveredVolumeM3),limitations:'full-face hypotheses; union is modeled coverage only; uncovered volume is not certified undamaged material; no strength certification'};
  });
 }
 function shift(p,v){return {...p,minM:p.minM.map((x,i)=>x+v[i]),maxM:p.maxM.map((x,i)=>x+v[i])};}

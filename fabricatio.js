@@ -6,7 +6,7 @@ import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {dynamicCompositionPort as dynamic} from './compositio.js';
 import {instrumentHistory} from './instrumentum.js';
 import {surfaceWearHistory} from './attritio.js';
-import {surfaceDamageRegions} from './reparatio.js';
+import {surfaceDamageRegions,observeSurfaceExcision} from './reparatio.js';
 import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS FABRICATIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -59,6 +59,8 @@ export function prepareMaintenance(s,program){
  const before=materialLineage(s),candidate=prepareDynamicFabrication(s,program),state=pw.restore(candidate.checkpoint),after=materialLineage(state);
  req(candidate.expectedRevision===before.revision&&candidate.finalRevision===after.revision,'maintenance lineage revision closure');
  const oldIds=new Set(before.nodes.map(n=>n.id));
- return {...candidate,maintenance:{contractVersion:1,baseRevision:before.revision,finalRevision:after.revision,addedNodes:after.nodes.filter(n=>!oldIds.has(n.id)),addedEdges:after.edges.filter(e=>!oldIds.has(e.to)),live:after.live,unsupportedRevisions:after.unsupportedRevisions,uncorrelatedMatterIds:after.uncorrelatedMatterIds}};
+ const priorRegions=new Map(surfaceDamageRegions(s).map(x=>[x.bodyId,x])),nextRegions=new Map(surfaceDamageRegions(state).map(x=>[x.bodyId,x]));
+ const regionDelta=sorted([...new Set([...priorRegions.keys(),...nextRegions.keys()])]).filter(id=>JSON.stringify(priorRegions.get(id))!==JSON.stringify(nextRegions.get(id))).map(bodyId=>({bodyId,before:priorRegions.get(bodyId)??null,after:nextRegions.get(bodyId)??null}));
+ return {...candidate,maintenance:{contractVersion:1,baseRevision:before.revision,finalRevision:after.revision,addedNodes:after.nodes.filter(n=>!oldIds.has(n.id)),addedEdges:after.edges.filter(e=>!oldIds.has(e.to)),live:after.live,damageRegionDelta:regionDelta,unsupportedRevisions:after.unsupportedRevisions,uncorrelatedMatterIds:after.uncorrelatedMatterIds}};
 }
-export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,prepareMaintenance,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);},observeResidual:(s,ids)=>{pw.audit(s);return residualConnectorHistory(s,ids);},observeDamageRegions:s=>{pw.audit(s);return surfaceDamageRegions(s);}});
+export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,prepareMaintenance,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);},observeResidual:(s,ids)=>{pw.audit(s);return residualConnectorHistory(s,ids);},observeDamageRegions:s=>{pw.audit(s);return surfaceDamageRegions(s);},observeSurfaceExcision:(s,bodyId)=>{pw.audit(s);return observeSurfaceExcision(s,bodyId);}});

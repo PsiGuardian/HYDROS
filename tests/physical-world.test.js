@@ -874,5 +874,35 @@ test('REP-04/05/07/09: funded excision transfers the modeled affected layer and 
  const campaign={version:1,id:'rep-excision',maxWorkUJ:20000,maxDurationS:0,objectives:[{kind:'surface-excision-qualified',bodyId:'b'}],candidates:[{id:'ordinary',program:program(false)},{id:'qualified',program:program(true)}]};
  const result=praxis.compare([{id:'native',world:sample}],campaign);assert.deepEqual(result.results.map(r=>r.status),['objective-unmet','effective']);assert.equal(result.committed,false);
  assert.deepEqual(v.restore(praxis.prepareReuse(sample,campaign,'qualified').prepared.checkpoint).mechanics,out.state.mechanics);
+ const prepared=fabrica.prepareMaintenance(sample,{...program(true),id:'rep-maintenance-delta',expectedRevision:sample.revision});
+ assert.equal(prepared.committed,false);
+ const removed=prepared.maintenance.damageRegionDelta.find(x=>x.bodyId==='chip');
+ assert.equal(removed.before,null);assert.ok(removed.after.modeledCoveredVolumeM3>0);
+ const retainedDelta=prepared.maintenance.damageRegionDelta.find(x=>x.bodyId==='b');
+ assert.ok(retainedDelta.before.modeledCoveredVolumeM3>0);assert.equal(retainedDelta.after.modeledCoveredVolumeM3,0);
+ assert.ok(fabrica.observeSurfaceExcision(out.state,'b').qualified);
+
  assert.ok(!fabrica.observeLineage(out.state).live.find(x=>x.bodyId==='b').admissibleSpare);
+});
+
+test('REP-02/03/04: overlapping surface regions have bounded union coverage and migrate through box split and merge',async()=>{
+ const {modeledRegionUnionVolume,surfaceDamageRegions}=await import('../reparatio.js');
+ const A={minM:[0,0,0],maxM:[2,1,1]},B={minM:[1,0,0],maxM:[3,1,1]};
+ assert.equal(modeledRegionUnionVolume([A,A,B]),3);
+ const history=[],entry=(kind,result)=>history.push({command:'{}',receipt:{revision:history.length+1,kind,result}});
+ const shape={kind:'box',halfM:[.05,.05,.05]};
+ entry('register-tool-wear',{bodyId:'target',axis:1,sign:-1,damageDepthM:.001});
+ entry('advance',{toolFriction:[0,1].map(outerSubstep=>({toolBodyId:'target',axis:1,sign:-1,outerSubstep,positiveWorkProxyJ:.1,toolShape:shape,anchorMinM:[-.01,-.05,-.01],anchorMaxM:[.01,-.05,.01]}))});
+ const observe=(bodies)=>surfaceDamageRegions({journal:history,mechanics:{bodies}}),initial=observe([{id:'target',shape}])[0];
+ assert.ok(Math.abs(initial.modeledCoveredVolumeM3-.00001)<1e-12);assert.ok(Math.abs(initial.regionVolumeSumM3-2*initial.modeledCoveredVolumeM3)<1e-12);
+ const parts=[{halfM:[.025,.05,.05],centre:[-.025,0,0]},{halfM:[.025,.05,.05],centre:[.025,0,0]}];
+ entry('cut-solid-body',{bodyId:'target',newBodyId:'child',regionPartition:parts});
+ const divided=observe(parts.map((p,i)=>({id:i?'child':'target',shape:{kind:'box',halfM:p.halfM}})));
+ assert.ok(Math.abs(divided.reduce((n,x)=>n+x.modeledCoveredVolumeM3,0)-initial.modeledCoveredVolumeM3)<1e-12);
+ entry('recombine-solid-fragments',{bodyId:'target',otherBodyId:'child',regionMerge:parts.map(p=>p.centre)});
+ const reunited=observe([{id:'target',shape}]).find(x=>x.bodyId==='target');
+ assert.ok(Math.abs(reunited.modeledCoveredVolumeM3-initial.modeledCoveredVolumeM3)<1e-12);
+ entry('recondition-solid-body',{bodyId:'target'});
+ const unresolved=observe([{id:'target',shape}]).find(x=>x.bodyId==='target');
+ assert.equal(unresolved.localizedEnvelopeAvailable,false);assert.equal(unresolved.uncoveredWithinModelM3,null);
 });
