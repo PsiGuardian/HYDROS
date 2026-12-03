@@ -20,5 +20,30 @@ export function observeInterfaceProof(s,linkId){
  const from=Math.max(l.installationRevision??0,changed);
  const samples=s.journal.filter(j=>j.receipt.revision>from&&j.receipt.kind==='advance').flatMap(j=>(j.receipt.result.interfaceLoads??[]).filter(x=>x.linkId===linkId));
  const applied=samples.filter(x=>x.phase==='kick'&&!x.broken);
- return {linkId,active:l.active,capacityRevision:from,samples:applied.length,observedDurationS:applied.reduce((n,x)=>n+x.durationS,0),peakTensionN:Math.max(0,...applied.map(x=>x.trialForceN)),peakCompressionN:Math.max(0,...applied.map(x=>-x.trialForceN)),transmittedImpulseMagnitudeNs:applied.reduce((n,x)=>n+Math.hypot(...x.impulseOnANs),0),fractureObserved:samples.some(x=>x.broken),model:'observed finite applied axial loads only; no extrapolation of strength or service life'};
+ return {linkId,active:l.active,capacityRevision:from,samples:applied.length,observedDurationS:applied.reduce((n,x)=>n+x.durationS,0),peakTensionN:applied.reduce((n,x)=>Math.max(n,x.trialForceN),0),peakCompressionN:applied.reduce((n,x)=>Math.max(n,-x.trialForceN),0),transmittedImpulseMagnitudeNs:applied.reduce((n,x)=>n+Math.hypot(...x.impulseOnANs),0),fractureObserved:samples.some(x=>x.broken),model:'observed finite applied axial loads only; no extrapolation of strength or service life'};
+}
+
+// Longest contiguous sequence of observed applied substeps above a declared
+// threshold. Unobserved steps and intervening operations break the sequence.
+export function observeInterfaceHold(s,q){
+ const req=(x,m)=>{if(!x)throw RangeError('HYDROS INTEGRITAS: '+m)};
+ req(q&&typeof q.linkId==='string'&&['tension','compression','magnitude'].includes(q.mode)&&Number.isFinite(q.minForceN)&&q.minForceN>0&&Number.isFinite(q.minDurationS)&&q.minDurationS>0,'hold declaration');
+ const proof=observeInterfaceProof(s,q.linkId);
+ if(!proof)return null;
+ let duration=0,longestDurationS=0,currentSamples=0,longestSamples=0;
+ const reset=()=>{duration=0;currentSamples=0;};
+ const force=x=>q.mode==='tension'?x.trialForceN:q.mode==='compression'?-x.trialForceN:Math.abs(x.trialForceN);
+ for(const j of s.journal){
+  if(j.receipt.revision<=proof.capacityRevision)continue;
+  if(j.receipt.kind!=='advance'){reset();continue;}
+  const command=JSON.parse(j.command),rows=(j.receipt.result.interfaceLoads??[]).filter(x=>x.linkId===q.linkId);
+  const bySample=new Map(rows.map(x=>[x.outerSubstep+':'+x.phase,x]));
+  for(let k=0;k<command.substeps;k++){
+   const a=bySample.get(k+':kick'),b=bySample.get(k+':post'),h=command.durationS/command.substeps;
+   if(!a||!b||a.broken||b.broken||force(a)<q.minForceN||force(b)<q.minForceN||a.durationS!==h||b.durationS!==h){reset();continue;}
+   duration+=h;currentSamples++;
+   if(duration>longestDurationS){longestDurationS=duration;longestSamples=currentSamples;}
+  }
+ }
+ return {...proof,mode:q.mode,minForceN:q.minForceN,minDurationS:q.minDurationS,longestDurationS,longestSamples,qualified:proof.active&&!proof.fractureObserved&&longestDurationS+1e-12>=q.minDurationS,model:'contiguous observed native kick/post samples at threshold; not continuous-time or fatigue certification'};
 }

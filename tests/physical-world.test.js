@@ -923,8 +923,11 @@ test('INT-02/03/07: native material interface measurements and finite tensile pr
  assert.ok(loads.every(x=>x.forceOnAN.every((v,i)=>v===-x.forceOnBN[i])&&x.impulseOnANs.every((v,i)=>v===-x.impulseOnBNs[i])));
  const plain={...command};delete plain.observeInterfaceLinks;assert.deepEqual(v.step(world,plain).state.mechanics,out.state.mechanics);
  const proof=fabrica.observeInterfaceProof(out.state,'int-link');assert.ok(proof.active&&proof.peakTensionN>0&&proof.samples===16);
+ const hold={kind:'interface-proof-hold',linkId:'int-link',mode:'tension',minForceN:1e-8,minDurationS:.0005};
+ assert.ok(fabrica.observeInterfaceHold(out.state,hold).qualified);assert.ok(!fabrica.observeInterfaceHold(out.state,{...hold,minDurationS:.004}).qualified);
+ assert.ok(!fabrica.observeInterfaceHold(v.step(world,plain).state,hold).qualified);
  const program=observe=>({version:1,maxDurationS:.004,maxCommands:1,maxTransitions:2,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'pull',nodes:[{id:'pull',kind:'native',command:{kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:command.wrenches,...(observe?{observeInterfaceLinks:['int-link']}:{})},next:'done'},{id:'done',kind:'finish',conditions:[]}]});
- const campaign={version:1,id:'int-proof',maxWorkUJ:100000,maxDurationS:.004,objectives:[{kind:'interface-proof-load',linkId:'int-link',minTensionN:proof.peakTensionN/2,minDurationS:.0039}],candidates:[{id:'unobserved',program:program(false)},{id:'measured',program:program(true)}]};
+ const campaign={version:1,id:'int-proof',maxWorkUJ:100000,maxDurationS:.004,objectives:[{kind:'interface-proof-load',linkId:'int-link',minTensionN:proof.peakTensionN/2,minDurationS:.0039},hold],candidates:[{id:'unobserved',program:program(false)},{id:'measured',program:program(true)}]};
  assert.deepEqual(praxis.compare([{id:'native',world}],campaign).results.map(r=>r.status),['objective-unmet','effective']);
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
 });
@@ -956,5 +959,11 @@ test('INT-04/05/06/08/09/10: reconstruct dismantled material interface with inde
  let world=installed.state;
  for(let i=0;i<16;i++)world=step(world,{id:'int2-load-'+i,kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.2,-1,0],torqueNm:z}],observeInterfaceLinks:['new-interface']});
  const proof=fabrica.observeInterfaceProof(world,'new-interface');assert.ok(proof.active&&proof.samples===256);assert.ok(proof.peakTensionN>0||proof.peakCompressionN>0);
+ const hold={kind:'interface-proof-hold',linkId:'new-interface',mode:'magnitude',minForceN:1e-8,minDurationS:.0005};assert.ok(fabrica.observeInterfaceHold(world,hold).qualified);
+ const {id:unused,...repairCommand}=rebuild;
+ const program=repair=>({version:1,maxDurationS:.064,maxCommands:17,maxTransitions:18,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:repair?'rebuild':'tick0',nodes:[...(repair?[{id:'rebuild',kind:'native',command:repairCommand,next:'tick0'}]:[]),...Array.from({length:16},(_,i)=>({id:'tick'+i,kind:'native',command:{kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.2,-1,0],torqueNm:z}],...(repair?{observeInterfaceLinks:['new-interface']}:{})},next:i===15?'done':'tick'+(i+1)})),{id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'int-repair-choice',maxWorkUJ:100000,maxDurationS:.064,objectives:[hold],candidates:[{id:'dismantled',program:program(false)},{id:'rebuilt',program:program(true)}]};
+ assert.deepEqual(praxis.compare([{id:'native',world:w}],campaign).results.map(r=>r.status),['objective-unmet','effective']);
+ const prepared=fabrica.prepareMaintenance(w,{...program(true),id:'int-maintenance-interfaces',expectedRevision:w.revision});assert.equal(prepared.committed,false);assert.ok(prepared.maintenance.interfaceDelta.some(x=>x.linkId==='new-interface'&&x.before===null&&x.after.active));assert.deepEqual(v.restore(prepared.checkpoint).mechanics,world.mechanics);
  assert.deepEqual(v.audit(world).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(world)),world);assert.equal(JSON.stringify(s),snap);
 });
