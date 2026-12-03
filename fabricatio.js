@@ -19,7 +19,7 @@ export function observeFabrication(s){
  const audit=pw.audit(s),o=physical.world(s,{includeContacts:false}),byBody=new Map(o.bodies.filter(b=>b.materialSlotId!==null).map(b=>[b.materialSlotId,b]));
  const owners=new Map([...s.actorBindings,...s.actorSegments].map(b=>[b.bodyId,b.actorId]));
  const rows=o.slots.map(x=>{
-  const b=byBody.get(x.id),bindings=o.links.filter(l=>!l.broken&&l.materialSlotId===x.id).map(l=>l.id);
+  const b=byBody.get(x.id),bindings=o.links.filter(l=>(!l.broken||l.cohesive?.allocation&&x.massG>0)&&l.materialSlotId===x.id).map(l=>l.id);
   const heldBy=o.grips.filter(g=>g.status==='active'&&g.b===b?.id).map(g=>({actorId:owners.get(g.a),manipulatorBodyId:g.a,gripId:g.id,group:g.group}));
   req(!b||Math.abs(b.massKg*1000-x.massG)<=1e-8,'stock/body mass correspondence');
   return {slotId:x.id,massG:x.massG,materialStocks:x.materialStocks,positionM:x.positionM,representation:b?'mechanical-body':bindings.length?'reserved-bond-deposit':'stock-only',body:b?{id:b.id,shape:b.shape,positionM:b.positionM,orientationWXYZ:b.orientationWXYZ,velocityMps:b.velocityMps}:null,anatomicalOwnerActorId:b?owners.get(b.id)??null:null,heldBy,boundLinkIds:bindings};

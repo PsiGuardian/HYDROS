@@ -89,7 +89,7 @@ export function materialLineage(s){
    a.complete=a.complete&&b.complete&&op?.kind==='merge-bulk'&&op.slot===a.bodyId&&op.otherId===b.bodyId;
    if(a.complete){for(const [id,g] of Object.entries(b.rootGrams))a.rootGrams[id]=(a.rootGrams[id]??0)+g;for(const [id,g] of Object.entries(b.rootConstituents)){const old=a.rootConstituents[id];a.rootConstituents[id]=old?old.map((row,i)=>row.map((v,k)=>v+g[i][k])):clone(g);}}else{a.rootGrams={};a.rootConstituents={};}
    b.retired=true;snapshot(a,rev,k,parents);snapshot(b,rev,'retired',[parents[1]]);
-  }else if(k==='matter'&&m&&['transfer','excavate','mix','deposit','separate','transfer-mixture','flow','infiltrate'].includes(op.kind)){
+  }else if((k==='matter'||k==='recover-cohesive-deposit')&&m&&['transfer','excavate','mix','deposit','separate','transfer-mixture','flow','infiltrate'].includes(op.kind)){
    const a=get(op.from),b=get(op.to),parents=[a.version,b.version],phase={solid:0,liquid:1,vapour:2};
    const parts=op.kind==='transfer-mixture'?m.receipt.parts:[{constituent:op.constituent,phase:['flow','infiltrate'].includes(op.kind)?'liquid':op.phase,grams:m.receipt.grams}];
    let valid=a.complete&&b.complete&&a!==b&&Array.isArray(parts);
@@ -105,6 +105,7 @@ export function materialLineage(s){
     for(const [id,v] of available)moves.push({id,i,k,g:g===total?v[i][k]:g});
    }
    if(valid){
+    if(k==='recover-cohesive-deposit')tag(a,'damageSources','cohesive-rupture:'+r.link+':'+r.patchId);
     if(moves.length)inherit(b,a);
     for(const p of moves){
      const {id,i,k,g}=p,src=a.rootConstituents[id];
@@ -120,6 +121,7 @@ export function materialLineage(s){
     const x=get(id),p=x.version;x.complete=false;x.rootGrams={};x.rootConstituents={};tag(x,'damageSources','unqualified-matter:'+m.id);snapshot(x,rev,'unqualified-matter',[p]);
    }
   }
+  if(k==='funded-bond'&&r.cohesive?.allocation){const x=get(r.materialSlot);tag(x,'connectionSources',j.id);snapshot(x,rev,'allocated-cohesive-deposit',[x.version]);}
   if(['attach-joint','funded-attach-joint','attach','bond','funded-bond'].includes(k)){
    for(const id of [c.a,c.b])if(typeof id==='string'){const x=get(id),p=x.version;tag(x,'connectionSources',j.id);snapshot(x,rev,k,[p]);}
    if(k==='funded-attach-joint'&&r.fatigue)jointConnectors.set(r.jointId,[r.connectorBodyId,c.a===r.connectorBodyId?c.b:c.a]);
