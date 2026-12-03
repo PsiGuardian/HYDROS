@@ -7,7 +7,7 @@ import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,obser
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
 import {surfaceDamageRegions,surfaceExcisionPlan} from './reparatio.js';
 import {interfaceSample} from './integritas.js';
-import {createCohesivePatches,cohesiveRate,cohesiveEnergy,evaluateCohesive,reconstructCohesivePatches} from './cohaerentia.js';
+import {createCohesivePatches,cohesiveRate,cohesiveEnergy,evaluateCohesive,reconstructCohesivePatches,validateCohesiveLaw} from './cohaerentia.js';
 import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
@@ -68,7 +68,7 @@ function audit(s){
  if(s.version===5)cin.observe(s.mechanics);else if(s.version===4)act.observe(s.mechanics);else model(s).create(s.mechanics);if(s.version>=2)req(Array.isArray(s.mechanics.cache)&&s.mechanics.cache.length<=100000&&num(s.mechanics.lastStepS,0,1),'mechanical cache');for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');if(s.version>=2){const v=shapeVolume(b.shape),p=matter.observe(s.matter,x.id),expected=condensed(s)?p.volumeM3:p.solidM3;req(!condensed(s)||x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[2]),'condensed rigid stock');req(Math.abs(v-expected)<=1e-8*Math.max(v,expected),'shape volume mismatch');}}else req(b.fixed,'unbacked mobile mass');}
  req(s.mappedIds.every(i=>s.mechanics.bodies.some(b=>b.id===i)),'missing mobile body');
  req(new Set(s.links.map(x=>x.id)).size===s.links.length,'link identity');
- for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.cohesive){req(s.version===5&&l.materialSlot!==undefined&&[l.a,l.b].every(id=>mapped(s,id)&&!actorForBody(s,id)&&body(s,id).shape.kind==='box')&&l.cohesive.model==='isotropic-point-cohesion-v1'&&l.cohesive.patches.length>=(l.cohesive.patches.every(p=>Number.isInteger(p.sourcePatchId))?1:3)&&l.cohesive.patches.length<=8&&l.broken===l.cohesive.patches.every(p=>p.broken),'cohesive interface invariant');const ps=l.cohesive.patches;req(ps.every((p,i)=>p.id===i&&typeof p.broken==='boolean'&&num(p.areaM2,1e-12,1e4)&&num(p.stiffnessNpm,1e-12,1e9)&&num(p.breakForceN,1e-12,1e12)&&[p.anchorALocalM,p.anchorBLocalM].every((v,k)=>Array.isArray(v)&&v.length===3&&v.every((x,j)=>num(x,-body(s,[l.a,l.b][k]).shape.halfM[j]-.0001,body(s,[l.a,l.b][k]).shape.halfM[j]+.0001))))&&Math.abs(ps.reduce((n,p)=>n+p.stiffnessNpm,0)-l.stiffnessNpm)<=1e-10*l.stiffnessNpm&&Math.abs(ps.reduce((n,p)=>n+p.breakForceN,0)-l.breakForceN)<=1e-10*l.breakForceN&&Array.isArray(l.cohesive.normalALocal)&&l.cohesive.normalALocal.length===3&&Math.abs(norm(l.cohesive.normalALocal)-1)<1e-8,'cohesive patch coefficients');}if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
+ for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.cohesive){req(s.version===5&&l.materialSlot!==undefined&&[l.a,l.b].every(id=>mapped(s,id)&&!actorForBody(s,id)&&body(s,id).shape.kind==='box')&&['isotropic-point-cohesion-v1','mixed-point-cohesion-v1'].includes(l.cohesive.model)&&l.cohesive.patches.length>=(l.cohesive.patches.every(p=>Number.isInteger(p.sourcePatchId))?1:3)&&l.cohesive.patches.length<=8&&l.broken===l.cohesive.patches.every(p=>p.broken),'cohesive interface invariant');const ps=l.cohesive.patches;if(l.cohesive.model==='mixed-point-cohesion-v1'){validateCohesiveLaw(l.cohesive.law);req(ps.every(p=>num(p.damage,0,1)&&(p.damage!==1||p.broken)),'cohesive damage invariant');}else req(l.cohesive.law===undefined&&ps.every(p=>p.damage===undefined),'legacy cohesive invariant');req(ps.every((p,i)=>p.id===i&&typeof p.broken==='boolean'&&num(p.areaM2,1e-12,1e4)&&num(p.stiffnessNpm,1e-12,1e9)&&num(p.breakForceN,1e-12,1e12)&&[p.anchorALocalM,p.anchorBLocalM].every((v,k)=>Array.isArray(v)&&v.length===3&&v.every((x,j)=>num(x,-body(s,[l.a,l.b][k]).shape.halfM[j]-.0001,body(s,[l.a,l.b][k]).shape.halfM[j]+.0001))))&&Math.abs(ps.reduce((n,p)=>n+p.stiffnessNpm,0)-l.stiffnessNpm)<=1e-10*l.stiffnessNpm&&Math.abs(ps.reduce((n,p)=>n+p.breakForceN,0)-l.breakForceN)<=1e-10*l.breakForceN&&Array.isArray(l.cohesive.normalALocal)&&l.cohesive.normalALocal.length===3&&Math.abs(norm(l.cohesive.normalALocal)-1)<1e-8,'cohesive patch coefficients');}if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
  req(new Set(s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).map(l=>l.materialSlot)).size===s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).length,'duplicate bond stock');
  if(s.version>=3){req(Array.isArray(s.actorBindings)&&s.actorBindings.length<=128&&new Set(s.actorBindings.map(x=>x.actorId)).size===s.actorBindings.length&&new Set(s.actorBindings.map(x=>x.bodyId)).size===s.actorBindings.length,'actor bindings');for(const x of s.actorBindings){const a=actor(s,x.actorId),b=body(s,x.bodyId);req(mapped(s,b.id)&&!b.fixed&&a.positionM.every((v,i)=>v===b.positionM[i]),'actor pose binding');req(num(a.torqueNm,0,1e10),'actor torque');}if(s.version===5){req(Array.isArray(s.actorSegments)&&s.actorSegments.length<=128,'actor segments');const all=[...s.actorBindings,...s.actorSegments];req(new Set(all.map(x=>x.bodyId)).size===all.length,'duplicate actor segment');for(const x of s.actorSegments){req(s.actorBindings.some(b=>b.actorId===x.actorId)&&mapped(s,x.bodyId)&&!body(s,x.bodyId).fixed,'actor segment binding');}}
  for(const g of (s.version===5?cin.observe(s.mechanics).grips:(s.version===4?act:grip).observe(s.mechanics))){const bind=actorForBody(s,g.a);req(bind&&mapped(s,g.b),'grip binding');const a=actor(s,bind.actorId);req(g.preloadN<=a.gripN&&g.friction===a.gripFriction&&g.maxForceN<=a.forceN&&g.maxTorqueNm<=a.torqueNm,'grip capacity');}}
@@ -849,7 +849,7 @@ function stepWorld(state,command){
   req(!funded||s.version===5,'funded bond requires v5');
   const partial=command.repairMode==='cohesive-patch-rebuild-v1';
   req(command.repairMode===undefined?command.replacesLinkId===undefined:funded&&['interface-rebuild-v1','cohesive-patch-rebuild-v1'].includes(command.repairMode)&&id(command.replacesLinkId),'interface reconstruction declaration');
-  req(partial?command.interfaceMode==='isotropic-point-cohesion-v1'&&Array.isArray(command.patchIds):command.patchIds===undefined,'patch reconstruction declaration');
+  req(partial?['isotropic-point-cohesion-v1','mixed-point-cohesion-v1'].includes(command.interfaceMode)&&Array.isArray(command.patchIds):command.patchIds===undefined,'patch reconstruction declaration');
   const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor),x=slot(s,command.materialSlot);access(agent,a,b,x);
   req(a.id!==b.id&&!(a.fixed&&b.fixed)&&id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!mapped(s,x.id)&&!bondedSlot(s,x.id),'bond identity');
   req(num(command.areaM2,1e-8,1e4)&&num(command.thicknessM,1e-6,.1),'bond geometry');
@@ -860,11 +860,13 @@ function stepWorld(state,command){
   const material=evaluateMixtureBond(s.matter,x.id,command.law);
   req(command.areaM2*command.thicknessM<=material.volumeM3+1e-12&&material.youngPa>0&&material.cohesionPa>0,'insufficient bonding material');
   const l=axial.create(a,b,{id:command.linkId,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:material.youngPa*command.areaM2/command.thicknessM,breakForceN:material.cohesionPa*command.areaM2});
-  req(command.interfaceMode===undefined||funded&&command.interfaceMode==='isotropic-point-cohesion-v1','cohesive interface declaration');
+  req(command.interfaceMode===undefined||funded&&['isotropic-point-cohesion-v1','mixed-point-cohesion-v1'].includes(command.interfaceMode),'cohesive interface declaration');
+  const cohesiveLaw=command.interfaceMode==='mixed-point-cohesion-v1'?validateCohesiveLaw(command.cohesiveLaw):undefined;
+  req(cohesiveLaw!==undefined||command.cohesiveLaw===undefined,'mixed law requires mixed interface');
   if(command.interfaceMode){
    req([a,b].every(v=>mapped(s,v.id)&&!actorForBody(s,v.id)&&!v.fixed&&zero(v.velocityMps)&&zero(v.angularMomentum))&&(partial||!s.links.some(v=>!v.broken&&(v.a===a.id&&v.b===b.id||v.a===b.id&&v.b===a.id))),'resting unowned distinct interface required');
    req(!s.links.some(v=>v.materialSlot===x.id),'unused cohesive deposit required');
-   if(!partial)l.cohesive=createCohesivePatches(a,b,points,centre,normal,command.areaM2,l);
+   if(!partial)l.cohesive=createCohesivePatches(a,b,points,centre,normal,command.areaM2,l,cohesiveLaw);
   }
   let repair=null;
   if(command.repairMode){
@@ -874,7 +876,8 @@ function stepWorld(state,command){
     req(!s.links.some(v=>v.id!==prior.id&&!v.broken&&pair(v)&&!s.journal.some(j=>j.receipt.result.link===v.id&&j.receipt.result.repair?.mode==='cohesive-patch-rebuild-v1'&&j.receipt.result.repair.replacesLinkId===prior.id)),'unrelated active interface');
     req(!s.journal.some(j=>j.receipt.result.repair?.replacesLinkId===prior.id&&(j.receipt.result.repair.mode!=='cohesive-patch-rebuild-v1'||j.receipt.result.repair.patchIds.some(id=>command.patchIds.includes(id)))),'patch already reconstructed');
     const originalArea=prior.cohesive.patches.reduce((n,p)=>n+p.areaM2,0);
-    const current=createCohesivePatches(a,b,points,centre,normal,originalArea,prior);
+    req(prior.cohesive.model===command.interfaceMode&&JSON.stringify(prior.cohesive.law)===JSON.stringify(cohesiveLaw),'original cohesive law required for partial reconstruction');
+    const current=createCohesivePatches(a,b,points,centre,normal,originalArea,prior,cohesiveLaw);
     l.cohesive=reconstructCohesivePatches(prior,current,command.patchIds,command.areaM2,l.stiffnessNpm,l.breakForceN);
    }else{
     req(prior?.broken&&prior.materialSlot!==undefined&&pair(prior)&&!s.links.some(l=>!l.broken&&pair(l)),'retired material interface and same endpoints required');

@@ -1029,3 +1029,22 @@ test('COH-03/04/05/08/09/10: funded distributed reconstruction carries observed 
  assert.deepEqual(v.audit(world).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(world)),world);assert.equal(JSON.stringify(s),snap);
 });
 
+
+test('TEN-02/03: mixed cohesive law dissipates stored energy monotonically and conserves total internal wrench',async()=>{
+ const {createCohesivePatches,evaluateCohesive,cohesiveEnergy}=await import('../cohaerentia.js');
+ const a={id:'a',positionM:[0,0,0],orientation:[1,0,0,0],shape:{kind:'box',halfM:[.05,.05,.05]}},b={...a,id:'b',positionM:[.1,0,0]};
+ const points=[[-.05,-.05],[.05,-.05],[.05,.05],[-.05,.05]].map(([y,z])=>({pointM:[.05,y,z],depthM:0}));
+ const link={id:'ten',a:'a',b:'b',stiffnessNpm:1000,breakForceN:10,broken:false};
+ link.cohesive=createCohesivePatches(a,b,points,[.05,0,0],[1,0,0],.01,link,{tangentialStiffnessRatio:.5,tangentialStrengthRatio:.5,damageOnset:.4});
+ const slide={...b,positionM:[.1,.002,0]},r=evaluateCohesive(link,a,slide);
+ assert.ok(Math.abs(r.forceOnAN[1]-1)<1e-10);assert.ok(r.samples.every(p=>p.damageAfter===0));
+ const combined={...b,positionM:[.104,.004,0]},before=cohesiveEnergy(link,a,combined),d=evaluateCohesive(link,a,combined);
+ assert.ok(d.samples.every(p=>p.damageAfter>0&&p.damageAfter<1));assert.ok(d.fractureLossJ>0);
+ assert.ok(Math.abs(before-d.storedJ-d.fractureLossJ)<1e-12);
+ const again=evaluateCohesive(d.link,a,combined);assert.equal(again.fractureLossJ,0);
+ const unloaded=evaluateCohesive(d.link,a,b);assert.equal(unloaded.storedJ,0);assert.deepEqual(unloaded.link,d.link);
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],orb=cross(combined.positionM,d.forceOnBN);
+ assert.ok(d.torqueOnANm.every((x,i)=>Math.abs(x+d.torqueOnBNm[i]+orb[i])<1e-12));
+ const rupture=evaluateCohesive(d.link,a,{...b,positionM:[.12,.01,0]});assert.ok(rupture.link.broken&&rupture.samples.every(p=>p.damageAfter===1));
+ assert.equal(evaluateCohesive(rupture.link,a,combined).fractureLossJ,0);
+});
