@@ -5,6 +5,7 @@ import {diagonalPrismPartition,planarConvexPartition} from './fabricatio-geometr
 import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,observeInstrumentContactGeometry,instrumentContactLoads} from './instrumentum.js';
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
+import {surfaceDamageRegions} from './reparatio.js';
 import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
@@ -318,7 +319,7 @@ function fabricationCut(s,c){
  s.mechanics.bodies=s.mechanics.bodies.map(y=>y.id===b.id?fragments[0]:y);s.mechanics.bodies.push(fragments[1]);s.mappedIds.push(c.newBodyId);
  const workUJ=fabricationDebit(s,actor(s,c.actor),Math.round(b.massKg*1000),constitutive?.workUJ??0);
  req(JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(before.constituentG),'cut constituent closure');
- return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,...(planar?{cutMode:c.cutMode,planeNormalXYZ:normal,offsetM:c.offsetM,cutAreaM2:d.cutAreaM2,inertiaResidualKgM2:d.inertiaResidualPerKgM2*b.massKg}:diagonal?{cutMode:c.cutMode,diagonalAxes:copy(c.diagonalAxes),diagonalSign:c.diagonalSign??1,planeNormalXYZ:normal}:{axis:c.axis}),partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,...(constitutive?{constitutive}:{}),model:constitutive?'ideal geometric partition; funded reduced uniaxial elastic envelope, no fracture propagation':'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
+ return {contractVersion:1,actorId:a.id,bodyId:b.id,newBodyId:c.newBodyId,toolBodyId:tool.id,...(planar?{cutMode:c.cutMode,planeNormalXYZ:normal,offsetM:c.offsetM,cutAreaM2:d.cutAreaM2,inertiaResidualKgM2:d.inertiaResidualPerKgM2*b.massKg}:diagonal?{cutMode:c.cutMode,diagonalAxes:copy(c.diagonalAxes),diagonalSign:c.diagonalSign??1,planeNormalXYZ:normal}:{axis:c.axis}),partitionRatio:copy(c.partitionRatio),planeM,fragments:fragments.map(f=>({bodyId:f.id,massKg:f.massKg,shape:f.shape,positionM:f.positionM})),firstMomentResidualKgM:residual,workUJ,...(!d&&surfaceDamageRegions(s).some(x=>x.bodyId===b.id&&x.regions.length)?{regionPartition:pieces.map(p=>({halfM:p.shape.halfM,centre:sub(p.positionM,b.positionM)}))}:{}),...(constitutive?{constitutive}:{}),model:constitutive?'ideal geometric partition; funded reduced uniaxial elastic envelope, no fracture propagation':'ideal homogeneous planar partition with held tool contact; handling tariff only, no fracture, kerf or sharpness law'};
 }
 
 function wearSolid(s,b){
@@ -326,10 +327,11 @@ function wearSolid(s,b){
  return mapped(s,b.id)&&solidFreeStock(s,x)&&!actorForBody(s,b.id)&&!b.fixed&&b.shape.kind==='box'&&x.grams.filter(g=>g[0]>0).length===1&&b.massKg*1000<=1e6;
 }
 function registerToolWear(s,c){
- req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','axis','sign','specificProxyUJPerG'].includes(k))&&[0,1,2].includes(c.axis)&&[-1,1].includes(c.sign)&&nat(c.specificProxyUJPerG,1e12)&&c.specificProxyUJPerG>0,'surface wear policy declaration');
+ req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','axis','sign','specificProxyUJPerG','damageDepthM'].includes(k))&&[0,1,2].includes(c.axis)&&[-1,1].includes(c.sign)&&nat(c.specificProxyUJPerG,1e12)&&c.specificProxyUJPerG>0,'surface wear policy declaration');
  const a=actor(s,c.actor),b=body(s,c.bodyId);
  req(wearSolid(s,b)&&!surfaceWearHistory(s).some(x=>x.bodyId===b.id),'fresh homogeneous solid box wear policy');access(a,b);
- return {bodyId:b.id,actorId:a.id,axis:c.axis,sign:c.sign,specificProxyUJPerG:c.specificProxyUJPerG,shape:copy(b.shape),massG:slot(s,b.id).grams.flat().reduce((n,g)=>n+g,0),workUJ:0,model:'explicit calibrated proxy threshold required; no physical wear coefficient inferred'};
+ req(c.damageDepthM===undefined||num(c.damageDepthM,1e-6,Math.min(.01,b.shape.halfM[c.axis])),'declared surface damage depth');
+ return {bodyId:b.id,actorId:a.id,axis:c.axis,sign:c.sign,specificProxyUJPerG:c.specificProxyUJPerG,shape:copy(b.shape),massG:slot(s,b.id).grams.flat().reduce((n,g)=>n+g,0),...(c.damageDepthM===undefined?{}:{damageDepthM:c.damageDepthM}),workUJ:0,model:'explicit calibrated proxy threshold required; no physical wear coefficient inferred'};
 }
 function abradeSolid(s,c){
  req(s.version===5&&Object.keys(c).every(k=>['id','kind','expectedRevision','actor','bodyId','newBodyId','maxGrams'].includes(k))&&id(c.newBodyId)&&nat(c.maxGrams,1e6)&&c.maxGrams>0,'abrasion declaration');
@@ -341,6 +343,7 @@ function abradeSolid(s,c){
  req(!s.matter.slots.some(x=>x.id===c.newBodyId)&&!s.mechanics.bodies.some(x=>x.id===c.newBodyId)&&s.mechanics.bodies.length<128,'fresh abrasion fragment');
  req(!s.journal.some(j=>['cut-solid-body','abrade-solid-body','recombine-solid-fragments'].includes(j.receipt.kind)&&(j.receipt.result.newBodyId===c.newBodyId||j.receipt.result.otherBodyId===c.newBodyId)),'retired fragment identity');
  const removedG=Math.min(c.maxGrams,history.eligibleG);
+ const spatial=surfaceDamageRegions(s).find(x=>x.bodyId===b.id);
  req(removedG>=history.minimumFragmentG,'fragment below native minimum half extent');
  const remainingG=history.massG-removedG,ratio={numerator:remainingG,denominator:history.massG};
  const cut=partitionBox([0,0,0],b.shape.halfM,history.axis,history.sign===1?ratio:{numerator:removedG,denominator:history.massG});
@@ -374,7 +377,7 @@ function abradeSolid(s,c){
  const workUJ=fabricationDebit(s,actor(s,c.actor),removedG);
  req(JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(before.constituentG),'abrasion constituent closure');
  const consumedProxyUJ=removedG*history.specificProxyUJPerG,archivedProxyUJ=history.availableProxyUJ-consumedProxyUJ;
- return {bodyId:b.id,newBodyId:c.newBodyId,actorId:a.id,axis:history.axis,sign:history.sign,epoch:history.epoch,removedG,massGAfter:remainingG,shapeAfter:copy(fragments[0].shape),availableProxyUJ:history.availableProxyUJ,consumedProxyUJ,archivedProxyUJ,workUJ,momentumDeltaKgMps:dP,angularMomentumDeltaKgM2ps:dJ,mechanicalEnergyChangeJ,physicalTimeDeltaS:0,fragments:fragments.map(x=>({bodyId:x.id,massKg:x.massKg,shape:x.shape,positionM:x.positionM,velocityMps:x.velocityMps,angularMomentum:x.angularMomentum})),model:'reduced local-face slab shedding from observed friction proxy; rigid velocity field preserved; not microscopic fracture or exact dissipation'};
+ return {bodyId:b.id,newBodyId:c.newBodyId,actorId:a.id,axis:history.axis,sign:history.sign,epoch:history.epoch,removedG,massGAfter:remainingG,shapeAfter:copy(fragments[0].shape),availableProxyUJ:history.availableProxyUJ,consumedProxyUJ,archivedProxyUJ,workUJ,momentumDeltaKgMps:dP,angularMomentumDeltaKgM2ps:dJ,mechanicalEnergyChangeJ,physicalTimeDeltaS:0,...(spatial?.regions.length||spatial?.policy?{regionPartition:copy(local)}:{}),fragments:fragments.map(x=>({bodyId:x.id,massKg:x.massKg,shape:x.shape,positionM:x.positionM,velocityMps:x.velocityMps,angularMomentum:x.angularMomentum})),model:'reduced local-face slab shedding from observed friction proxy; rigid velocity field preserved; not microscopic fracture or exact dissipation'};
 }
 
 // Maintenance never erases historical damage or fabricates a fresh connector.
@@ -449,7 +452,7 @@ function recombineSolid(s,c){
  s.mechanics.bodies=s.mechanics.bodies.filter(v=>v.id!==d.id).map(v=>v.id===b.id?next:v);s.mappedIds=s.mappedIds.filter(id=>id!==d.id);
  const workUJ=fabricationDebit(s,actor(s,c.actor),total),mechanicalEnergyChangeJ=energy(s)-before;
  req(Math.abs(mechanicalEnergyChangeJ)<=1e-8*Math.max(1,Math.abs(before))&&JSON.stringify(matter.audit(s.matter).constituentG)===JSON.stringify(balance.constituentG),'recombination closure');
- return {bodyId:b.id,otherBodyId:d.id,massG:total,shapeAfter:copy(next.shape),partitionRatio:ratio,workUJ,mechanicalEnergyChangeJ,...(incorporationEvidence?{incorporation:incorporationEvidence}:{}),model:incorporation?'paid ideal homogeneous material incorporation at a contacted seam; not welding or damage healing':'paid ideal homogeneous sibling recombination at existing seam; not welding or damage healing'};
+ return {bodyId:b.id,otherBodyId:d.id,massG:total,shapeAfter:copy(next.shape),partitionRatio:ratio,workUJ,mechanicalEnergyChangeJ,...(surfaceDamageRegions(s).some(x=>ids.includes(x.bodyId)&&x.regions.length)?{regionMerge:[sub(b.positionM,next.positionM),sub(d.positionM,next.positionM)]}:{}),...(incorporationEvidence?{incorporation:incorporationEvidence}:{}),model:incorporation?'paid ideal homogeneous material incorporation at a contacted seam; not welding or damage healing':'paid ideal homogeneous sibling recombination at existing seam; not welding or damage healing'};
 }
 
 function remeshRestingBody(s,c){

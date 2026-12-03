@@ -9,6 +9,7 @@ on:
       - 'instrumentum.js'
       - 'attritio.js'
       - 'restitutio.js'
+      - 'reparatio.js'
       - 'fabricatio.js'
       - 'exsecutio.js'
       - 'compositio.js'
