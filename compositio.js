@@ -2,7 +2,8 @@
 // No callbacks, arbitrary code, teleportation, or independent energy ledger.
 import {cinematicaPhysicalWorldPort as pw,minimumNativeLinkSubsteps} from './physical-world.js';
 import {physicalCompositionPort as native,observeCompositionCondition} from './exsecutio.js';
-import {convexWorldManifold} from './rigid-contact.js';
+import {convexWorldManifold,mixedRigidInertia} from './rigid-contact.js';
+import {observeCohesiveAlignment} from './cohaerentia.js';
 import {physicalObservationPortV5 as observation} from './physical-observation.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS COMPOSITIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -32,6 +33,24 @@ function primitive(s,p){
   const points=convexWorldManifold(hand,target);
   req(points.length>=p.points,'insufficient actual contact points');
   return {kind:'constrain',actor:p.actor,manipulatorBody:hand.id,body:target.id,group:p.group,constraintKind:'grip',contactIndices:Array.from({length:p.points},(_,i)=>i),preloadN:p.preloadN,maxForceN:p.maxForceN,maxTorqueNm:p.maxTorqueNm,releaseDistanceM:p.releaseDistanceM};
+ }
+ if(p.kind==='correct-interface-alignment'){
+  req(keys(p,['kind','actor','bodyId','linkId','kpNPerM','kdNsPerM','kpNmPerRad','kdNmsPerRad','maxForceN','maxTorqueNm','durationS','substeps','iterations','skinM'])&&[p.actor,p.bodyId,p.linkId].every(token)&&[p.kpNPerM,p.kdNsPerM,p.kpNmPerRad,p.kdNmsPerRad,p.maxForceN,p.maxTorqueNm].every(v=>num(v,0,1e7))&&num(p.durationS,1e-6,1)&&Number.isInteger(p.substeps)&&p.substeps>=1&&p.substeps<=128&&Number.isInteger(p.iterations)&&p.iterations>=1&&p.iterations<=64,'interface alignment primitive');
+  const a=actor(s,p.actor),root=binding(s,p.actor),l=s.links.find(l=>l.id===p.linkId&&l.cohesive),b=body(s,p.bodyId);
+  req(a&&root&&b&&!b.fixed&&l&&[l.a,l.b].includes(b.id)&&!s.locomotion?.some(x=>x.actorId===p.actor),'actual interface actuator required');
+  req(s.mechanics.grips.some(g=>g.a===root.bodyId&&g.b===b.id&&g.status==='active'),'interface endpoint must be held by the primary actuator');
+  const other=body(s,l.a===b.id?l.b:l.a);
+  req(other&&!s.mechanics.grips.some(g=>g.a===root.bodyId&&g.b===other.id&&g.status==='active'),'independently movable counterpart required');
+  const o=observeCohesiveAlignment(s,l.id),src=o.gaps.map(g=>l.a===b.id?g.pointAM:g.pointBM),dst=o.gaps.map(g=>l.a===b.id?g.pointBM:g.pointAM);
+  const mean=xs=>xs.reduce((a,b)=>a.map((v,i)=>v+b[i]/xs.length),[0,0,0]),sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  req(src.length>=3,'three material anchor correspondences required');
+  const centre=mean(src),target=mean(dst),u=src.map(x=>sub(x,centre)),v=dst.map(x=>sub(x,target));
+  const scale=u.reduce((n,x)=>n+x.reduce((n,v)=>n+v*v,0),0);
+  req(scale>1e-12&&u.some(x=>u.some(y=>Math.hypot(...cross(x,y))>1e-10)),'noncollinear material anchors required');
+  const error=u.reduce((n,x,k)=>n.map((z,i)=>z+cross(x,v[k])[i]/scale),[0,0,0]),omega=mixedRigidInertia(b).angularRadps,otherOmega=mixedRigidInertia(other).angularRadps;
+  const forceN=clamp(centre.map((x,i)=>p.kpNPerM*(target[i]-x)-p.kdNsPerM*(b.velocityMps[i]-other.velocityMps[i])),Math.min(p.maxForceN,a.forceN));
+  const torqueNm=clamp(error.map((x,i)=>p.kpNmPerRad*x-p.kdNmsPerRad*(omega[i]-otherOmega[i])),Math.min(p.maxTorqueNm,a.torqueNm));
+  return {kind:'advance',durationS:p.durationS,substeps:p.substeps,iterations:p.iterations,...(p.skinM===undefined?{}:{skinM:p.skinM}),wrenches:[{actor:p.actor,forceN,torqueNm}],observeInterfaceLinks:l.broken?[]:[l.id]};
  }
  if(p.kind==='correct-position'){
   req(keys(p,['kind','actor','bodyId','positionM','kpNPerM','kdNsPerM','maxForceN','durationS','substeps','iterations','skinM'])&&token(p.actor)&&token(p.bodyId)&&vec(p.positionM)&&num(p.kpNPerM,0,1e7)&&num(p.kdNsPerM,0,1e7)&&num(p.maxForceN,0,1e7)&&num(p.durationS,1e-6,1)&&Number.isInteger(p.substeps)&&p.substeps>=1&&p.substeps<=128&&Number.isInteger(p.iterations)&&p.iterations>=1&&p.iterations<=64,'position correction primitive');
