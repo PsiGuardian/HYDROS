@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {reconstructionStabilityPort} from '../index.js';
 import assert from 'node:assert/strict';
 import {diagonalPrismPartition,planarConvexPartition} from '../fabricatio-geometry.js';
 import {convexMassProperties} from '../convex-contact.js';
@@ -1197,4 +1198,47 @@ test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact
  assert.deepEqual(v.audit(recovered.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(recovered.state)),recovered.state);
  assert.deepEqual(v.audit(after.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(after.state)),after.state);
  assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
+});
+
+test('STB-01: CONTACTUS observations and replay-bound rejection on native damaged interface',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});c.bodies.push(b('right'));
+ c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'ten-recovered',porosity:0},{...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'rsl-bin',positionM:[.05,0,.2],porosity:0});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s),step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ let w=step(s,{id:'ten-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
+ // Dry solid deposit: no liquid is introduced.
+ w=step(w,{id:'ten-stock',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}});
+ w=step(w,{id:'ten-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'ten-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ const install={id:'ten-install',kind:'funded-bond',actor:'agent',a:'b',b:'right',linkId:'ten-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.5,peakFactor:.5,wetFactor:.2,peakSaturation:.5},interfaceMode:'mixed-point-cohesion-v1',depositAllocation:'equal-area-grams-v1',cohesiveLaw:{tangentialStiffnessRatio:.5,tangentialStrengthRatio:.5,damageOnset:.2}};
+ w=step(w,install);const initial=JSON.stringify(w);let world=w,partial=false,softened=false,dissipation=0;
+ const advance={kind:'advance',durationS:.00025,substeps:1,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-1,0,0],torqueNm:[0,0,1]}],observeInterfaceLinks:['ten-link']};
+
+ const aligned=fabrica.observeCohesiveAlignment(w,'ten-link');assert.ok(aligned.maxGapM<1e-12&&aligned.contactPoints>=3&&aligned.maxSpeedMps===0);
+ for(let i=0;i<160;i++){
+  const out=v.step(world,{...advance,id:'ten-load-'+i,expectedRevision:world.revision}),loads=out.receipt.result.cohesiveLoads;
+  world=out.state;dissipation+=out.receipt.result.fractureLossJ;
+  softened||=loads.some(x=>x.patches.some(p=>p.damageAfter>0&&p.damageAfter<1));
+  partial=loads.some(x=>x.patches.some(p=>p.failed)&&x.patches.some(p=>!p.broken));
+  if(partial||world.links[0].broken)break;
+ }
+ const damage=fabrica.observeCohesiveDamage(world,'ten-link');
+ assert.ok(softened&&partial&&dissipation>0,JSON.stringify(damage));
+ assert.ok(damage.patches.some(p=>p.observedFailureRevision!==null)&&damage.patches.some(p=>!p.broken));
+ assert.ok(Math.abs(damage.observedDissipationJ-dissipation)<1e-10);
+
+ const policy={linkId:'ten-link',actorId:'agent',maxGapM:1e-12,maxRelativeAnchorSpeedMps:1e-12,maxNormalMisalignmentRad:1e-6,minProjectedContactAreaM2:1e-6,maxDepthM:.001,maxResidualStoredJ:1};
+ const before=JSON.stringify(world);
+ const atRest=reconstructionStabilityPort.observeContact(w,policy);
+ assert.equal(atRest.checks.damaged,false);assert.equal(atRest.instantaneousCandidate,false);
+ assert.ok(atRest.observation.gaps.every(p=>p.relativeSpeedMps===0));
+ const damaged=reconstructionStabilityPort.observeContact(world,policy);
+ assert.equal(damaged.checks.damaged,true);assert.equal(damaged.checks.gap,false);assert.equal(damaged.instantaneousCandidate,false);
+ assert.ok(damaged.observation.gaps.every(p=>Number.isFinite(p.relativeSpeedMps)));
+ const temporal={fromRevision:w.revision,minDurationS:.00025,maxSampleIntervalS:.00025,minSamples:1,contact:policy};
+ const witness=reconstructionStabilityPort.observeStability(world,temporal);
+ assert.equal(witness.qualified,false);assert.equal(witness.durationS,0);assert.equal(witness.revision,world.revision);
+ assert.equal(witness.trace.length,world.revision-w.revision);
+ assert.deepEqual(reconstructionStabilityPort.observeStability(v.restore(v.checkpoint(world)),temporal),witness);
+ assert.equal(JSON.stringify(world),before);
+ assert.throws(()=>reconstructionStabilityPort.observeStability(world,{...temporal,maxSampleIntervalS:0}),/temporal policy/);
 });
