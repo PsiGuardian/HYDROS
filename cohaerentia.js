@@ -56,3 +56,12 @@ export function observeCohesiveProof(s,q){
  const activeAreaM2=l.cohesive.patches.reduce((n,p)=>n+(p.broken?0:p.areaM2),0),totalAreaM2=l.cohesive.patches.reduce((n,p)=>n+p.areaM2,0);
  return {linkId:l.id,samples:samples.length,observedDurationS,peakShearN,peakMomentNm,activeAreaM2,totalAreaM2,brokenPatches:l.cohesive.patches.filter(p=>p.broken).map(p=>p.id),qualified:!l.broken&&samples.length>0&&activeAreaM2/totalAreaM2>=q.minActiveFraction&&peakShearN>=q.minShearN&&peakMomentNm>=q.minMomentNm&&observedDurationS>=q.minDurationS,model:'finite observed patch shear magnitude sum and endpoint moment peaks; not simultaneous or continuous threshold proof'};
 }
+
+export function reconstructCohesivePatches(prior,current,ids,area,stiffness,breakForce){
+ req(prior?.cohesive&&current?.model===prior.cohesive.model&&current.patches.length===prior.cohesive.patches.length&&norm(sub(current.normalALocal,prior.cohesive.normalALocal))<=1e-8,'original face discretization required');
+ req(current.patches.every((p,i)=>{const q=prior.cohesive.patches[i];return Math.abs(p.areaM2-q.areaM2)<=1e-10*q.areaM2&&norm(sub(p.anchorALocalM,q.anchorALocalM))<=1e-8&&norm(sub(p.anchorBLocalM,q.anchorBLocalM))<=1e-8;}),'original patch anchors required');
+ req(Array.isArray(ids)&&ids.length>0&&ids.length<=8&&new Set(ids).size===ids.length&&ids.every(id=>Number.isInteger(id)&&prior.cohesive.patches[id]?.broken),'retired patches required');
+ const selected=ids.map(id=>current.patches[id]),sum=selected.reduce((n,p)=>n+p.areaM2,0);
+ req(Math.abs(sum-area)<=1e-10*area,'repair area must equal selected patch area');
+ return {model:current.model,normalALocal:current.normalALocal.slice(),patches:selected.map((p,i)=>({...p,id:i,sourcePatchId:ids[i],stiffnessNpm:stiffness*p.areaM2/sum,breakForceN:breakForce*p.areaM2/sum}))};
+}

@@ -988,7 +988,7 @@ test('COH-03/04/05/08/09/10: funded distributed reconstruction carries observed 
  c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
  c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'left',positionM:[0,0,0]},{...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});
  c.bodies.push(b('left'),b('right'));
- c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'repair-deposit'});
+ c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'repair-deposit'},{...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'patch-deposit'});
  const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
  const step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
  let w=step(s,{id:'int2-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
@@ -1005,6 +1005,16 @@ test('COH-03/04/05/08/09/10: funded distributed reconstruction carries observed 
  assert.equal(r.repair.replacesLinkId,'old-interface');assert.deepEqual(r.repair.depositOriginGrams,{soil:400,water:200});assert.equal(r.workUJ,6000+r.repair.additionalWorkUJ);
  const after=fabrica.observeInterfaces(installed.state);assert.equal(after.length,2);assert.equal(after[0].active,false);assert.equal(after[1].active,true);assert.equal(after[0].materialG,600);assert.equal(after[1].materialG,600);assert.equal(after[1].cohesive.patches.length,4);
  assert.deepEqual(v.audit(installed.state).constituentG,v.audit(s).constituentG);
+ const patchStock=step(installed.state,{id:'coh-stock',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'patch-deposit',grams:300}});
+ const selective=step(patchStock,{id:'coh-selective',kind:'service-cohesive-patches',actor:'agent',linkId:'new-interface',patchIds:[0]});
+ const prior=selective.links.find(l=>l.id==='new-interface');assert.ok(!prior.broken&&prior.cohesive.patches[0].broken&&prior.cohesive.patches.slice(1).every(p=>!p.broken));
+ const patch={...rebuild,repairMode:'cohesive-patch-rebuild-v1',replacesLinkId:'new-interface',patchIds:[0],linkId:'local-patch',materialSlot:'patch-deposit',areaM2:prior.cohesive.patches[0].areaM2};
+ const repaired=step(selective,{id:'coh-local-rebuild',...patch}),newPatch=repaired.links.find(l=>l.id==='local-patch');
+ assert.equal(newPatch.cohesive.patches.length,1);assert.equal(newPatch.cohesive.patches[0].sourcePatchId,0);assert.deepEqual(repaired.links.find(l=>l.id==='new-interface'),prior);
+ assert.deepEqual(v.audit(repaired).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(repaired)),repaired);
+ const tested=step(repaired,{id:'coh-local-proof',kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.2,-1,0],torqueNm:z}],observeInterfaceLinks:['new-interface','local-patch']});
+ assert.ok(tested.links.filter(l=>['new-interface','local-patch'].includes(l.id)).every(l=>!l.broken));assert.ok(tested.journal.at(-1).receipt.result.cohesiveLoads.some(x=>x.linkId==='local-patch'&&x.patches.some(p=>p.shearForceN>0)));
+ assert.deepEqual(v.audit(tested).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(tested)),tested);
  // Directly use the existing native axial interface as a measured compressive
  // load path: the actuator pushes the held intermediate into the left body.
  let world=installed.state;
