@@ -803,6 +803,23 @@ test('REC-03/04/05/08/09/10: alternating recovered connectors retain inherited d
  const revived=step(dismantled,reused),h=fabrica.observeInstruments(revived).at(-1);assert.equal(h.damage,residual.initialDamage);assert.equal(h.initialDamage,residual.initialDamage);assert.ok(h.residual.capacityScale<1);
  const loaded=step(revived,{id:'rec-load-again',kind:'advance',durationS:.0025,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,-1,0],torqueNm:z}]});
  assert.ok(fabrica.observeInstruments(loaded).at(-1).damage>=h.damage);assert.deepEqual(v.audit(loaded).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(loaded)),loaded);
+ const retireAgain={kind:'service-instrument-joint',actor:'agent',jointId:'rec-reused',gripGroup:'res-old-grip',mode:'dismantle'};
+ const next={...replace,jointId:'rec-fourth',replacesJointId:'rec-reused',replacementMode:'recycle-v1',maxForceN:10,maxTorqueNm:.5};
+ const afterRetire=step(loaded,{id:'rec-probe-retire',...retireAgain});
+ const q=fabrica.observeResidual(afterRetire,['b']);
+ assert.ok(q.admissible&&q.contributions.some(x=>x.jointId==='res-new'));
+ const expected=fabrica.observeResidual(afterRetire,['spare','c']);assert.ok(expected.initialDamage>=h.initialDamage);
+ const program=renew=>({version:1,maxDurationS:.0025,maxCommands:3,maxTransitions:4,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'retire',nodes:[
+ {id:'retire',kind:'native',command:retireAgain,next:renew?'replace':'done'},
+ {id:'replace',kind:'native',command:next,next:'load'},
+ {id:'load',kind:'native',command:{kind:'advance',durationS:.0025,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[0,-1,0],torqueNm:z}]},next:'done'},
+ {id:'done',kind:'finish',conditions:[]}]});
+ const cycle={version:1,id:'rec-repeat-cycle',maxWorkUJ:100000,maxDurationS:.0025,objectives:[{kind:'instrument-damage-at-most',jointId:'rec-fourth',maxDamage:.99}],candidates:[{id:'retire',program:program(false)},{id:'reuse',program:program(true)}]};
+ const savedLoaded=JSON.stringify(loaded),comparison=praxis.compare([{id:'used',world:loaded}],cycle);
+ assert.deepEqual(comparison.results.map(x=>x.status),['objective-unmet','effective'],JSON.stringify(comparison.results.map(x=>({status:x.status,reason:x.reason}))));
+ const final=v.restore(praxis.prepareReuse(loaded,cycle,'reuse').prepared.checkpoint),end=fabrica.observeInstruments(final).at(-1);
+ assert.equal(end.initialDamage,expected.initialDamage);assert.ok(end.damage>=h.damage);
+ assert.deepEqual(v.audit(final).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(final)),final);assert.equal(JSON.stringify(loaded),savedLoaded);
 });
 
 

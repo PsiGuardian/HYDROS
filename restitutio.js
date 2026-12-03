@@ -165,6 +165,13 @@ export function residualConnectorHistory(s,ids){
    if(j?.receipt.kind!=='funded-attach-joint'||!h||h.status==='active')return {bodyId:id,admissible:false,reason:'unqualified or active previous connection'};
    sources.add(h.jointId);
   }
+  // Prior reuse receipts carry the antecedent exposures even if the
+  // subsequently detached connector is taken to another interface.
+  const queue=[...sources];
+  for(let i=0;i<queue.length;i++)for(const p of byJoint.get(queue[i])?.residual?.contributions??[]){
+   if(!byJoint.has(p.jointId))return {bodyId:id,admissible:false,reason:'unresolved inherited fatigue source'};
+   if(!sources.has(p.jointId)){sources.add(p.jointId);queue.push(p.jointId);}
+  }
   return {bodyId:id,admissible:true,rootGrams:copy(lot.rootGrams),version:lot.version,sources:[...sources].sort()};
  });
  const sources=[...new Set(rows.flatMap(x=>x.sources??[]))].sort();
