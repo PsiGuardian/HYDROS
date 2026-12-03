@@ -35,7 +35,7 @@ function primitive(s,p){
   return {kind:'constrain',actor:p.actor,manipulatorBody:hand.id,body:target.id,group:p.group,constraintKind:'grip',contactIndices:Array.from({length:p.points},(_,i)=>i),preloadN:p.preloadN,maxForceN:p.maxForceN,maxTorqueNm:p.maxTorqueNm,releaseDistanceM:p.releaseDistanceM};
  }
  if(p.kind==='correct-interface-alignment'){
-  req(keys(p,['kind','actor','bodyId','linkId','kpNPerM','kdNsPerM','kpNmPerRad','kdNmsPerRad','maxForceN','maxTorqueNm','durationS','substeps','iterations','skinM'])&&[p.actor,p.bodyId,p.linkId].every(token)&&[p.kpNPerM,p.kdNsPerM,p.kpNmPerRad,p.kdNmsPerRad,p.maxForceN,p.maxTorqueNm].every(v=>num(v,0,1e7))&&num(p.durationS,1e-6,1)&&Number.isInteger(p.substeps)&&p.substeps>=1&&p.substeps<=128&&Number.isInteger(p.iterations)&&p.iterations>=1&&p.iterations<=64,'interface alignment primitive');
+  req(keys(p,['kind','actor','bodyId','linkId','kpNPerM','kdNsPerM','kpNmPerRad','kdNmsPerRad','maxForceN','maxTorqueNm','durationS','substeps','iterations','skinM','dominantWeight','brakingHorizonS'])&&(p.dominantWeight===undefined||num(p.dominantWeight,0,1))&&(p.brakingHorizonS===undefined||num(p.brakingHorizonS,1e-6,1))&&[p.actor,p.bodyId,p.linkId].every(token)&&[p.kpNPerM,p.kdNsPerM,p.kpNmPerRad,p.kdNmsPerRad,p.maxForceN,p.maxTorqueNm].every(v=>num(v,0,1e7))&&num(p.durationS,1e-6,1)&&Number.isInteger(p.substeps)&&p.substeps>=1&&p.substeps<=128&&Number.isInteger(p.iterations)&&p.iterations>=1&&p.iterations<=64,'interface alignment primitive');
   const a=actor(s,p.actor),root=binding(s,p.actor),l=s.links.find(l=>l.id===p.linkId&&l.cohesive),b=body(s,p.bodyId);
   req(a&&root&&b&&!b.fixed&&l&&[l.a,l.b].includes(b.id)&&!s.locomotion?.some(x=>x.actorId===p.actor),'actual interface actuator required');
   req(s.mechanics.grips.some(g=>g.a===root.bodyId&&g.b===b.id&&g.status==='active'),'interface endpoint must be held by the primary actuator');
@@ -53,12 +53,23 @@ function primitive(s,p){
   const add=(x,y)=>x.map((v,i)=>v+y[i]);
   const sourceVelocity=add(b.velocityMps,cross(omega,sub(centre,b.positionM)));
   const targetVelocity=add(other.velocityMps,cross(otherOmega,sub(target,other.positionM)));
-  const forceN=clamp(centre.map((x,i)=>p.kpNPerM*(target[i]-x)-p.kdNsPerM*(sourceVelocity[i]-targetVelocity[i])),Math.min(p.maxForceN,a.forceN));
+  const weight=p.dominantWeight??0;
+  const worst=o.gaps.reduce((x,y)=>y.gapM>x.gapM?y:x);
+  const k=o.gaps.indexOf(worst),sign=l.a===b.id?1:-1;
+  const dominantError=sub(dst[k],src[k]),dominantVelocity=worst.relativeVelocityMps.map(x=>sign*x);
+  const blendedError=sub(target,centre).map((x,i)=>(1-weight)*x+weight*dominantError[i]);
+  const blendedVelocity=sub(targetVelocity,sourceVelocity).map((x,i)=>(1-weight)*x+weight*dominantVelocity[i]);
+  const actuatorMass=body(s,root.bodyId).massKg;
+  // Optional predictive damping: estimate the mass of the held assembly.
+  // This is a conservative tuning heuristic, not a solved contact Jacobian.
+  const damping=p.brakingHorizonS===undefined?p.kdNsPerM:Math.max(p.kdNsPerM,(actuatorMass+b.massKg)/p.brakingHorizonS);
+  const forceN=clamp(blendedError.map((x,i)=>p.kpNPerM*x+damping*blendedVelocity[i]),Math.min(p.maxForceN,a.forceN));
   const actuator=body(s,root.bodyId);
   req(actuator,'primary actuator body required');
   // The wrench is applied at the primary actuator COM. Transport the
   // interface force to that origin before enforcing the actuator torque cap.
-  const moment=cross(sub(centre,actuator.positionM),forceN);
+  const application=centre.map((x,i)=>(1-weight)*x+weight*src[k][i]);
+  const moment=cross(sub(application,actuator.positionM),forceN);
   const torqueNm=clamp(error.map((x,i)=>p.kpNmPerRad*x-p.kdNmsPerRad*(omega[i]-otherOmega[i])+moment[i]),Math.min(p.maxTorqueNm,a.torqueNm));
   return {kind:'advance',durationS:p.durationS,substeps:p.substeps,iterations:p.iterations,...(p.skinM===undefined?{}:{skinM:p.skinM}),wrenches:[{actor:p.actor,forceN,torqueNm}],observeInterfaceLinks:l.broken?[]:[l.id]};
  }
