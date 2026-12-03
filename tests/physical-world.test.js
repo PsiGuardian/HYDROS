@@ -1142,3 +1142,51 @@ test('RSL-02/03/08/09: native alternating loads accumulate persistent exposure i
  assert.deepEqual(v.audit(state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(state)),state);
  assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
 });
+
+test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact-volume mechanical representation',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});c.bodies.push(b('right'));
+ c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'ten-recovered',porosity:0},{...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'rsl-bin',positionM:[.05,0,.2],porosity:0});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s),step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ let w=step(s,{id:'ten-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
+ // Dry solid deposit: no liquid is introduced.
+ w=step(w,{id:'ten-stock',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}});
+ w=step(w,{id:'ten-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'ten-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ const install={id:'ten-install',kind:'funded-bond',actor:'agent',a:'b',b:'right',linkId:'ten-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.5,peakFactor:.5,wetFactor:.2,peakSaturation:.5},interfaceMode:'mixed-point-cohesion-v1',depositAllocation:'equal-area-grams-v1',cohesiveLaw:{tangentialStiffnessRatio:.5,tangentialStrengthRatio:.5,damageOnset:.2}};
+ w=step(w,install);const initial=JSON.stringify(w);let world=w,partial=false,softened=false,dissipation=0;
+ const advance={kind:'advance',durationS:.00025,substeps:1,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-1,0,0],torqueNm:[0,0,1]}],observeInterfaceLinks:['ten-link']};
+
+ const aligned=fabrica.observeCohesiveAlignment(w,'ten-link');assert.ok(aligned.maxGapM<1e-12&&aligned.contactPoints>=3&&aligned.maxSpeedMps===0);
+ for(let i=0;i<160;i++){
+  const out=v.step(world,{...advance,id:'ten-load-'+i,expectedRevision:world.revision}),loads=out.receipt.result.cohesiveLoads;
+  world=out.state;dissipation+=out.receipt.result.fractureLossJ;
+  softened||=loads.some(x=>x.patches.some(p=>p.damageAfter>0&&p.damageAfter<1));
+  partial=loads.some(x=>x.patches.some(p=>p.failed)&&x.patches.some(p=>!p.broken));
+  if(partial||world.links[0].broken)break;
+ }
+ const damage=fabrica.observeCohesiveDamage(world,'ten-link');
+ assert.ok(softened&&partial&&dissipation>0,JSON.stringify(damage));
+ assert.ok(damage.patches.some(p=>p.observedFailureRevision!==null)&&damage.patches.some(p=>!p.broken));
+ assert.ok(Math.abs(damage.observedDissipationJ-dissipation)<1e-10);
+ const after=v.step(world,{...advance,id:'ten-redistribute',expectedRevision:world.revision});
+ const remaining=after.receipt.result.cohesiveLoads[0];assert.ok(remaining.patches.filter(p=>damage.patches[p.patchId].broken).every(p=>p.forceOnAN.every(x=>x===0)&&p.damageDissipationJ===0));
+ assert.ok(remaining.patches.some(p=>!p.broken&&p.trialForceN>0));
+ const failed=damage.patches.find(p=>p.broken),cmd={id:'ten-recover',kind:'recover-cohesive-deposit',actor:'agent',linkId:'ten-link',patchId:failed.patchId,to:'ten-recovered'};
+ const recovered=v.step(world,{...cmd,expectedRevision:world.revision});assert.equal(recovered.receipt.result.grams,150);assert.equal(recovered.receipt.result.workUJ,1500);
+ assert.deepEqual(recovered.state.mechanics.bodies,world.mechanics.bodies);assert.deepEqual(recovered.state.mechanics.grips,world.mechanics.grips);assert.equal(recovered.state.mechanics.timeS,world.mechanics.timeS);assert.deepEqual(recovered.state.matter.slots.find(x=>x.id==='ten-recovered').grams,[[150,0,0],z,z]);
+ assert.equal(fabrica.observeInterfaces(recovered.state)[0].materialG,450);assert.deepEqual(recovered.state.links[0].cohesive.patches,world.links[0].cohesive.patches);
+ const lot=fabrica.observeLineage(recovered.state).live.find(x=>x.bodyId==='ten-recovered');assert.ok(lot.complete&&!lot.admissibleSpare);assert.deepEqual(lot.rootGrams,{soil:150});
+ assert.throws(()=>v.step(recovered.state,{...cmd,id:'ten-recover-twice',expectedRevision:recovered.state.revision}),/unrecovered dynamically damaged allocated patch required/);
+ const alignment=fabrica.observeCohesiveAlignment(recovered.state,'ten-link');assert.ok(alignment.maxGapM>aligned.maxGapM);
+ const moved=step(recovered.state,{id:'rsl-transport',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'ten-recovered',to:'rsl-bin',grams:150}});
+ const volume=.15/2000,radiusM=Math.cbrt(volume*3/(4*Math.PI));
+ const fragment=v.step(moved,{id:'rsl-represent',kind:'materialize-solid-stock',expectedRevision:moved.revision,actor:'agent',slotId:'rsl-bin',shape:{kind:'sphere',radiusM}});
+ assert.ok(Math.abs(fragment.receipt.result.volumeM3-volume)<1e-12);assert.equal(fragment.receipt.result.massKg,.15);assert.equal(fragment.receipt.result.workUJ,1500);
+ assert.equal(fragment.receipt.result.mechanicalPotentialIntroducedJ,0);assert.equal(fragment.state.mechanics.timeS,moved.mechanics.timeS);
+ assert.deepEqual(fragment.state.mechanics.bodies.find(b=>b.id==='rsl-bin').positionM,[.05,0,.2]);assert.equal(fragment.state.mechanics.bodies.find(b=>b.id==='rsl-bin').massKg,.15);
+ const provenance=fabrica.observeLineage(fragment.state).live.find(x=>x.bodyId==='rsl-bin');assert.deepEqual(provenance.rootGrams,{soil:150});assert.ok(provenance.complete&&!provenance.admissibleSpare&&provenance.damageSources.some(x=>x.startsWith('cohesive-rupture:')));
+ assert.deepEqual(v.audit(fragment.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(fragment.state)),fragment.state);
+ assert.deepEqual(v.audit(recovered.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(recovered.state)),recovered.state);
+ assert.deepEqual(v.audit(after.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(after.state)),after.state);
+ assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
+});

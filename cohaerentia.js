@@ -2,6 +2,7 @@
 // Isotropic spring at paired material anchors. Equal/opposite central forces
 // conserve total angular momentum; normal/shear decomposition is diagnostic.
 import {rotateWearVector as rotate} from './attritio.js';
+import {convexWorldManifold} from './convex-contact.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS COHAERENTIA: '+m)};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,k)=>a.map(v=>v*k),dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),norm=a=>Math.hypot(...a),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const zero=()=>[0,0,0],local=(b,v)=>rotate([b.orientation[0],...mul(b.orientation.slice(1),-1)],v);
@@ -159,4 +160,16 @@ export function observeFatigueBudget(s,linkId){
  const rows=l.cohesive.patches.map(p=>({patchId:p.id,areaM2:p.areaM2,broken:p.broken,damage:p.damage,...p.fatigueState}));
  const totalArea=rows.reduce((n,p)=>n+p.areaM2,0),activeArea=rows.reduce((n,p)=>n+(p.broken?0:p.areaM2),0);
  return {linkId,active:!l.broken,activeFraction:activeArea/totalArea,maxDamage:Math.max(...rows.map(p=>p.damage)),maxExposureDamage:Math.max(...rows.map(p=>p.exposureDamage)),dissipatedJ:rows.reduce((n,p)=>n+p.dissipatedJ,0),patches:rows,model:'persistent native fatigue state independent of optional load instrumentation'};
+}
+
+export function observeCohesiveAlignment(s,linkId){
+ const l=s.links.find(l=>l.id===linkId&&l.cohesive);if(!l)return null;
+ const a=s.mechanics.bodies.find(b=>b.id===l.a),b=s.mechanics.bodies.find(b=>b.id===l.b);
+ if(!a||!b)return null;
+ const gaps=l.cohesive.patches.map(p=>{
+  const pointAM=add(a.positionM,rotate(a.orientation,p.anchorALocalM)),pointBM=add(b.positionM,rotate(b.orientation,p.anchorBLocalM));
+  return {patchId:p.id,broken:p.broken,pointAM,pointBM,gapM:norm(sub(pointBM,pointAM))};
+ });
+ const contact=convexWorldManifold(a,b),maxGapM=Math.max(...gaps.map(p=>p.gapM)),maxSpeedMps=Math.max(norm(a.velocityMps),norm(b.velocityMps)),maxAngularMomentumKgM2ps=Math.max(norm(a.angularMomentum),norm(b.angularMomentum));
+ return {linkId,bodyIds:[a.id,b.id],gaps,maxGapM,maxSpeedMps,maxAngularMomentumKgM2ps,contactPoints:contact.length,maxDepthM:contact.reduce((n,p)=>Math.max(n,p.depthM),0),model:'native anchor alignment and endpoint motion observation; not authorization to rebuild or move bodies'};
 }

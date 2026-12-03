@@ -6,7 +6,7 @@ import {instrumentHistory} from './instrumentum.js';
 import {surfaceWearHistory} from './attritio.js';
 import {observeSurfaceExcision} from './reparatio.js';
 import {observeInterfaceProof,observeInterfaceHold} from './integritas.js';
-import {observeCohesiveProof,observeMixedCohesiveHold,observeFatigueBudget} from './cohaerentia.js';
+import {observeCohesiveProof,observeMixedCohesiveHold,observeFatigueBudget,observeCohesiveAlignment} from './cohaerentia.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS EXSECUTIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
@@ -48,6 +48,10 @@ function checkWitness(before,after,q,receipt,command,required=true){
    req(keys(q,['kind','slotId','constituent','phase','grams'])&&id(q.slotId)&&nat(q.constituent)&&['solid','liquid','gas'].includes(q.phase)&&nat(q.grams)&&q.grams>0,'stock condition');
    const g=after.matter.slots.find(x=>x.id===q.slotId)?.grams[q.constituent]?.[['solid','liquid','gas'].indexOf(q.phase)];
    measured=nat(g)?g:null;passed=nat(g)&&g>=q.grams;break;
+  }
+  case 'cohesive-alignment':{
+   req(keys(q,['kind','linkId','maxGapM','maxSpeedMps','maxAngularMomentumKgM2ps','minContactPoints','maxDepthM'])&&id(q.linkId)&&num(q.maxGapM,0,1)&&num(q.maxSpeedMps,0,100)&&num(q.maxAngularMomentumKgM2ps,0,1e9)&&Number.isInteger(q.minContactPoints)&&q.minContactPoints>=0&&q.minContactPoints<=8&&num(q.maxDepthM,0,.1),'cohesive alignment condition');
+   measured=after.version===5?observeCohesiveAlignment(after,q.linkId):null;passed=!!measured&&measured.maxGapM<=q.maxGapM&&measured.maxSpeedMps<=q.maxSpeedMps&&measured.maxAngularMomentumKgM2ps<=q.maxAngularMomentumKgM2ps&&measured.contactPoints>=q.minContactPoints&&measured.maxDepthM<=q.maxDepthM;break;
   }
   case 'cohesive-fatigue-budget':{
    req(keys(q,['kind','linkId','maxExposureDamage','maxDissipatedJ','minActiveFraction'])&&id(q.linkId)&&num(q.maxExposureDamage,0,1)&&num(q.maxDissipatedJ,0,1e30)&&num(q.minActiveFraction,1e-12,1),'fatigue budget condition');
@@ -193,6 +197,6 @@ export const physicalCompositionPort=Object.freeze({version:1,execute:executePhy
 
 // Only predicates of the current native state may govern branching.
 export function observeCompositionCondition(s,q){
- req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at','stock-at-least','body-speed-at-most','instrument-damage-at-most','surface-wear-eligible','surface-wear-removed-at-most','surface-excision-qualified','interface-proof-load','interface-proof-hold','cohesive-proof-load','cohesive-mixed-hold','cohesive-fatigue-budget'].includes(q?.kind),'state condition required');
+ req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at','stock-at-least','body-speed-at-most','instrument-damage-at-most','surface-wear-eligible','surface-wear-removed-at-most','surface-excision-qualified','interface-proof-load','interface-proof-hold','cohesive-proof-load','cohesive-mixed-hold','cohesive-fatigue-budget','cohesive-alignment'].includes(q?.kind),'state condition required');
  return checkWitness(s,s,q,null,null,false);
 }
