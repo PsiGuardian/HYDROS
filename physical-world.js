@@ -7,6 +7,7 @@ import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,obser
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
 import {surfaceDamageRegions,surfaceExcisionPlan} from './reparatio.js';
 import {interfaceSample} from './integritas.js';
+import {createCohesivePatches,cohesiveRate,cohesiveEnergy,evaluateCohesive} from './cohaerentia.js';
 import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
@@ -67,7 +68,7 @@ function audit(s){
  if(s.version===5)cin.observe(s.mechanics);else if(s.version===4)act.observe(s.mechanics);else model(s).create(s.mechanics);if(s.version>=2)req(Array.isArray(s.mechanics.cache)&&s.mechanics.cache.length<=100000&&num(s.mechanics.lastStepS,0,1),'mechanical cache');for(const b of s.mechanics.bodies){if(mapped(s,b.id)){const x=slot(s,b.id);req(!b.fixed&&b.massKg===mass(x)&&x.positionM.every((n,i)=>n===b.positionM[i]),'material binding');if(s.version>=2){const v=shapeVolume(b.shape),p=matter.observe(s.matter,x.id),expected=condensed(s)?p.volumeM3:p.solidM3;req(!condensed(s)||x.kind==='bulk'&&x.porosity===0&&x.grams.every(g=>!g[2]),'condensed rigid stock');req(Math.abs(v-expected)<=1e-8*Math.max(v,expected),'shape volume mismatch');}}else req(b.fixed,'unbacked mobile mass');}
  req(s.mappedIds.every(i=>s.mechanics.bodies.some(b=>b.id===i)),'missing mobile body');
  req(new Set(s.links.map(x=>x.id)).size===s.links.length,'link identity');
- for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
+ for(const l of s.links){req(l.a!==l.b&&l.version===1&&typeof l.broken==='boolean','link');req(num(l.restLengthM,1e-6,1e5)&&num(l.stiffnessNpm,0,1e9)&&num(l.breakForceN,0,1e12),'link coefficients');body(s,l.a);body(s,l.b);if(l.cohesive){req(s.version===5&&l.materialSlot!==undefined&&[l.a,l.b].every(id=>mapped(s,id)&&!actorForBody(s,id)&&body(s,id).shape.kind==='box')&&l.cohesive.model==='isotropic-point-cohesion-v1'&&l.cohesive.patches.length>=3&&l.cohesive.patches.length<=8&&l.broken===l.cohesive.patches.every(p=>p.broken),'cohesive interface invariant');}if(l.materialSlot!==undefined){req(!mapped(s,l.materialSlot),'bond stock');slot(s,l.materialSlot);}}
  req(new Set(s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).map(l=>l.materialSlot)).size===s.links.filter(l=>!l.broken&&l.materialSlot!==undefined).length,'duplicate bond stock');
  if(s.version>=3){req(Array.isArray(s.actorBindings)&&s.actorBindings.length<=128&&new Set(s.actorBindings.map(x=>x.actorId)).size===s.actorBindings.length&&new Set(s.actorBindings.map(x=>x.bodyId)).size===s.actorBindings.length,'actor bindings');for(const x of s.actorBindings){const a=actor(s,x.actorId),b=body(s,x.bodyId);req(mapped(s,b.id)&&!b.fixed&&a.positionM.every((v,i)=>v===b.positionM[i]),'actor pose binding');req(num(a.torqueNm,0,1e10),'actor torque');}if(s.version===5){req(Array.isArray(s.actorSegments)&&s.actorSegments.length<=128,'actor segments');const all=[...s.actorBindings,...s.actorSegments];req(new Set(all.map(x=>x.bodyId)).size===all.length,'duplicate actor segment');for(const x of s.actorSegments){req(s.actorBindings.some(b=>b.actorId===x.actorId)&&mapped(s,x.bodyId)&&!body(s,x.bodyId).fixed,'actor segment binding');}}
  for(const g of (s.version===5?cin.observe(s.mechanics).grips:(s.version===4?act:grip).observe(s.mechanics))){const bind=actorForBody(s,g.a);req(bind&&mapped(s,g.b),'grip binding');const a=actor(s,bind.actorId);req(g.preloadN<=a.gripN&&g.friction===a.gripFriction&&g.maxForceN<=a.forceN&&g.maxTorqueNm<=a.torqueNm,'grip capacity');}}
@@ -614,11 +615,11 @@ function restoreStructuralLink(s,c,remodel=false){
  req(JSON.stringify(after.constituentG)===JSON.stringify(ledger.constituentG)&&after.workRemainingUJ===ledger.workRemainingUJ-plan.workUJ&&after.workSpentUJ===ledger.workSpentUJ+plan.workUJ&&energy(s)===before,'structural repair closure');
  return {contractVersion:1,linkId:l.id,actorId:c.actor,bodyId:c.bodyId,networkId:c.networkId,materialSlot:l.materialSlot,previousCapacity:{stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN},restoredCapacity:{stiffnessNpm:repaired.stiffnessNpm,breakForceN:repaired.breakForceN},...funding,workUJ:plan.workUJ,mechanicalCapacityRestored:!remodel,...(remodel?{mechanicalCapacityRemodeled:true}:{}),storedJ:0,physicalTimeDeltaS:0,model:remodel?'funded reconfiguration of existing unloaded native bond stock; no chemical or thermal process modeled':'reconditioned native solid bond at current relaxed length; funded work not thermalized'};
 }
-function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:.5*l.stiffnessNpm*(norm(sub(body(s,l.a).positionM,body(s,l.b).positionM))-l.restLengthM)**2),0);}
+function linkEnergy(s){return s.links.reduce((e,l)=>e+(l.broken?0:l.cohesive?cohesiveEnergy(l,body(s,l.a),body(s,l.b)):.5*l.stiffnessNpm*(norm(sub(body(s,l.a).positionM,body(s,l.b).positionM))-l.restLengthM)**2),0);}
 function energy(s){return linkEnergy(s)+s.mechanics.bodies.reduce((e,b)=>e+(b.fixed?0:.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,mixedRigidInertia(b).angularRadps)-b.massKg*dot(s.mechanics.gravityMps2,b.positionM)),0);}
 function syncActuatorLedgers(s){if(s.version<4)return;for(const x of s.actorBindings){const a=actor(s,x.actorId),r=s.mechanics.actuators.find(y=>y.body===x.bodyId);req(r,'actuator binding');r.remainingUJ=a.workUJ;r.spentUJ=a.spentUJ;r.initialUJ=a.initialWorkUJ;}}
 function activeLinkRates(s){
- const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+l.stiffnessNpm/b.massKg);}}
+ const rates=new Map();for(const l of s.links){if(l.broken)continue;for(const i of [l.a,l.b]){const b=body(s,i);if(!b.fixed)rates.set(i,(rates.get(i)??0)+(l.cohesive?cohesiveRate(l,b):l.stiffnessNpm/b.massKg));}}
  return [...rates.values()];
 }
 export function minimumNativeLinkSubsteps(s,durationS){
@@ -649,21 +650,27 @@ function advance(s,c){
  const locomotion=s.version===5&&s.locomotion?.length?prepareWorldLocomotion(s,c):null;
  const contractions=s.version===5?[...(c.contractions??[]),...(locomotion?.contractions??[])]:[];req(Array.isArray(c.contractions??[])&&contractions.length<=32,'contractions');
  const nativeSamples=locomotion?[]:null;const toolPairs=c.toolLoadPairs??[],toolContactLoads=[],toolFriction=[];
- const interfaceIds=c.observeInterfaceLinks??[],interfaceLoads=[];
+ const interfaceIds=c.observeInterfaceLinks??[],interfaceLoads=[],cohesiveLoads=[];
  req(Array.isArray(interfaceIds)&&interfaceIds.length<=16&&new Set(interfaceIds).size===interfaceIds.length&&(!interfaceIds.length||s.version===5)&&interfaceIds.every(i=>id(i)&&s.links.some(l=>l.id===i&&!l.broken&&l.materialSlot!==undefined)),'material interface observation declaration');
  req(c.observeToolFriction===undefined||typeof c.observeToolFriction==='boolean'&&s.version===5&&toolPairs.length>0,'tool friction observation requires pairs');
  req(Array.isArray(toolPairs)&&toolPairs.length<=16&&(!toolPairs.length||s.version===5)&&new Set(toolPairs.map(p=>JSON.stringify([p.toolBodyId,p.workpieceBodyId].sort()))).size===toolPairs.length&&toolPairs.every(p=>p&&Object.keys(p).length===2&&id(p.toolBodyId)&&id(p.workpieceBodyId)&&p.toolBodyId!==p.workpieceBodyId&&mapped(s,p.toolBodyId)&&mapped(s,p.workpieceBodyId)&&!actorForBody(s,p.toolBodyId)&&!actorForBody(s,p.workpieceBodyId)),'tool load observation pairs');
  let gripFallbackSubsteps=0;for(const x of contractions){const j=s.mechanics.joints.find(j=>j.id===x.jointId);req(j&&!passive(s,x.actor)&&j.ownerBody===actorBody(s,x.actor).id,'motor ownership or passive actor');}
  const attenuation=attenuateMotors(s,nativeWrenches,contractions,c.equilibrium);
  for(let k=0;k<c.substeps;k++){
-  const kicks=new Map();for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const a=body(s,l.a),b=body(s,l.b),ia=a.fixed?0:1/a.massKg,ib=b.fixed?0:1/b.massKg;
+  const kicks=new Map(),angularKicks=new Map();for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const a=body(s,l.a),b=body(s,l.b),ia=a.fixed?0:1/a.massKg,ib=b.fixed?0:1/b.massKg;
+   if(l.cohesive){
+    const r=evaluateCohesive(l,a,b);s.links[i]=r.link;fracture+=r.fractureLossJ;
+    for(const [x,f,t] of [[a,r.forceOnAN,r.torqueOnANm],[b,r.forceOnBN,r.torqueOnBNm]]){kicks.set(x.id,add(kicks.get(x.id)??[0,0,0],mul(f,h/x.massKg)));angularKicks.set(x.id,add(angularKicks.get(x.id)??[0,0,0],mul(t,h)));}
+    if(interfaceIds.includes(l.id))cohesiveLoads.push({linkId:l.id,outerSubstep:k,phase:'kick',durationS:h,patches:r.samples,forceOnAN:r.forceOnAN,forceOnBN:r.forceOnBN,torqueOnANm:r.torqueOnANm,torqueOnBNm:r.torqueOnBNm,fractureLossJ:r.fractureLossJ});
+    workUnits+=l.cohesive.patches.length;continue;
+   }
    req(h*Math.sqrt(l.stiffnessNpm*(ia+ib))<=.1,'link step guard');
    const r=axial.evaluate(l,a,b);s.links[i]=r.link;fracture+=r.fractureLossJ;
    if(interfaceIds.includes(l.id))interfaceLoads.push(interfaceSample(l,r,k,'kick',h));
    for(const [x,f] of [[a,r.forceOnAN],[b,r.forceOnBN]])if(!x.fixed)kicks.set(x.id,add(kicks.get(x.id)??[0,0,0],mul(f,h/x.massKg)));
   }
   const linkImpulses=locomotion?[...kicks].map(([i,dv])=>({body:i,impulseNs:mul(dv,body(s,i).massKg)})):null;
-  for(const [i,dv] of kicks){const b=body(s,i);b.velocityMps=add(b.velocityMps,dv);}
+  for(const [i,dv] of kicks){const b=body(s,i);b.velocityMps=add(b.velocityMps,dv);}for(const [i,dj] of angularKicks){const b=body(s,i);b.angularMomentum=add(b.angularMomentum,dj);}
   const toolBefore=toolPairs.length?observeInstrumentContactGeometry(s,toolPairs):null;
   const r=model(s).step(s.mechanics,{durationS:h,substeps:1,iterations:c.iterations,...(s.version>=2?{skinM:c.skinM??.0001,maxSteps:c.maxSteps??4096}:{}),...(s.version>=4?{actuationSteps:1,wrenches:attenuation.wrenches}:{}),...(s.version===5?{contractions:attenuation.contractions,...(locomotion||toolPairs.length?{observeMobileReactions:true}:{}),...(c.observeToolFriction?{toolFrictionPairs:toolPairs}:{}),...(locomotion||c.equilibrium!==undefined?{equilibrium:c.equilibrium??null}:{}),...(kernel!=='reference'?{kernel,compiled:true,accelerator:true,topology:cin.compileTopology(s.mechanics)}:{})}:{})});
   if(kernel!=='reference')gripFallbackSubsteps+=(r.report.execution??[]).reduce((n,e)=>n+(e.nucleus?.gripFallbackSubsteps??0),0);
@@ -671,7 +678,7 @@ function advance(s,c){
   if(s.version===3)gripReports.push({outerSubstep:k,grips:r.report.grips});
   if(s.version>=4){externalChangeJ+=r.report.externalChangeJ;gripReports.push({outerSubstep:k,constraints:r.report.constraints});for(const x of s.actorBindings){const a=actor(s,x.actorId),ledger=s.mechanics.actuators.find(y=>y.body===x.bodyId),debit=a.workUJ-ledger.remainingUJ;req(nat(debit,a.workUJ)&&ledger.spentUJ===a.spentUJ+debit,'actuator debit');a.workUJ-=debit;a.spentUJ+=debit;}for(const x of r.report.receipts)actuationReceipts.push({...x,outerSubstep:k});}
   projection+=r.report.projectionChangeJ;impulse+=r.report.impulseChangeJ;free+=r.report.freeDriftJ;
-  for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const r=axial.evaluate(l,body(s,l.a),body(s,l.b));s.links[i]=r.link;fracture+=r.fractureLossJ;if(interfaceIds.includes(l.id))interfaceLoads.push(interfaceSample(l,r,k,'post',h));}
+  for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const r=l.cohesive?evaluateCohesive(l,body(s,l.a),body(s,l.b)):axial.evaluate(l,body(s,l.a),body(s,l.b));s.links[i]=r.link;fracture+=r.fractureLossJ;if(l.cohesive){workUnits+=l.cohesive.patches.length;if(interfaceIds.includes(l.id))cohesiveLoads.push({linkId:l.id,outerSubstep:k,phase:'post',durationS:h,patches:r.samples,forceOnAN:r.forceOnAN,forceOnBN:r.forceOnBN,torqueOnANm:r.torqueOnANm,torqueOnBNm:r.torqueOnBNm,fractureLossJ:r.fractureLossJ});}else if(interfaceIds.includes(l.id))interfaceLoads.push(interfaceSample(l,r,k,'post',h));}
  }
  s.mechanics.timeS=end;for(const i of s.mappedIds)slot(s,i).positionM=body(s,i).positionM.slice();
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
@@ -682,7 +689,7 @@ function advance(s,c){
  // Passive rigid constraints store no explicit elastic energy. Release at
  // the sample boundary, never invent a fracture impulse or material loss.
  for(const row of instrumentLoads.filter(r=>r.failed)){s.mechanics=cin.detachJoint(s.mechanics,row.jointId);s.mechanics.cache=[];s.mechanics.lastStepS=0;}
- const delta=energy(s)-before;return {mode:'numeric',...(interfaceIds.length?{interfaceLoads}:{}),...(instrumentLoads.length?{instrumentLoads}:{}),...(toolContactLoads.length?{toolContactLoads}:{}),...(c.observeToolFriction?{toolFriction}:{}),...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(physiologicalRebalance?{physiologicalRebalance}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ const delta=energy(s)-before;return {mode:'numeric',...(cohesiveLoads.length?{cohesiveLoads}:{}),...(interfaceIds.length?{interfaceLoads}:{}),...(instrumentLoads.length?{instrumentLoads}:{}),...(toolContactLoads.length?{toolContactLoads}:{}),...(c.observeToolFriction?{toolFriction}:{}),...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(physiologicalRebalance?{physiologicalRebalance}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');
@@ -851,6 +858,12 @@ function stepWorld(state,command){
   const material=evaluateMixtureBond(s.matter,x.id,command.law);
   req(command.areaM2*command.thicknessM<=material.volumeM3+1e-12&&material.youngPa>0&&material.cohesionPa>0,'insufficient bonding material');
   const l=axial.create(a,b,{id:command.linkId,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:material.youngPa*command.areaM2/command.thicknessM,breakForceN:material.cohesionPa*command.areaM2});
+  req(command.interfaceMode===undefined||funded&&command.interfaceMode==='isotropic-point-cohesion-v1','cohesive interface declaration');
+  if(command.interfaceMode){
+   req([a,b].every(v=>mapped(s,v.id)&&!actorForBody(s,v.id)&&!v.fixed&&zero(v.velocityMps)&&zero(v.angularMomentum))&&!s.links.some(v=>!v.broken&&(v.a===a.id&&v.b===b.id||v.a===b.id&&v.b===a.id)),'resting unowned distinct interface required');
+   req(!s.links.some(v=>v.materialSlot===x.id),'unused cohesive deposit required');
+   l.cohesive=createCohesivePatches(a,b,points,centre,normal,command.areaM2,l);
+  }
   let repair=null;
   if(command.repairMode){
    const prior=s.links.find(l=>l.id===command.replacesLinkId),pair=l=>l.a===a.id&&l.b===b.id||l.a===b.id&&l.b===a.id;
@@ -874,10 +887,10 @@ function stepWorld(state,command){
    agent.workUJ-=workUJ;agent.spentUJ+=workUJ;
    funding={boundG,workUJ,handlingUJPerG:s.matter.handlingUJPerG,fundingModel:repair?'handling plus reduced constitutive reference tariff; no chemical conversion':'existing native handling tariff for reserved bond deposit; no chemical conversion'};
   }
-  s.links.push({...l,materialSlot:x.id});r={link:l.id,materialSlot:x.id,contactAreaM2:area,stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,model:material.model,storedJ:0,...(repair?{repair}:{}),...(funding??{})};
+  s.links.push({...l,materialSlot:x.id});r={link:l.id,materialSlot:x.id,contactAreaM2:area,stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,model:material.model,storedJ:0,...(l.cohesive?{cohesive:copy(l.cohesive)}:{}),...(repair?{repair}:{}),...(funding??{})};
  }else if(command.kind==='detach'){
   const l=s.links.find(l=>l.id===command.linkId);req(l&&!l.broken,'active link');const a=body(s,l.a),b=body(s,l.b);access(actor(s,command.actor),a,b);
-  const e=.5*l.stiffnessNpm*(norm(sub(a.positionM,b.positionM))-l.restLengthM)**2;l.broken=true;r={link:l.id,exportedStoredEnergyJ:e};
+  const e=l.cohesive?cohesiveEnergy(l,a,b):.5*l.stiffnessNpm*(norm(sub(a.positionM,b.positionM))-l.restLengthM)**2;if(l.cohesive)for(const p of l.cohesive.patches)p.broken=true;l.broken=true;r={link:l.id,exportedStoredEnergyJ:e};
  }else if(command.kind==='advance')r=advance(s,command);
  else throw new RangeError('HYDROS PHYSICAL WORLD: unsupported operation');
  syncActuatorLedgers(s);

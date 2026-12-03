@@ -11,6 +11,7 @@ on:
       - 'restitutio.js'
       - 'reparatio.js'
       - 'integritas.js'
+      - 'cohaerentia.js'
       - 'fabricatio.js'
       - 'exsecutio.js'
       - 'compositio.js'

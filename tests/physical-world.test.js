@@ -967,3 +967,18 @@ test('INT-04/05/06/08/09/10: reconstruct dismantled material interface with inde
  const prepared=fabrica.prepareMaintenance(w,{...program(true),id:'int-maintenance-interfaces',expectedRevision:w.revision});assert.equal(prepared.committed,false);assert.ok(prepared.maintenance.interfaceDelta.some(x=>x.linkId==='new-interface'&&x.before===null&&x.after.active));assert.deepEqual(v.restore(prepared.checkpoint).mechanics,world.mechanics);
  assert.deepEqual(v.audit(world).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(world)),world);assert.equal(JSON.stringify(s),snap);
 });
+
+test('COH-02/03/04/05/06/07: distributed cohesive point law conserves internal wrench and redistributes after local failure',async()=>{
+ const {createCohesivePatches,evaluateCohesive,cohesiveEnergy}=await import('../cohaerentia.js');
+ const a={id:'a',positionM:[0,0,0],orientation:[1,0,0,0],shape:{kind:'box',halfM:[.05,.05,.05]}},b={...a,id:'b',positionM:[.1,0,0]};
+ const points=[[-.05,-.05],[.05,-.05],[.05,.05],[-.05,.05]].map(([y,z])=>({pointM:[.05,y,z],depthM:0}));
+ const link={id:'coh',a:'a',b:'b',stiffnessNpm:1000,breakForceN:10,broken:false};link.cohesive=createCohesivePatches(a,b,points,[.05,0,0],[1,0,0],.01,link);
+ assert.equal(link.cohesive.patches.length,4);assert.equal(cohesiveEnergy(link,a,b),0);
+ const moved={...b,positionM:[.101,.002,0]},r=evaluateCohesive(link,a,moved);
+ assert.ok(Math.abs(r.forceOnAN[0]-1)<1e-10&&Math.abs(r.forceOnAN[1]-2)<1e-10);
+ const bend={...b,orientation:[Math.cos(.12),0,0,Math.sin(.12)]},f=evaluateCohesive(link,a,bend);
+ assert.ok(f.samples.some(p=>p.failed)&&f.samples.some(p=>!p.broken));assert.ok(f.fractureLossJ>0&&!f.link.broken);
+ const next=evaluateCohesive(f.link,a,bend);assert.equal(next.fractureLossJ,0);assert.ok(next.samples.filter(p=>p.broken).every(p=>p.forceOnAN.every(x=>x===0)));
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],orb=cross(moved.positionM,r.forceOnBN);
+ assert.ok(r.torqueOnANm.every((x,i)=>Math.abs(x+r.torqueOnBNm[i]+orb[i])<1e-12));
+});
