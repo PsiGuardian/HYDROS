@@ -6,6 +6,7 @@ import {toolContactEnvelope,connectorContactEnvelope} from './artifex-tool.js';
 import {validateInstrumentFatigue,instrumentHistory,sampledInstrumentLoads,observeInstrumentContactGeometry,instrumentContactLoads} from './instrumentum.js';
 import {surfaceWearHistory,rotateWearVector} from './attritio.js';
 import {surfaceDamageRegions,surfaceExcisionPlan} from './reparatio.js';
+import {interfaceSample} from './integritas.js';
 import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 import {cinematicaPort as cin} from './cinematica.js';
 import {createPerturbatio,auditPerturbatio,issuePerturbation} from './perturbatio.js';
@@ -648,6 +649,8 @@ function advance(s,c){
  const locomotion=s.version===5&&s.locomotion?.length?prepareWorldLocomotion(s,c):null;
  const contractions=s.version===5?[...(c.contractions??[]),...(locomotion?.contractions??[])]:[];req(Array.isArray(c.contractions??[])&&contractions.length<=32,'contractions');
  const nativeSamples=locomotion?[]:null;const toolPairs=c.toolLoadPairs??[],toolContactLoads=[],toolFriction=[];
+ const interfaceIds=c.observeInterfaceLinks??[],interfaceLoads=[];
+ req(Array.isArray(interfaceIds)&&interfaceIds.length<=16&&new Set(interfaceIds).size===interfaceIds.length&&(!interfaceIds.length||s.version===5)&&interfaceIds.every(i=>id(i)&&s.links.some(l=>l.id===i&&!l.broken&&l.materialSlot!==undefined)),'material interface observation declaration');
  req(c.observeToolFriction===undefined||typeof c.observeToolFriction==='boolean'&&s.version===5&&toolPairs.length>0,'tool friction observation requires pairs');
  req(Array.isArray(toolPairs)&&toolPairs.length<=16&&(!toolPairs.length||s.version===5)&&new Set(toolPairs.map(p=>JSON.stringify([p.toolBodyId,p.workpieceBodyId].sort()))).size===toolPairs.length&&toolPairs.every(p=>p&&Object.keys(p).length===2&&id(p.toolBodyId)&&id(p.workpieceBodyId)&&p.toolBodyId!==p.workpieceBodyId&&mapped(s,p.toolBodyId)&&mapped(s,p.workpieceBodyId)&&!actorForBody(s,p.toolBodyId)&&!actorForBody(s,p.workpieceBodyId)),'tool load observation pairs');
  let gripFallbackSubsteps=0;for(const x of contractions){const j=s.mechanics.joints.find(j=>j.id===x.jointId);req(j&&!passive(s,x.actor)&&j.ownerBody===actorBody(s,x.actor).id,'motor ownership or passive actor');}
@@ -656,6 +659,7 @@ function advance(s,c){
   const kicks=new Map();for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const a=body(s,l.a),b=body(s,l.b),ia=a.fixed?0:1/a.massKg,ib=b.fixed?0:1/b.massKg;
    req(h*Math.sqrt(l.stiffnessNpm*(ia+ib))<=.1,'link step guard');
    const r=axial.evaluate(l,a,b);s.links[i]=r.link;fracture+=r.fractureLossJ;
+   if(interfaceIds.includes(l.id))interfaceLoads.push(interfaceSample(l,r,k,'kick',h));
    for(const [x,f] of [[a,r.forceOnAN],[b,r.forceOnBN]])if(!x.fixed)kicks.set(x.id,add(kicks.get(x.id)??[0,0,0],mul(f,h/x.massKg)));
   }
   const linkImpulses=locomotion?[...kicks].map(([i,dv])=>({body:i,impulseNs:mul(dv,body(s,i).massKg)})):null;
@@ -667,7 +671,7 @@ function advance(s,c){
   if(s.version===3)gripReports.push({outerSubstep:k,grips:r.report.grips});
   if(s.version>=4){externalChangeJ+=r.report.externalChangeJ;gripReports.push({outerSubstep:k,constraints:r.report.constraints});for(const x of s.actorBindings){const a=actor(s,x.actorId),ledger=s.mechanics.actuators.find(y=>y.body===x.bodyId),debit=a.workUJ-ledger.remainingUJ;req(nat(debit,a.workUJ)&&ledger.spentUJ===a.spentUJ+debit,'actuator debit');a.workUJ-=debit;a.spentUJ+=debit;}for(const x of r.report.receipts)actuationReceipts.push({...x,outerSubstep:k});}
   projection+=r.report.projectionChangeJ;impulse+=r.report.impulseChangeJ;free+=r.report.freeDriftJ;
-  for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const r=axial.evaluate(l,body(s,l.a),body(s,l.b));s.links[i]=r.link;fracture+=r.fractureLossJ;}
+  for(let i=0;i<s.links.length;i++){const l=s.links[i];if(l.broken)continue;const r=axial.evaluate(l,body(s,l.a),body(s,l.b));s.links[i]=r.link;fracture+=r.fractureLossJ;if(interfaceIds.includes(l.id))interfaceLoads.push(interfaceSample(l,r,k,'post',h));}
  }
  s.mechanics.timeS=end;for(const i of s.mappedIds)slot(s,i).positionM=body(s,i).positionM.slice();
  for(const l of s.links)if(!l.broken&&l.materialSlot!==undefined)slot(s,l.materialSlot).positionM=mul(add(body(s,l.a).positionM,body(s,l.b).positionM),.5);
@@ -678,7 +682,7 @@ function advance(s,c){
  // Passive rigid constraints store no explicit elastic energy. Release at
  // the sample boundary, never invent a fracture impulse or material loss.
  for(const row of instrumentLoads.filter(r=>r.failed)){s.mechanics=cin.detachJoint(s.mechanics,row.jointId);s.mechanics.cache=[];s.mechanics.lastStepS=0;}
- const delta=energy(s)-before;return {mode:'numeric',...(instrumentLoads.length?{instrumentLoads}:{}),...(toolContactLoads.length?{toolContactLoads}:{}),...(c.observeToolFriction?{toolFriction}:{}),...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(physiologicalRebalance?{physiologicalRebalance}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
+ const delta=energy(s)-before;return {mode:'numeric',...(interfaceIds.length?{interfaceLoads}:{}),...(instrumentLoads.length?{instrumentLoads}:{}),...(toolContactLoads.length?{toolContactLoads}:{}),...(c.observeToolFriction?{toolFriction}:{}),...(metabolism?{metabolism}:{}),...(regionalVital?{regionalVital}:{}),...(regeneration?{regeneration}:{}),...(physiologicalRebalance?{physiologicalRebalance}:{}),...(attenuation.report?{motorAttenuation:attenuation.report}:{}),...(kernel!=='reference'?{executionKernel:kernel,gripFallbackSubsteps}:{}),...(locomotion?{locomotion:locomotionReport}:{}),...(s.version>=3?{gripReports}:{}),...(s.version>=4?{externalChangeJ,actuationReceipts}:{}),work:workUnits,energyChangeJ:delta,fractureLossJ:fracture,splitResidualJ:delta+fracture-projection-impulse-free-externalChangeJ,projectionChangeJ:projection,impulseChangeJ:impulse,freeDriftJ:free};
 }
 function stepWorld(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');const encoded=JSON.stringify(command);req(encoded.length<=8192,'command size');

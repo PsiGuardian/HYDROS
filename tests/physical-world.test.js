@@ -906,3 +906,25 @@ test('REP-02/03/04: overlapping surface regions have bounded union coverage and 
  const unresolved=observe([{id:'target',shape}]).find(x=>x.bodyId==='target');
  assert.equal(unresolved.localizedEnvelopeAvailable,false);assert.equal(unresolved.uncoveredWithinModelM3,null);
 });
+
+test('INT-02/03/07: native material interface measurements and finite tensile proof without modifying dynamics',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,0,0];c.matter.slots.find(x=>x.id==='b').positionM=[.1-1e-10,0,0];c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c);
+ const step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ let world=step(s,{id:'int-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
+ world=step(world,{id:'int-water',kind:'matter',operation:{kind:'mix',actor:'agent',from:'water',to:'mix',constituent:1,phase:'liquid',grams:500}});
+ world=step(world,{id:'int-deposit',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}});
+ world=step(world,{id:'int-bond',kind:'funded-bond',actor:'agent',a:'a',b:'b',linkId:'int-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5}});
+ const info=fabrica.observeInterfaces(world)[0];assert.equal(info.materialG,600);assert.equal(info.areaM2,.005);assert.equal(info.axialForceN,0);
+ const command={id:'int-pull',kind:'advance',expectedRevision:world.revision,durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[-.1,0,0],torqueNm:z}],observeInterfaceLinks:['int-link']};
+ const out=v.step(world,command),loads=out.receipt.result.interfaceLoads;
+ assert.equal(loads.length,32);assert.ok(loads.some(x=>x.phase==='kick'&&x.trialForceN>0&&x.transmittedForceN>0));
+ assert.ok(loads.every(x=>x.forceOnAN.every((v,i)=>v===-x.forceOnBN[i])&&x.impulseOnANs.every((v,i)=>v===-x.impulseOnBNs[i])));
+ const plain={...command};delete plain.observeInterfaceLinks;assert.deepEqual(v.step(world,plain).state.mechanics,out.state.mechanics);
+ const proof=fabrica.observeInterfaceProof(out.state,'int-link');assert.ok(proof.active&&proof.peakTensionN>0&&proof.samples===16);
+ const program=observe=>({version:1,maxDurationS:.004,maxCommands:1,maxTransitions:2,budgets:[{actorId:'agent',maxWorkUJ:100000}],entry:'pull',nodes:[{id:'pull',kind:'native',command:{kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:command.wrenches,...(observe?{observeInterfaceLinks:['int-link']}:{})},next:'done'},{id:'done',kind:'finish',conditions:[]}]});
+ const campaign={version:1,id:'int-proof',maxWorkUJ:100000,maxDurationS:.004,objectives:[{kind:'interface-proof-load',linkId:'int-link',minTensionN:proof.peakTensionN/2,minDurationS:.0039}],candidates:[{id:'unobserved',program:program(false)},{id:'measured',program:program(true)}]};
+ assert.deepEqual(praxis.compare([{id:'native',world}],campaign).results.map(r=>r.status),['objective-unmet','effective']);
+ assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
+});

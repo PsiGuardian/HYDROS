@@ -5,6 +5,7 @@ import {convexWorldManifold} from './rigid-contact.js';
 import {instrumentHistory} from './instrumentum.js';
 import {surfaceWearHistory} from './attritio.js';
 import {observeSurfaceExcision} from './reparatio.js';
+import {observeInterfaceProof} from './integritas.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS EXSECUTIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
@@ -46,6 +47,11 @@ function checkWitness(before,after,q,receipt,command,required=true){
    req(keys(q,['kind','slotId','constituent','phase','grams'])&&id(q.slotId)&&nat(q.constituent)&&['solid','liquid','gas'].includes(q.phase)&&nat(q.grams)&&q.grams>0,'stock condition');
    const g=after.matter.slots.find(x=>x.id===q.slotId)?.grams[q.constituent]?.[['solid','liquid','gas'].indexOf(q.phase)];
    measured=nat(g)?g:null;passed=nat(g)&&g>=q.grams;break;
+  }
+  case 'interface-proof-load':{
+   req(keys(q,['kind','linkId','minTensionN','minDurationS'])&&id(q.linkId)&&num(q.minTensionN,1e-12,1e12)&&num(q.minDurationS,1e-6,1e9),'interface proof condition');
+   measured=after.version===5?observeInterfaceProof(after,q.linkId):null;
+   passed=!!measured?.active&&!measured.fractureObserved&&measured.peakTensionN>=q.minTensionN&&measured.observedDurationS>=q.minDurationS;break;
   }
   case 'surface-excision-qualified':{
    req(keys(q,['kind','bodyId'])&&id(q.bodyId),'surface excision condition');
@@ -170,6 +176,6 @@ export const physicalCompositionPort=Object.freeze({version:1,execute:executePhy
 
 // Only predicates of the current native state may govern branching.
 export function observeCompositionCondition(s,q){
- req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at','stock-at-least','body-speed-at-most','instrument-damage-at-most','surface-wear-eligible','surface-wear-removed-at-most','surface-excision-qualified'].includes(q?.kind),'state condition required');
+ req(['body-present','body-absent','joint-present','joint-absent','link-active','material-bound-link','grip-active','grip-released','contact','body-at','stock-at-least','body-speed-at-most','instrument-damage-at-most','surface-wear-eligible','surface-wear-removed-at-most','surface-excision-qualified','interface-proof-load'].includes(q?.kind),'state condition required');
  return checkWitness(s,s,q,null,null,false);
 }

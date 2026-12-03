@@ -10,6 +10,7 @@ on:
       - 'attritio.js'
       - 'restitutio.js'
       - 'reparatio.js'
+      - 'integritas.js'
       - 'fabricatio.js'
       - 'exsecutio.js'
       - 'compositio.js'
