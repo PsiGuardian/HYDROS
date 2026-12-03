@@ -98,3 +98,13 @@ export function reconstructCohesivePatches(prior,current,ids,area,stiffness,brea
  req(Math.abs(sum-area)<=1e-10*area,'repair area must equal selected patch area');
  return {model:current.model,...(current.law?{law:{...current.law}}:{}),normalALocal:current.normalALocal.slice(),patches:selected.map((p,i)=>({...p,id:i,sourcePatchId:ids[i],stiffnessNpm:stiffness*p.areaM2/sum,breakForceN:breakForce*p.areaM2/sum}))};
 }
+
+export function observeCohesiveDamage(s,linkId){
+ const l=s.links.find(l=>l.id===linkId&&l.cohesive);if(!l)return null;
+ const rows=l.cohesive.patches.map(p=>({patchId:p.id,areaM2:p.areaM2,damage:p.damage??null,broken:p.broken,observedDissipationJ:0,observedFailureRevision:null,observedSamples:0}));
+ for(const j of s.journal)if(j.receipt.kind==='advance')for(const x of j.receipt.result.cohesiveLoads??[])if(x.linkId===linkId)for(const p of x.patches){
+  const row=rows[p.patchId];row.observedSamples++;row.observedDissipationJ+=p.damageDissipationJ??p.fractureLossJ;
+  if(p.failed)row.observedFailureRevision=j.receipt.revision;
+ }
+ return {linkId,model:l.cohesive.model,patches:rows,activeAreaM2:rows.reduce((n,p)=>n+(p.broken?0:p.areaM2),0),observedDissipationJ:rows.reduce((n,p)=>n+p.observedDissipationJ,0),limitations:'native current damage; dissipation and rupture revisions cover only explicitly observed samples'};
+}

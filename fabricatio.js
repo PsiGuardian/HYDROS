@@ -8,7 +8,7 @@ import {instrumentHistory} from './instrumentum.js';
 import {surfaceWearHistory} from './attritio.js';
 import {surfaceDamageRegions,observeSurfaceExcision} from './reparatio.js';
 import {observeMaterialInterfaces,observeInterfaceProof,observeInterfaceHold} from './integritas.js';
-import {observeCohesiveProof} from './cohaerentia.js';
+import {observeCohesiveProof,observeCohesiveDamage} from './cohaerentia.js';
 import {materialMaintenanceHistory,materialLineage,residualConnectorHistory} from './restitutio.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS FABRICATIO: '+m)};
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -29,7 +29,7 @@ export function observeFabrication(s){
  req(totalG===sum(audit.constituentG)&&mappedG+unmappedG===totalG,'inventory mass closure');
  // Permanent mechanical connections only. A grip is an observed manipulation,
  // not ownership or a permanent structural edge.
- const connections=[...o.links.filter(l=>!l.broken).map(l=>({id:l.id,kind:'axial-link',a:l.a,b:l.b,materialSlotId:l.materialSlotId})),...o.joints.map(j=>({id:j.id,kind:j.kind,a:j.a,b:j.b,materialSlotId:null}))];
+ const connections=[...o.links.filter(l=>!l.broken).map(l=>({id:l.id,kind:l.cohesive?'cohesive-interface':'axial-link',a:l.a,b:l.b,materialSlotId:l.materialSlotId})),...o.joints.map(j=>({id:j.id,kind:j.kind,a:j.a,b:j.b,materialSlotId:null}))];
  const adjacency=new Map(o.bodies.map(b=>[b.id,new Set()]));
  for(const e of connections){req(adjacency.has(e.a)&&adjacency.has(e.b),'connection endpoint');adjacency.get(e.a).add(e.b);adjacency.get(e.b).add(e.a);}
  const seen=new Set(),assemblies=[];
@@ -67,4 +67,4 @@ export function prepareMaintenance(s,program){
  const regionDelta=sorted([...new Set([...priorRegions.keys(),...nextRegions.keys()])]).filter(id=>JSON.stringify(priorRegions.get(id))!==JSON.stringify(nextRegions.get(id))).map(bodyId=>({bodyId,before:priorRegions.get(bodyId)??null,after:nextRegions.get(bodyId)??null}));
  return {...candidate,maintenance:{contractVersion:1,baseRevision:before.revision,finalRevision:after.revision,addedNodes:after.nodes.filter(n=>!oldIds.has(n.id)),addedEdges:after.edges.filter(e=>!oldIds.has(e.to)),live:after.live,damageRegionDelta:regionDelta,interfaceDelta,unsupportedRevisions:after.unsupportedRevisions,uncorrelatedMatterIds:after.uncorrelatedMatterIds}};
 }
-export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,prepareMaintenance,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);},observeResidual:(s,ids)=>{pw.audit(s);return residualConnectorHistory(s,ids);},observeDamageRegions:s=>{pw.audit(s);return surfaceDamageRegions(s);},observeSurfaceExcision:(s,bodyId)=>{pw.audit(s);return observeSurfaceExcision(s,bodyId);},observeInterfaces:s=>{pw.audit(s);return observeMaterialInterfaces(s);},observeInterfaceProof:(s,linkId)=>{pw.audit(s);return observeInterfaceProof(s,linkId);},observeInterfaceHold:(s,q)=>{pw.audit(s);return observeInterfaceHold(s,q);},observeCohesiveProof:(s,q)=>{pw.audit(s);return observeCohesiveProof(s,q);}});
+export const fabricationPort=Object.freeze({version:1,observe:observeFabrication,prepare:prepareFabrication,prepareDynamic:prepareDynamicFabrication,prepareMaintenance,observeTool:(s,q)=>{pw.audit(s);return copy(toolContactEnvelope(s,q));},observeConnector:(s,a,b)=>{pw.audit(s);return copy(connectorContactEnvelope(s,a,b));},observeInstruments:s=>{pw.audit(s);return copy(instrumentHistory(s));},observeWear:s=>{pw.audit(s);return copy(surfaceWearHistory(s));},observeMaintenance:s=>{pw.audit(s);return materialMaintenanceHistory(s);},observeLineage:s=>{pw.audit(s);return materialLineage(s);},observeResidual:(s,ids)=>{pw.audit(s);return residualConnectorHistory(s,ids);},observeDamageRegions:s=>{pw.audit(s);return surfaceDamageRegions(s);},observeSurfaceExcision:(s,bodyId)=>{pw.audit(s);return observeSurfaceExcision(s,bodyId);},observeInterfaces:s=>{pw.audit(s);return observeMaterialInterfaces(s);},observeInterfaceProof:(s,linkId)=>{pw.audit(s);return observeInterfaceProof(s,linkId);},observeInterfaceHold:(s,q)=>{pw.audit(s);return observeInterfaceHold(s,q);},observeCohesiveProof:(s,q)=>{pw.audit(s);return observeCohesiveProof(s,q);},observeCohesiveDamage:(s,id)=>{pw.audit(s);return observeCohesiveDamage(s,id);}});

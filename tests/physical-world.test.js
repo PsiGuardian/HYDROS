@@ -1048,3 +1048,33 @@ test('TEN-02/03: mixed cohesive law dissipates stored energy monotonically and c
  const rupture=evaluateCohesive(d.link,a,{...b,positionM:[.12,.01,0]});assert.ok(rupture.link.broken&&rupture.samples.every(p=>p.damageAfter===1));
  assert.equal(evaluateCohesive(rupture.link,a,combined).fractureLossJ,0);
 });
+
+test('TEN-04/05/08: native mixed interface progressively softens and ruptures locally under funded off-axis actuation',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});c.bodies.push(b('right'));
+ c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s),step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ let w=step(s,{id:'ten-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
+ w=step(w,{id:'ten-water',kind:'matter',operation:{kind:'mix',actor:'agent',from:'water',to:'mix',constituent:1,phase:'liquid',grams:500}});
+ w=step(w,{id:'ten-stock',kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to:'joint',grams:600}});
+ w=step(w,{id:'ten-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'ten-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ const install={id:'ten-install',kind:'funded-bond',actor:'agent',a:'b',b:'right',linkId:'ten-link',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5},interfaceMode:'mixed-point-cohesion-v1',cohesiveLaw:{tangentialStiffnessRatio:.5,tangentialStrengthRatio:.5,damageOnset:.2}};
+ w=step(w,install);const initial=JSON.stringify(w);let world=w,partial=false,softened=false,dissipation=0;
+ const advance={kind:'advance',durationS:.00025,substeps:1,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:[-1,0,0],torqueNm:[0,0,1]}],observeInterfaceLinks:['ten-link']};
+ for(let i=0;i<160;i++){
+  const out=v.step(world,{...advance,id:'ten-load-'+i,expectedRevision:world.revision}),loads=out.receipt.result.cohesiveLoads;
+  world=out.state;dissipation+=out.receipt.result.fractureLossJ;
+  softened||=loads.some(x=>x.patches.some(p=>p.damageAfter>0&&p.damageAfter<1));
+  partial=loads.some(x=>x.patches.some(p=>p.failed)&&x.patches.some(p=>!p.broken));
+  if(partial||world.links[0].broken)break;
+ }
+ const damage=fabrica.observeCohesiveDamage(world,'ten-link');
+ assert.ok(softened&&partial&&dissipation>0,JSON.stringify(damage));
+ assert.ok(damage.patches.some(p=>p.observedFailureRevision!==null)&&damage.patches.some(p=>!p.broken));
+ assert.ok(Math.abs(damage.observedDissipationJ-dissipation)<1e-10);
+ const after=v.step(world,{...advance,id:'ten-redistribute',expectedRevision:world.revision});
+ const remaining=after.receipt.result.cohesiveLoads[0];assert.ok(remaining.patches.filter(p=>damage.patches[p.patchId].broken).every(p=>p.forceOnAN.every(x=>x===0)&&p.damageDissipationJ===0));
+ assert.ok(remaining.patches.some(p=>!p.broken&&p.trialForceN>0));
+ assert.deepEqual(v.audit(after.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(after.state)),after.state);
+ assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
+});
