@@ -1180,7 +1180,7 @@ test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact
  assert.throws(()=>v.step(recovered.state,{...cmd,id:'ten-recover-twice',expectedRevision:recovered.state.revision}),/unrecovered dynamically damaged allocated patch required/);
  const alignment=fabrica.observeCohesiveAlignment(recovered.state,'ten-link');assert.ok(alignment.maxGapM>aligned.maxGapM);
  const goal={kind:'cohesive-alignment',linkId:'ten-link',maxGapM:alignment.maxGapM*.95,maxSpeedMps:100,maxAngularMomentumKgM2ps:1e9,minContactPoints:0,maxDepthM:.1};
- const correction={kind:'correct-interface-alignment',actor:'agent',bodyId:'b',linkId:'ten-link',kpNPerM:2000,kdNsPerM:30,kpNmPerRad:10,kdNmsPerRad:.2,maxForceN:10,maxTorqueNm:2,durationS:.0005,substeps:2,iterations:48,skinM:.001};
+ const correction={kind:'correct-interface-alignment',actor:'agent',bodyId:'b',linkId:'ten-link',kpNPerM:2000,kdNsPerM:30,kpNmPerRad:10,kdNmsPerRad:.2,maxForceN:10,maxTorqueNm:2,durationS:.0005,substeps:2,iterations:48,skinM:.001,dominantWeight:.35,brakingHorizonS:.008};
  const plan={version:1,id:'rsl-align',expectedRevision:recovered.state.revision,maxDurationS:.032,maxCommands:64,maxTransitions:129,budgets:[{actorId:'agent',maxWorkUJ:1000000}],entry:'move',nodes:[{id:'move',kind:'primitive',primitive:correction,next:'check'},{id:'check',kind:'branch',condition:goal,yes:'done',no:'move'},{id:'done',kind:'finish',conditions:[goal]}]};
  let candidate;
  try{candidate=dynamic.prepareMotus(recovered.state,plan);}catch(e){
