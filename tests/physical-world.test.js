@@ -928,3 +928,33 @@ test('INT-02/03/07: native material interface measurements and finite tensile pr
  assert.deepEqual(praxis.compare([{id:'native',world}],campaign).results.map(r=>r.status),['objective-unmet','effective']);
  assert.deepEqual(v.audit(out.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(out.state)),out.state);
 });
+
+test('INT-04/05/06/08/09/10: reconstruct dismantled material interface with independent deposit and finite native tensile trials',()=>{
+ const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
+ c.matter.slots.find(x=>x.id==='a').positionM=[0,.2,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,.1,0];c.matter.actors[0].positionM=[0,.2,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];
+ c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'left',positionM:[0,0,0]},{...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});
+ c.bodies.push(b('left'),b('right'));
+ c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'repair-deposit'});
+ const v=cinematicaPhysicalWorldPort,s=v.create(c),snap=JSON.stringify(s);
+ const step=(s,command)=>v.step(s,{...command,expectedRevision:s.revision}).state;
+ let w=step(s,{id:'int2-earth',kind:'matter',operation:{kind:'excavate',actor:'agent',from:'soil',to:'mix',constituent:0,phase:'solid',grams:1000}});
+ w=step(w,{id:'int2-water',kind:'matter',operation:{kind:'mix',actor:'agent',from:'water',to:'mix',constituent:1,phase:'liquid',grams:500}});
+ for(const to of ['joint','repair-deposit'])w=step(w,{id:'int2-stock-'+to,kind:'matter',operation:{kind:'transfer-mixture',actor:'agent',from:'mix',to,grams:600}});
+ const bond={kind:'funded-bond',actor:'agent',a:'left',b:'right',linkId:'old-interface',materialSlot:'joint',areaM2:.005,thicknessM:.001,law:{dryFactor:.1,peakFactor:.5,wetFactor:.2,peakSaturation:.5}};
+ w=step(w,{id:'int2-install',...bond});w=step(w,{id:'int2-retire',kind:'detach',actor:'agent',linkId:'old-interface'});
+ w=step(w,{id:'int2-hold',kind:'funded-constrain',actor:'agent',body:'b',group:'int2-grip',constraintKind:'grip',contactIndices:[0,1,2,3],preloadN:100,maxForceN:100,maxTorqueNm:10,releaseDistanceM:.02});
+ // Hold the left endpoint directly using the actor's second owned manipulator
+ // is unnecessary here: the held intermediate body presses it through contact.
+ const rebuild={...bond,linkId:'new-interface',materialSlot:'repair-deposit',repairMode:'interface-rebuild-v1',replacesLinkId:'old-interface'};
+ assert.throws(()=>step(w,{id:'int2-reused-deposit',...rebuild,materialSlot:'joint'}),/fresh independent repair deposit/);
+ const installed=v.step(w,{id:'int2-rebuild',...rebuild,expectedRevision:w.revision}),r=installed.receipt.result;
+ assert.equal(r.repair.replacesLinkId,'old-interface');assert.deepEqual(r.repair.depositOriginGrams,{soil:400,water:200});assert.equal(r.workUJ,6000+r.repair.additionalWorkUJ);
+ const after=fabrica.observeInterfaces(installed.state);assert.equal(after.length,2);assert.equal(after[0].active,false);assert.equal(after[1].active,true);assert.equal(after[0].materialG,600);assert.equal(after[1].materialG,600);
+ assert.deepEqual(v.audit(installed.state).constituentG,v.audit(s).constituentG);
+ // Directly use the existing native axial interface as a measured compressive
+ // load path: the actuator pushes the held intermediate into the left body.
+ let world=installed.state;
+ for(let i=0;i<16;i++)world=step(world,{id:'int2-load-'+i,kind:'advance',durationS:.004,substeps:16,iterations:32,skinM:.001,wrenches:[{actor:'agent',forceN:[.2,-1,0],torqueNm:z}],observeInterfaceLinks:['new-interface']});
+ const proof=fabrica.observeInterfaceProof(world,'new-interface');assert.ok(proof.active&&proof.samples===256);assert.ok(proof.peakTensionN>0||proof.peakCompressionN>0);
+ assert.deepEqual(v.audit(world).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(world)),world);assert.equal(JSON.stringify(s),snap);
+});

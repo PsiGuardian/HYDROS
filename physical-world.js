@@ -840,6 +840,7 @@ function stepWorld(state,command){
   }else if(command.kind==='bond'||command.kind==='funded-bond'){
   const funded=command.kind==='funded-bond';
   req(!funded||s.version===5,'funded bond requires v5');
+  req(command.repairMode===undefined?command.replacesLinkId===undefined:funded&&command.repairMode==='interface-rebuild-v1'&&id(command.replacesLinkId),'interface reconstruction declaration');
   const a=body(s,command.a),b=body(s,command.b),agent=actor(s,command.actor),x=slot(s,command.materialSlot);access(agent,a,b,x);
   req(a.id!==b.id&&!(a.fixed&&b.fixed)&&id(command.linkId)&&!s.links.some(l=>l.id===command.linkId)&&s.links.length<L.links&&!mapped(s,x.id)&&!bondedSlot(s,x.id),'bond identity');
   req(num(command.areaM2,1e-8,1e4)&&num(command.thicknessM,1e-6,.1),'bond geometry');
@@ -850,17 +851,30 @@ function stepWorld(state,command){
   const material=evaluateMixtureBond(s.matter,x.id,command.law);
   req(command.areaM2*command.thicknessM<=material.volumeM3+1e-12&&material.youngPa>0&&material.cohesionPa>0,'insufficient bonding material');
   const l=axial.create(a,b,{id:command.linkId,restLengthM:norm(sub(a.positionM,b.positionM)),stiffnessNpm:material.youngPa*command.areaM2/command.thicknessM,breakForceN:material.cohesionPa*command.areaM2});
+  let repair=null;
+  if(command.repairMode){
+   const prior=s.links.find(l=>l.id===command.replacesLinkId),pair=l=>l.a===a.id&&l.b===b.id||l.a===b.id&&l.b===a.id;
+   req(prior?.broken&&prior.materialSlot!==undefined&&pair(prior)&&!s.links.some(l=>!l.broken&&pair(l)),'retired material interface and same endpoints required');
+   req(!s.journal.some(j=>j.receipt.result.repair?.replacesLinkId===prior.id),'interface already reconstructed');
+   req(!s.links.some(l=>l.materialSlot===x.id),'fresh independent repair deposit required');
+   req([a,b].every(v=>mapped(s,v.id)&&!actorForBody(s,v.id)&&!v.fixed&&zero(v.velocityMps)&&zero(v.angularMomentum))&&points.every(p=>p.depthM<=.0001),'resting nonanatomical repair endpoints and admissible contact required');
+   const lineage=materialLineage(s),deposit=lineage.live.find(v=>v.bodyId===x.id);
+   req(deposit?.complete&&deposit.massG>0&&!deposit.damageSources.length&&!deposit.connectionSources.length,'complete unused repair deposit provenance required');
+   const referenceJ=command.areaM2*command.thicknessM*material.cohesionPa**2/(2*material.youngPa),additionalWorkUJ=Math.ceil(referenceJ*1e6);
+   req(nat(additionalWorkUJ,1e15)&&additionalWorkUJ>0,'interface reference work');
+   repair={mode:command.repairMode,replacesLinkId:prior.id,previousDepositId:prior.materialSlot,previousCapacity:{stiffnessNpm:prior.stiffnessNpm,breakForceN:prior.breakForceN},depositOriginGrams:copy(deposit.rootGrams),contactCentreM:centre.slice(),contactNormalXYZ:normal.slice(),referenceJ,additionalWorkUJ,model:'new native axial interface with new material deposit; old damage history retained; no metallurgical healing'};
+  }
   let funding=null;
   if(funded){
    // The entire deposit is reserved by the material-backed link. Charge
    // its existing handling tariff; do not claim a chemical reaction cost.
-   const boundG=x.grams.flat().reduce((n,g)=>n+g,0),workUJ=boundG*s.matter.handlingUJPerG;
+   const boundG=x.grams.flat().reduce((n,g)=>n+g,0),workUJ=boundG*s.matter.handlingUJPerG+(repair?.additionalWorkUJ??0);
    const reserved=(s.perfusion??[]).filter(r=>s.genesis.vascularPolicy.find(n=>n.id===r.networkId).actorId===agent.id).flatMap(r=>r.regions).reduce((n,r)=>n+r.remainingUJ,0);
    req(nat(boundG,1e12)&&boundG>0&&nat(workUJ,1e15)&&workUJ>0&&workUJ<=agent.workUJ-reserved,'funded bond installation work budget');
    agent.workUJ-=workUJ;agent.spentUJ+=workUJ;
-   funding={boundG,workUJ,handlingUJPerG:s.matter.handlingUJPerG,fundingModel:'existing native handling tariff for reserved bond deposit; no chemical conversion'};
+   funding={boundG,workUJ,handlingUJPerG:s.matter.handlingUJPerG,fundingModel:repair?'handling plus reduced constitutive reference tariff; no chemical conversion':'existing native handling tariff for reserved bond deposit; no chemical conversion'};
   }
-  s.links.push({...l,materialSlot:x.id});r={link:l.id,materialSlot:x.id,contactAreaM2:area,stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,model:material.model,storedJ:0,...(funding??{})};
+  s.links.push({...l,materialSlot:x.id});r={link:l.id,materialSlot:x.id,contactAreaM2:area,stiffnessNpm:l.stiffnessNpm,breakForceN:l.breakForceN,model:material.model,storedJ:0,...(repair?{repair}:{}),...(funding??{})};
  }else if(command.kind==='detach'){
   const l=s.links.find(l=>l.id===command.linkId);req(l&&!l.broken,'active link');const a=body(s,l.a),b=body(s,l.b);access(actor(s,command.actor),a,b);
   const e=.5*l.stiffnessNpm*(norm(sub(a.positionM,b.positionM))-l.restLengthM)**2;l.broken=true;r={link:l.id,exportedStoredEnergyJ:e};
