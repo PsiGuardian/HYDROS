@@ -1,0 +1,155 @@
+// Selective vendor ABI v1. Metadata only until a capability is requested.
+// This entry point never starts a world, worker, scheduler or render loop.
+const deepFreeze=value=>{if(value&&typeof value==='object'){for(const v of Object.values(value))deepFreeze(v);Object.freeze(value);}return value;};
+export const manifest=deepFreeze({
+  "abi": 1,
+  "framework": "HYDROS",
+  "frameworkVersion": "1.5.0",
+  "sourceBase": "2da2b01c6886c0afcca512b82008906057a3f228",
+  "modules": [
+    "actuated-manipulation.js",
+    "aeternitas.js",
+    "analytic-protocol.js",
+    "articulated-world.js",
+    "autonomia.js",
+    "cinematica.js",
+    "circulation.js",
+    "coexistentia.js",
+    "cohaerentia.js",
+    "compiler-protocol.js",
+    "compositio.js",
+    "contact-world.js",
+    "contact.js",
+    "continuous-world.js",
+    "convex-contact.js",
+    "dynamic-manipulation.js",
+    "efficientia.js",
+    "exsecutio.js",
+    "fabricatio.js",
+    "fluids-protocol.js",
+    "fluids.js",
+    "hybrid-world.js",
+    "identitas.js",
+    "integration-client.js",
+    "integration.js",
+    "kinematics.js",
+    "kinesis.js",
+    "landmarks.js",
+    "ledger.js",
+    "linear-ccd.js",
+    "locomotio-event.js",
+    "locomotio.js",
+    "manipulation.js",
+    "materials-protocol.js",
+    "materials.js",
+    "matter.js",
+    "mechanics-protocol.js",
+    "mechanics.js",
+    "metabolism.js",
+    "metabolismos.js",
+    "multiphysics-analytic.js",
+    "multiphysics-protocol.js",
+    "multiphysics.js",
+    "multiscale-protocol.js",
+    "multitudo.js",
+    "natura-reserves.js",
+    "natura-tissue.js",
+    "natura-wildlife.js",
+    "natura.js",
+    "nucleus-kernel.js",
+    "numeric-kernel.js",
+    "organogenesis.js",
+    "parallelis.js",
+    "perfusio.js",
+    "perpetuitas-ensemble.js",
+    "perturbatio.js",
+    "physical-observation.js",
+    "physical-world.js",
+    "physiological-adaptation.js",
+    "praevisio.js",
+    "praxis-experiment.js",
+    "radial-front.js",
+    "reconstruction-stability.js",
+    "regeneratio.js",
+    "release.js",
+    "rhythmos.js",
+    "rigid-contact.js",
+    "scala.js",
+    "societas.js",
+    "spatial-matter.js",
+    "structure-analytic.js",
+    "structure-compiler.js",
+    "structure-ensemble.js",
+    "structure-materials.js",
+    "structure-multiscale.js",
+    "structure-protocol.js",
+    "structure.js",
+    "terrain-support.js",
+    "thermophase.js",
+    "thermos-coupling.js",
+    "thermos-protocol.js",
+    "thermos.js",
+    "transformation-protocol.js",
+    "transformation.js",
+    "validation.js",
+    "vascularis.js",
+    "vitalis.js",
+    "world-locomotion.js"
+  ],
+  "vendorFiles": [
+    "LICENSE",
+    "kinematics.js",
+    "numeric-kernel.js",
+    "plugin.js"
+  ],
+  "capabilities": [
+    {
+      "id": "kinematics.evaluateGroundPath",
+      "module": "kinematics.js",
+      "symbol": "evaluateGroundPath",
+      "kind": "query",
+      "dependencies": []
+    },
+    {
+      "id": "numeric-kernel.scalarDot3",
+      "module": "numeric-kernel.js",
+      "symbol": "scalarDot3",
+      "kind": "kernel",
+      "dependencies": []
+    },
+    {
+      "id": "numeric-kernel.packDirectionalJacobian",
+      "module": "numeric-kernel.js",
+      "symbol": "packDirectionalJacobian",
+      "kind": "kernel",
+      "dependencies": []
+    },
+    {
+      "id": "numeric-kernel.wasmDot3Kernel",
+      "module": "numeric-kernel.js",
+      "symbol": "wasmDot3Kernel",
+      "kind": "kernel",
+      "dependencies": []
+    }
+  ]
+});
+const loaders=Object.freeze({
+  "kinematics.js":()=>import("./kinematics.js"),
+  "numeric-kernel.js":()=>import("./numeric-kernel.js")
+});
+const modules=new Map();
+const capabilities=new Map(manifest.capabilities.map(row=>[row.id,row]));
+export function listCapabilities(){return manifest.capabilities;}
+export function listModules(){return manifest.modules;}
+export async function loadCapability(id){
+  const row=capabilities.get(id);
+  if(!row)throw new RangeError('Unqualified capability: '+id);
+  if(!modules.has(row.module)){
+    const pending=loaders[row.module]();
+    modules.set(row.module,pending);
+    pending.catch(()=>{if(modules.get(row.module)===pending)modules.delete(row.module);});
+  }
+  const value=(await modules.get(row.module))[row.symbol];
+  if(typeof value!=='function')throw new TypeError('Invalid callable export: '+id);
+  return value;
+}
