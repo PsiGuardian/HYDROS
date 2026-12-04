@@ -2,7 +2,10 @@
   "name": "hydros-physics-framework",
   "version": "1.5.0",
   "type": "module",
-  "exports": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./plugin": "./plugin.js"
+  },
   "scripts": {
     "test": "node --test tests/*.test.js",
     "benchmark": "node examples/mechanics-benchmark.js",
@@ -36,7 +39,8 @@
     "benchmark:accelerator": "node examples/accelerator-benchmark.js",
     "benchmark:continuum": "node examples/continuum-benchmark.js",
     "benchmark:equilibrium": "node examples/equilibrium-benchmark.js",
-    "benchmark:perpetuitas": "node examples/perpetuitas-benchmark.js"
+    "benchmark:perpetuitas": "node examples/perpetuitas-benchmark.js",
+    "test:plugin": "node --test tests/vendor-plugin.test.js"
   },
   "engines": {
     "node": ">=20"
