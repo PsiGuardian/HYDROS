@@ -23,6 +23,7 @@ export const manifest=deepFreeze({
     "continuous-world.js",
     "convex-contact.js",
     "dynamic-manipulation.js",
+    "earthwork.js",
     "efficientia.js",
     "exsecutio.js",
     "fabricatio.js",
@@ -98,11 +99,26 @@ export const manifest=deepFreeze({
   ],
   "vendorFiles": [
     "LICENSE",
+    "earthwork.js",
     "kinematics.js",
     "numeric-kernel.js",
     "plugin.js"
   ],
   "capabilities": [
+    {
+      "id": "earthwork.designGrade",
+      "module": "earthwork.js",
+      "symbol": "designGrade",
+      "kind": "query",
+      "dependencies": []
+    },
+    {
+      "id": "earthwork.estimateEarthwork",
+      "module": "earthwork.js",
+      "symbol": "estimateEarthwork",
+      "kind": "query",
+      "dependencies": []
+    },
     {
       "id": "kinematics.evaluateGroundPath",
       "module": "kinematics.js",
@@ -134,6 +150,7 @@ export const manifest=deepFreeze({
   ]
 });
 const loaders=Object.freeze({
+  "earthwork.js":()=>import("./earthwork.js"),
   "kinematics.js":()=>import("./kinematics.js"),
   "numeric-kernel.js":()=>import("./numeric-kernel.js")
 });
