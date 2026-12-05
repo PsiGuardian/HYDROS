@@ -72,7 +72,8 @@ export function evaluateRollingInterval(input={}){
  check(finite(distanceM)&&distanceM>=0&&finite(speedMps)&&speedMps>=1e-6&&(direction===1||direction===-1),'rolling interval');
  const loads=evaluateWheelLoads(input);
  if(!loads.accepted)return {schemaVersion:1,accepted:false,reason:loads.reason,loads};
- const rollingN=loads.wheels.reduce((s,w,i)=>s+w.normalN*input.wheels[i].rollingCoefficient,0);
+ const wheelResistanceN=loads.wheels.map((w,i)=>w.normalN*input.wheels[i].rollingCoefficient);
+ const rollingN=wheelResistanceN.reduce((s,n)=>s+n,0);
  const effortN=rollingN-direction*loads.downhillLongN;
  const enabled=input.wheels.map(w=>effortN>=0?w.driven:w.braked);
  const enabledNormalN=loads.wheels.reduce((s,w,i)=>s+(enabled[i]?w.normalN:0),0);
@@ -81,8 +82,9 @@ export function evaluateRollingInterval(input={}){
   const effort=enabled[i]&&enabledNormalN>0?effortN*w.normalN/enabledNormalN:0;
   const lateral=-loads.downhillCrossN*w.normalN/loads.normalN;
   // Conservative effort screen, not an exact resolved tire contact force.
-  const demandN=Math.hypot(Math.abs(effort)+w.normalN*spec.rollingCoefficient,lateral);
+  const demandN=Math.hypot(Math.abs(effort)+wheelResistanceN[i],lateral);
   return {...w,effortN:effort,lateralN:lateral,demandN,frictionLimitN:spec.friction*w.normalN,
+   rollingResistanceN:wheelResistanceN[i],rollingLossJ:wheelResistanceN[i]*distanceM,
    traction:demandN<=spec.friction*w.normalN,angleRad:direction*distanceM/spec.radiusM,
    angularSpeedRadS:direction*speedMps/spec.radiusM,rotationalKineticJ:.5*spec.inertiaKgM2*(speedMps/spec.radiusM)**2};
  });
