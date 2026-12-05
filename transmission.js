@@ -19,6 +19,13 @@ function prepare({wheels,groups,mode,state,driveTorqueNm,brakeTorqueNm,durationS
  }
  return {rows,dt:durationS,massKg,externalForceN,mode,state,differentials};
 }
+/** Reuse the validated TRANSMISSIO topology and carrier allocation without stepping.
+ * NORMALIS currently supports open groups only; active LSD requires a coupled clutch law. */
+export function allocateWheelTorques(input={}){
+ const {rows,differentials}=prepare(input);
+ if(differentials.length)return {version:1,accepted:false,reason:'limited-slip-not-coupled'};
+ return {version:1,accepted:true,wheels:rows.map(w=>({id:w.id,driveTorqueNm:w.drive,brakeCapacityNm:w.brake}))};
+}
 // Monotone scalar midpoint wheel equation. Try the linear tyre branch, then
 // the appropriate saturated branch. Static brake complementarity at zero.
 function wheelAt(w,v,dt,torque=w.drive){

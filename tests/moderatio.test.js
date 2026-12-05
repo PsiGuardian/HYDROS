@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadCapability} from '../plugin.js';
+const step=await loadCapability('contact.stepModeratedVehicleContactInterval'),allocate=await loadCapability('transmission.allocateWheelTorques');
+function fixture(omega=[4,4],drive=0,brakes=[100,100]){
+ const wheels=omega.map((_,i)=>({id:'W'+i,driven:true,braked:true,radiusM:.3,inertiaKgM2:2,normalN:200,friction:.5,slipStiffnessNsPerM:100}));
+ const transmission={wheels,groups:[{wheels:wheels.map(w=>w.id),primary:true,weight:1,kind:'open',biasRatio:1}],mode:'primary',state:{mode:'primary',speedMps:0,angularRadS:omega},driveTorqueNm:drive,brakeTorqueNm:brakes,durationS:.004,massKg:100};
+ const contacts=wheels.map((w,i)=>({id:w.id,normal:[0,1,0],heading:[0,0,1],pointColumns:[[0,0,1],[0,1,0],[0,0,0],[0,0,0]],spinIndex:2+i,radiusM:.3,compressionM:.02,stiffnessNpm:10000,dampingNspm:0,maxCompressionM:.2,maxNormalN:2000,friction:.5,slipStiffnessNsPerM:100,lateralStiffnessNsPerM:100}));
+ const system={durationS:.004,massDiagonal:[100,100,2,2],velocity:[0,0,...omega],externalForce:[0,-400,0,0],contacts,springs:[]};
+ return {system,transmission,source:{budget:{initialWorkUJ:1e10,workUJ:1e10,spentUJ:0},maxMotorPowerW:1e5},observeContacts:d=>contacts.map(c=>({...c,compressionM:c.compressionM-d[1]}))};
+}
+test('allocation reuses topology; driven split, independent brake and LSD refusal',()=>{const {transmission:t}=fixture([0,0],200,[0,100]);assert.deepEqual(allocate(t).wheels,[{id:'W0',driveTorqueNm:100,brakeCapacityNm:0},{id:'W1',driveTorqueNm:100,brakeCapacityNm:100}]);assert.equal(allocate({...t,groups:[{...t.groups[0],kind:'limited-slip',biasRatio:2,couplingNmsPerRad:10}]}).reason,'limited-slip-not-coupled');});
+test('independent forward/reverse braking, zero endpoint without motor debit',()=>{for(const omega of [[.08,-.08],[4,-4]]){const f=fixture(omega,0,[100,100]),before=JSON.stringify(f),r=step(f);assert.ok(r.accepted,r.reason);assert.equal(JSON.stringify(f),before);assert.equal(r.sourceWorkUJ,0);assert.ok(r.brakeLossJ>0);assert.ok(Math.abs(r.residualJ)<1e-7);for(const b of r.brakes){assert.ok(b.lossJ>=0);assert.ok(Math.abs(r.velocity[b.index])<Math.abs(omega[b.index-2]));}if(Math.abs(omega[0])<1)assert.ok(r.brakes.every(b=>b.stopped));}});
+test('static wheel brake at zero with motor torque is not a chassis parking certificate',()=>{const f=fixture([0,0],100,[100,0]),r=step(f);assert.ok(r.accepted,r.reason);assert.ok(r.brakes[0].stopped);assert.ok(Math.abs(r.brakes[0].lossJ)<1e-8);assert.ok(r.velocity[3]>0);assert.ok(r.motorWorkJ>0);assert.equal(r.sourceWorkUJ,Math.ceil(r.motorWorkJ*1e6));assert.ok(Math.abs(r.residualJ)<1e-7);});
+test('preallocated torque is refused; source failure leaves inputs intact',()=>{const f=fixture([2,2],100,[0,0]);f.system.externalForce[2]=1;assert.throws(()=>step(f),RangeError);f.system.externalForce[2]=0;f.source.budget={initialWorkUJ:0,workUJ:0,spentUJ:0};const before=JSON.stringify(f);assert.equal(step(f).reason,'insufficient-work');assert.equal(JSON.stringify(f),before);});

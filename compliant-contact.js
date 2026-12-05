@@ -3,6 +3,7 @@
 import {buildContactJacobian} from './contact.js';
 import {solveSmallLinearMany} from './numeric-kernel.js';
 import {validWorkBudget,admitSourceWork} from './work-budget.js';
+import {allocateWheelTorques} from './transmission.js';
 const check=(ok,msg)=>{if(!ok)throw new RangeError('HYDROS COMPLIANT CONTACT: '+msg);};
 const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 const vec=(x,n,l,h)=>Array.isArray(x)&&x.length===n&&Array.from(x).every(a=>num(a,l,h));
@@ -12,7 +13,7 @@ const refuse=reason=>({version:1,accepted:false,reason});
  * separation, impacts, moving supports and geometry changes require another
  * interval contract. Tangential slip and normal reaction share one solve. */
 export function solveCompliantContactInterval(input={}){return solveInterval(input);}
-function solveInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForce,contacts,springs=[]}={},plan=null){
+function solveInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForce,contacts,springs=[]}={},plan=null,brakeTorqueNm=null){
  const n=mass?.length;
  check(Number.isInteger(n)&&n>=1&&n<=32&&vec(mass,n,1e-3,1e7)&&vec(old,n,-1e5,1e5)&&vec(externalForce,n,-1e8,1e8)&&num(dt,1e-5,.05),'generalized interval');
  check(Array.isArray(contacts)&&contacts.length>=1&&contacts.length<=16&&Array.isArray(springs)&&springs.length<=32,'topology');
@@ -24,29 +25,44 @@ function solveInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForc
  for(const e of elements){e.coef??=e.k*dt/2+e.d;e.bias??=e.k*e.c0;for(let i=0;i<n;i++){base[i]+=e.row[i]*e.bias;for(let j=0;j<n;j++)A[i][j]+=e.coef*e.row[i]*e.row[j];}}
  // Eliminate the linear normal/suspension block once. Reuse its response to
  // each tangent direction; the remaining nonlinear iteration is local.
- const tangentRows=tires.flatMap(t=>t.rows.slice(1)),solved=solveSmallLinearMany(A,[base,...tangentRows]);if(!solved)return refuse('singular-elastic-block');
- const [free,...responses]=solved;
+ const tangentRows=tires.flatMap(t=>t.rows.slice(1)),brakes=brakeTorqueNm?tires.map((t,i)=>({index:t.spinIndex,cap:brakeTorqueNm[i]})).filter(b=>b.cap>0):[];
+ const brakeRows=brakes.map(b=>mass.map((_,i)=>i===b.index?1:0)),solved=solveSmallLinearMany(A,[base,...tangentRows,...brakeRows]);if(!solved)return refuse('singular-elastic-block');
+ const free=solved[0],responses=solved.slice(1,1+tangentRows.length),brakeResponses=solved.slice(1+tangentRows.length),brakeForces=brakes.map(()=>0);
  const force=(t,q)=>{const vn=dot(t.row,q),longSlip=dot(t.rows[1],q),lateralSlip=dot(t.rows[2],q),normalN=t.bias-t.coef*vn,limitN=t.friction*Math.max(0,normalN),long=-t.slipStiffnessNsPerM*longSlip,lat=-t.lateralStiffnessNsPerM*lateralSlip,length=Math.hypot(long,lat),scale=length>limitN?limitN/length:1;return {normalN,longitudinalN:long*scale,lateralN:lat*scale,normalMps:vn,longitudinalSlipMps:longSlip,lateralSlipMps:lateralSlip,limitN};};
  let q=free.slice(),receipts,iterations=0,residual,forceScale;
  for(;iterations<64;iterations++){
+  // Enforce the zero endpoint within roundoff before recomputing forces and residual.
+  for(const {index} of brakes)if(Math.abs(q[index]-old[index]/2)<=1e-12)q[index]=old[index]/2;
   receipts=tires.map(t=>force(t,q));
   const tangent=receipts.flatMap(r=>[r.longitudinalN,r.lateralN]),target=free.map((v,i)=>responses.reduce((s,r,j)=>s+r[i]*tangent[j],v));
-  residual=q.map((v,i)=>dot(A[i],q)-base[i]-tangentRows.reduce((s,row,j)=>s+row[i]*tangent[j],0));
+  // Bounded endpoint brake complementarity: stop at zero, not reversal.
+  // The target midpoint speed is half the incoming speed; torque is signed
+  // against the incoming rotation, or either direction at zero.
+  for(let j=0;j<brakes.length;j++)for(let i=0;i<n;i++)target[i]+=brakeResponses[j][i]*brakeForces[j];
+  for(let sweep=0;sweep<12;sweep++)for(let j=0;j<brakes.length;j++){
+   const {index,cap}=brakes[j],before=brakeForces[j],lo=old[index]<0?0:-cap,hi=old[index]>0?0:cap;
+   const after=Math.max(lo,Math.min(hi,before+(old[index]/2-target[index])/brakeResponses[j][index]));
+   brakeForces[j]=after;for(let i=0;i<n;i++)target[i]+=brakeResponses[j][i]*(after-before);
+  }
+  residual=q.map((v,i)=>dot(A[i],q)-base[i]-tangentRows.reduce((s,row,j)=>s+row[i]*tangent[j],0)-brakes.reduce((s,b,j)=>s+(b.index===i?brakeForces[j]:0),0));
   forceScale=mass.map((_,i)=>Math.max(1,Math.abs(externalForce[i]),...elements.map(e=>Math.abs(e.row[i]*(e.bias-e.coef*dot(e.row,q)))),...tangentRows.map((row,j)=>Math.abs(row[i]*tangent[j]))));
-  if(residual.every((r,i)=>Math.abs(r)<=1e-9*forceScale[i]))break;
+  if(residual.every((r,i)=>Math.abs(r)<=1e-9*forceScale[i])&&brakes.every(({index,cap},j)=>{const f=brakeForces[j],lo=old[index]<0?0:-cap,hi=old[index]>0?0:cap,e=q[index]-old[index]/2;return Math.abs(e)<=1e-10||(f===lo&&e>=0)||(f===hi&&e<=0);}))break;
   if(!target.every(v=>num(v,-1e5,1e5)))return refuse('velocity-envelope');
   q=target;
  }
  if(iterations===64)return refuse('contact-residual');
  const next=q.map((v,i)=>2*v-old[i]),displacement=q.map(v=>v*dt);
+ const brakeReceipts=brakes.map(({index,cap},j)=>({index,capacityNm:cap,torqueNm:brakeForces[j],lossJ:-brakeForces[j]*displacement[index],stopped:Math.abs(next[index])<=2e-10}));
+ if(brakeReceipts.some(b=>b.lossJ<0||old[b.index]*next[b.index]<-1e-9||Math.abs(b.torqueNm)>b.capacityNm))return refuse('brake-envelope');
+ const brakeLossJ=brakeReceipts.reduce((s,b)=>s+b.lossJ,0);
  if(!vec(next,n,-1e5,1e5))return refuse('velocity-envelope');
  const elasticResults=elements.map((e,i)=>{const speed=dot(e.row,q),compressionM=e.c0-speed*dt,unilateral=plan&&i<tires.length,a=unilateral?Math.max(0,e.c0):e.c0,b=unilateral?Math.max(0,compressionM):compressionM,forceN=unilateral?e.bias-e.coef*speed:e.k*(e.c0+compressionM)/2-e.d*speed;return {id:e.id,compressionM,forceN,deltaElasticJ:.5*e.k*(b-a)*(b+a),dampingLossJ:e.d*speed*speed*dt};});
  if(elasticResults.some((r,i)=>(!plan||i>=tires.length)&&!num(r.compressionM,elements[i].minCompressionM,elements[i].maxCompressionM)))return refuse('elastic-envelope');
  if(!plan&&receipts.some((r,i)=>{const t=tires[i],end=elasticResults[i].compressionM,firstN=t.k*t.c0-t.d*dot(t.row,old),lastN=t.k*end-t.d*dot(t.row,next);return !num(r.normalN,0,t.maxNormalN)||!num(firstN,0,t.maxNormalN)||!num(lastN,0,t.maxNormalN)||end<=0||Math.hypot(r.longitudinalN,r.lateralN)>r.limitN+1e-8;}))return refuse('contact-envelope');
  const wheelReceipts=receipts.map((r,i)=>{const t=tires[i],components=[r.normalN,r.longitudinalN,r.lateralN],axes=[t.frame.normal,t.frame.forward,t.frame.lateral];return {...r,id:t.id,compressionM:elasticResults[i].compressionM,forceN:[0,1,2].map(j=>axes.reduce((s,a,k)=>s+a[j]*components[k],0)),slipLossJ:-(r.longitudinalN*r.longitudinalSlipMps+r.lateralN*r.lateralSlipMps)*dt};});
- const externalWorkByCoordinateJ=externalForce.map((f,i)=>f*displacement[i]),externalWorkJ=externalWorkByCoordinateJ.reduce((s,x)=>s+x,0),deltaKineticJ=mass.reduce((s,m,i)=>s+.5*m*(next[i]-old[i])*(next[i]+old[i]),0),deltaElasticJ=elasticResults.reduce((s,r)=>s+r.deltaElasticJ,0),dampingLossJ=elasticResults.reduce((s,r)=>s+r.dampingLossJ,0),slipLossJ=wheelReceipts.reduce((s,r)=>s+r.slipLossJ,0),residualJ=externalWorkJ-deltaKineticJ-deltaElasticJ-dampingLossJ-slipLossJ;
+ const externalWorkByCoordinateJ=externalForce.map((f,i)=>f*displacement[i]),externalWorkJ=externalWorkByCoordinateJ.reduce((s,x)=>s+x,0),deltaKineticJ=mass.reduce((s,m,i)=>s+.5*m*(next[i]-old[i])*(next[i]+old[i]),0),deltaElasticJ=elasticResults.reduce((s,r)=>s+r.deltaElasticJ,0),dampingLossJ=elasticResults.reduce((s,r)=>s+r.dampingLossJ,0),slipLossJ=wheelReceipts.reduce((s,r)=>s+r.slipLossJ,0),residualJ=externalWorkJ-deltaKineticJ-deltaElasticJ-dampingLossJ-slipLossJ-brakeLossJ;
  if(!Number.isFinite(residualJ)||(!plan&&Math.abs(residualJ)>1e-7*Math.max(1,externalWorkByCoordinateJ.reduce((s,x)=>s+Math.abs(x),0),Math.abs(deltaKineticJ),Math.abs(deltaElasticJ),dampingLossJ,slipLossJ))||wheelReceipts.some(r=>r.slipLossJ< -1e-10))return refuse('energy-residual');
- return {version:1,accepted:true,velocity:next,displacement,contacts:wheelReceipts,springs:elasticResults.slice(tires.length),iterations:iterations+1,linearSolves:1+responses.length,matrixEliminations:1,maxForceResidual:Math.max(...residual.map(Math.abs)),externalWorkByCoordinateJ,externalWorkJ,deltaKineticJ,deltaElasticJ,dampingLossJ,slipLossJ,residualJ};
+ return {version:1,accepted:true,velocity:next,displacement,contacts:wheelReceipts,springs:elasticResults.slice(tires.length),iterations:iterations+1,linearSolves:1+responses.length+brakeResponses.length,matrixEliminations:1,maxForceResidual:Math.max(...residual.map(Math.abs)),externalWorkByCoordinateJ,externalWorkJ,deltaKineticJ,deltaElasticJ,dampingLossJ,slipLossJ,brakeLossJ,brakes:brakeReceipts,residualJ};
 }
 
 /** Compile the existing four-wheel small-angle INERTIA/TRANSMISSIO coordinates
@@ -89,10 +105,11 @@ function unilateralPlan(c0,c1,k,dt){
 /** Pure interval on evolving, stationary geometry. observeContacts(dq)
  * supplies continuous signed compressions and instantaneous frame columns.
  * dq is relative to the same prestate, not an accumulated world update. */
-export function solveEvolvingContactInterval({system,observeContacts,maxNormalCorrection=.1,maxGeometryIterations=20,source}={}){
+export function solveEvolvingContactInterval({system,observeContacts,maxNormalCorrection=.1,maxGeometryIterations=20,source,brakeTorqueNm=null}={}){
  const {durationS:dt,massDiagonal:mass,velocity,contacts}=system??{},n=mass?.length;
  check(Number.isInteger(n)&&n>=1&&n<=32&&vec(velocity,n,-1e5,1e5)&&num(dt,1e-5,.05)&&Array.isArray(contacts)&&contacts.length>=1&&contacts.length<=16&&typeof observeContacts==='function'&&num(maxNormalCorrection,0,.5)&&Number.isInteger(maxGeometryIterations)&&maxGeometryIterations>=1&&maxGeometryIterations<=32,'evolving interval');
  const motorIndices=source===undefined?[]:contacts.map(c=>c.spinIndex);
+ if(brakeTorqueNm!==null){const indices=contacts.map(c=>c.spinIndex);check(vec(brakeTorqueNm,contacts.length,0,1e7)&&indices.every(i=>Number.isInteger(i)&&i>=0&&i<n)&&new Set(indices).size===indices.length,'brake coordinates');}
  if(source!==undefined)check(validWorkBudget(source?.budget)&&num(source.maxMotorPowerW,0,1e10)&&motorIndices.every(i=>Number.isInteger(i)&&i>=0&&i<n)&&new Set(motorIndices).size===motorIndices.length,'source account or spin identity');
  const sample=d=>{const observed=observeContacts(d.slice());if(observed===null)return null;check(Array.isArray(observed)&&observed.length===contacts.length&&Array.from(observed).every((c,i)=>c?.id===contacts[i].id&&num(c.compressionM,-10,10)),'geometry observation');return observed;};
  const start=sample(Array(n).fill(0));if(!start)return refuse('geometry-domain');
@@ -110,7 +127,7 @@ export function solveEvolvingContactInterval({system,observeContacts,maxNormalCo
    if(correctionNorm>maxNormalCorrection||Math.abs(defect-dot(correction,guess))>1e-10)return refuse('geometry-gradient');
    const p=unilateralPlan(c0,c1,c.stiffnessNpm,dt);plans.push({...p,row:row.map((x,k)=>x+correction[k]),correctionNorm});trialContacts.push({...c,normal:g.normal,heading:g.heading,pointColumns:g.pointColumns,compressionM:c0});
   }
-  const r=solveInterval({...system,contacts:trialContacts},plans);if(!r.accepted)return r;
+  const r=solveInterval({...system,contacts:trialContacts},plans,brakeTorqueNm);if(!r.accepted)return r;
   linearSolves+=r.linearSolves;matrixEliminations+=r.matrixEliminations;
   const actual=sample(r.displacement);if(!actual)return refuse('geometry-domain');
   const compressionError=Math.max(...actual.map((c,i)=>Math.abs(c.compressionM-r.contacts[i].compressionM))),positionError=Math.max(...guess.map((x,i)=>Math.abs(x-r.displacement[i])));
@@ -120,7 +137,7 @@ export function solveEvolvingContactInterval({system,observeContacts,maxNormalCo
    if(actual.some((c,i)=>{const t=contacts[i],f=r.contacts[i];return !num(c.compressionM,-10,t.maxCompressionM)||Math.max(0,c.compressionM)*t.stiffnessNpm>t.maxNormalN||!num(f.normalN,0,t.maxNormalN)||Math.hypot(f.longitudinalN,f.lateralN)>f.limitN+1e-8;})||middle.some((c,i)=>c.compressionM>contacts[i].maxCompressionM||Math.max(0,c.compressionM)*contacts[i].stiffnessNpm>contacts[i].maxNormalN))return refuse('contact-envelope');
    let deltaElasticJ=r.deltaElasticJ;
    const receipts=r.contacts.map((f,i)=>{const a=Math.max(0,f.compressionM),b=Math.max(0,actual[i].compressionM);deltaElasticJ+=.5*contacts[i].stiffnessNpm*(b-a)*(b+a);const before=start[i].compressionM>0,after=actual[i].compressionM>0;return {...f,compressionM:actual[i].compressionM,normalRow:plans[i].row,normalRowCorrection:plans[i].correctionNorm,contactBefore:before,contactAfter:after,transition:before===after?'none':after?'recontact':'separation'};});
-   const residualJ=r.externalWorkJ-r.deltaKineticJ-deltaElasticJ-r.dampingLossJ-r.slipLossJ;
+   const residualJ=r.externalWorkJ-r.deltaKineticJ-deltaElasticJ-r.dampingLossJ-r.slipLossJ-r.brakeLossJ;
    if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,r.externalWorkByCoordinateJ.reduce((s,x)=>s+Math.abs(x),0),Math.abs(r.deltaKineticJ),Math.abs(deltaElasticJ),r.dampingLossJ,r.slipLossJ))return refuse('energy-residual');
    let funding={};
    if(source!==undefined){const motorWorkJ=motorIndices.reduce((sum,i)=>sum+r.externalWorkByCoordinateJ[i],0),budget={...source.budget},debit=admitSourceWork(budget,motorWorkJ,dt,source.maxMotorPowerW);if(!debit.accepted)return refuse(debit.reason);funding={...debit,budget,motorWorkJ,otherExternalWorkJ:r.externalWorkJ-motorWorkJ};}
@@ -129,4 +146,21 @@ export function solveEvolvingContactInterval({system,observeContacts,maxNormalCo
   guess=r.displacement;
  }
  return refuse('geometry-residual');
+}
+
+/** Commands through the existing topology and integer source authority.
+ * No preallocated spin forces, no LSD clutch, no world/checkpoint writer. */
+export function stepModeratedVehicleContactInterval({system,observeContacts,transmission,source}={}){
+ check(system&&transmission&&source&&validWorkBudget(source.budget)&&system.durationS===transmission.durationS,'moderated interval');
+ const allocation=allocateWheelTorques(transmission);if(!allocation.accepted)return allocation;
+ const {contacts,externalForce,velocity,massDiagonal}=system;
+ check(Array.isArray(contacts)&&contacts.length===allocation.wheels.length&&Array.isArray(externalForce),'moderated contacts');
+ const forces=externalForce.slice();
+ for(let i=0;i<contacts.length;i++){
+  const c=contacts[i],w=transmission.wheels[i],a=allocation.wheels[i],k=c.spinIndex;
+  check(c.id===a.id&&Number.isInteger(k)&&forces[k]===0&&velocity[k]===transmission.state.angularRadS[i]&&massDiagonal[k]===w.inertiaKgM2&&c.radiusM===w.radiusM,'moderated wheel identity or preallocated force');
+  forces[k]=a.driveTorqueNm;
+ }
+ const r=solveEvolvingContactInterval({system:{...system,externalForce:forces},observeContacts,source,brakeTorqueNm:allocation.wheels.map(w=>w.brakeCapacityNm)});
+ return r.accepted?{...r,allocation:allocation.wheels}:r;
 }
