@@ -152,3 +152,82 @@ function stepReducedSuspension({config,state,groundHeightsM,durationS,massKg,pit
  if(!n(next.heightM,-1e5,1e5))return refuse('height-envelope');
  return {version:1,accepted:true,reason:null,maxDurationS,state:next,wheels,supportWorkJ,deltaKineticJ,deltaElasticJ,deltaLoadPotentialJ,dampingLossJ,residualJ,...(unilateral?{solves,activeMaskBefore:wheels.reduce((m,w,i)=>m|(w.compressionBeforeM>0?1<<i:0),0),activeMaskAfter:wheels.reduce((m,w,i)=>m|(w.compressionAfterM>0?1<<i:0),0),events:events.sort((a,b)=>a.offsetS-b.offsetS)}:{})};
 }
+
+// INERTIA: independent vertical wheel masses, with a damped bilateral
+// suspension and a unilateral elastic tire. All motion is prescribed in
+// one fixed small-angle frame. Reuse CONTACTUS hinge quadrature and solver.
+function prepareInertia(input){
+ const {config,sprungMassKg,wheelMassKg,tireRadiusM,pitchInertiaKgM2,rollInertiaKgM2,dampingNspm,maxExtensionM,gravityMps2=9.81}=input;
+ const four=(v,l,h)=>Array.isArray(v)&&v.length===4&&Array.from(v).every(x=>n(x,l,h));
+ requireValue([sprungMassKg,pitchInertiaKgM2,rollInertiaKgM2].every(x=>n(x,.01,1e9))&&four(wheelMassKg,.01,1e5)&&four(tireRadiusM,.001,5)&&four(dampingNspm,0,1e8)&&four(maxExtensionM,0,5)&&n(gravityMps2,.001,100),'inertia parameters');
+ const totalMassKg=sprungMassKg+wheelMassKg.reduce((s,x)=>s+x,0);
+ requireValue(n(config?.downwardForceN,1,1e7)&&Math.abs(config.downwardForceN-totalMassKg*gravityMps2)<=1e-8*config.downwardForceN,'total weight');
+ const sprungConfig={...config,downwardForceN:sprungMassKg*gravityMps2};
+ const {rows,scale,datum,load,maxSlope}=prepare(sprungConfig,true);
+ requireValue(rows.every((r,i)=>r.freeLengthM>tireRadiusM[i]),'free suspension length');
+ const mass=[sprungMassKg,pitchInertiaKgM2/scale**2,rollInertiaKgM2/scale**2,...wheelMassKg];
+ const loads=[...load,...wheelMassKg.map(m=>m*gravityMps2)];
+ return {rows,scale,datum,load:loads,mass,maxSlope,sprungConfig,totalMassKg};
+}
+/** Build a four-contact equilibrium without inventing vertical wheel kinetic
+ * energy. Inactive bump stops only; refuse unsupported starting configurations. */
+export function initializeSuspensionInertia(input={}){
+ const p=prepareInertia(input),{rows,sprungConfig}=p,g=input.gravityMps2??9.81;
+ const effective=sprungConfig.supports.map((s,i)=>{const {bumpStop,...plain}=s;return {...plain,groundHeightM:s.groundHeightM-input.wheelMassKg[i]*g/s.tireStiffnessNpm};});
+ const q=evaluateSuspensionSupport({...sprungConfig,supports:effective});
+ if(!q.accepted||q.activeMask!==15)return {version:1,accepted:false,reason:q.reason??'initial-contact'};
+ const wheels=rows.map((r,i)=>{const forceN=q.wheels[i].forceN+input.wheelMassKg[i]*g,tireCompressionM=forceN/r.tireStiffnessNpm;return {heightM:r.groundHeightM+input.tireRadiusM[i]-tireCompressionM,verticalMps:0,forceN,tireCompressionM};});
+ if(wheels.some((w,i)=>w.tireCompressionM>rows[i].maxTireCompressionM||w.forceN/rows[i].contactAreaM2>rows[i].allowablePressurePa||(rows[i].bumpStop&&q.wheels[i].suspensionCompressionM>=rows[i].bumpStop.engageCompressionM)))return {version:1,accepted:false,reason:'initial-envelope'};
+ return {version:1,accepted:true,totalMassKg:p.totalMassKg,state:{heightM:q.heightM,longSlope:q.longSlope,crossSlope:q.crossSlope,verticalMps:0,longSlopePerS:0,crossSlopePerS:0,wheels:wheels.map(({heightM,verticalMps})=>({heightM,verticalMps}))},wheels};
+}
+/** One explicit discrete-gradient interval. The arrow-shaped 7 DOF matrix
+ * eliminates the four independent wheel rows before the shared 3x3 solve. */
+export function stepSuspensionInertia(input={}){
+ const p=prepareInertia(input),{rows,scale,datum,mass,load,maxSlope}=p,{state,groundHeightsM,durationS:dt}=input;
+ requireValue(n(dt,1e-5,.1)&&Array.isArray(groundHeightsM)&&groundHeightsM.length===4&&Array.from(groundHeightsM).every(h=>n(h,-1e5,1e5))&&Array.isArray(state?.wheels)&&state.wheels.length===4&&Array.from(state.wheels).every(w=>w&&n(w.heightM,-1e5,1e5)&&n(w.verticalMps,-1000,1000)),'inertia state or interval');
+ const q0=[state.heightM-datum,state.longSlope*scale,state.crossSlope*scale,...state.wheels.map(w=>w.heightM-datum)],v0=[state.verticalMps,state.longSlopePerS*scale,state.crossSlopePerS*scale,...state.wheels.map(w=>w.verticalMps)];
+ requireValue(n(state.heightM,-1e5,1e5)&&q0.every(Number.isFinite)&&v0.every(x=>n(x,-1000,1000)),'inertia coordinates');
+ const springs=[],groundDelta=rows.map((r,i)=>groundHeightsM[i]-r.groundHeightM);
+ for(let i=0;i<4;i++){
+  const r=rows[i],a=[...r.a.map(x=>-x),0,0,0,0];a[3+i]=1;
+  const b=[0,0,0,0,0,0,0];b[3+i]=-1;
+  springs.push({a,k:r.suspensionStiffnessNpm,c:input.dampingNspm[i],d:r.freeLengthM-input.tireRadiusM[i]+a.reduce((s,x,j)=>s+x*q0[j],0),ext:0,hinge:false,i,kind:'spring'});
+  if(r.bumpStop)springs.push({a,k:r.bumpStop.stiffnessNpm,c:0,d:springs.at(-1).d-r.bumpStop.engageCompressionM,ext:0,hinge:true,i,kind:'stop'});
+  springs.push({a:b,k:r.tireStiffnessNpm,c:0,d:r.groundHeightM-datum+input.tireRadiusM[i]-q0[3+i],ext:groundDelta[i],hinge:true,i,kind:'tire'});
+ }
+ // Mass-normalized Gershgorin bound: unlike trace, four independent wheel
+ // modes do not add their squared frequencies to the timestep restriction.
+ const bound=mass.map((_,i)=>springs.reduce((s,r)=>s+r.k*Math.abs(r.a[i])/Math.sqrt(mass[i])*r.a.reduce((t,x,j)=>t+Math.abs(x)/Math.sqrt(mass[j]),0),0));
+ const maxDurationS=Math.min(.1,.5/Math.sqrt(Math.max(...bound)));
+ const refuse=reason=>({version:1,accepted:false,reason,maxDurationS});
+ if(dt>maxDurationS)return refuse('phase-envelope');
+ const A=mass.map((m,i)=>mass.map((_,j)=>i===j?2*m/dt:0)),rhs=mass.map((m,i)=>2*m*v0[i]/dt-load[i]);
+ for(const r of springs){const k=!r.hinge||r.d>0?r.k:0,coef=k*dt/2+r.c,f=k*(r.d+r.ext/2)+r.c*r.ext/dt;for(let i=0;i<7;i++){rhs[i]-=r.a[i]*f;for(let j=0;j<7;j++)A[i][j]+=coef*r.a[i]*r.a[j];}}
+ // Eliminate diagonal wheel block exactly. The chassis matrix is 3x3.
+ const S=A.slice(0,3).map((r,i)=>r.slice(0,3).map((x,j)=>x-rows.reduce((s,_,w)=>s+A[i][w+3]*A[w+3][j]/A[w+3][w+3],0)));
+ function solve(b){const q=solveSmallLinear(S,b.slice(0,3).map((x,i)=>x-rows.reduce((s,_,w)=>s+A[i][w+3]*b[w+3]/A[w+3][w+3],0)),1e-12);return q&&[...q,...rows.map((_,w)=>(b[w+3]-dot(A[w+3],q))/A[w+3][w+3])];}
+ let v=solve(rhs),solves=1,forces;
+ if(!v||!v.every(Number.isFinite))return refuse('dynamic-singular');
+ for(;;){
+  forces=springs.map(r=>{const d1=r.d+r.ext+dt*r.a.reduce((s,x,j)=>s+x*v[j],0),rate=(d1-r.d)/dt;return {r,d1,rate,f:(r.hinge?hingeMean(r.k,r.d,d1):r.k*(r.d+d1)/2)+r.c*rate};});
+  const residual=mass.map((m,i)=>2*m*(v[i]-v0[i])/dt+load[i]+forces.reduce((s,f)=>s+f.r.a[i]*f.f,0));
+  const scaleF=Math.max(1,...load.map(Math.abs),...forces.map(f=>Math.abs(f.f)),...mass.map((m,i)=>Math.abs(2*m*(v[i]-v0[i])/dt)));
+  if(residual.every(x=>Math.abs(x)<=1e-10*scaleF))break;
+  if(solves>=16)return refuse('contact-correction');
+  const d=solve(residual.map(x=>-x));if(!d||!d.every(Number.isFinite))return refuse('dynamic-singular');v=v.map((x,i)=>x+d[i]);solves++;
+ }
+ const q1=q0.map((x,i)=>x+dt*v[i]),v1=v0.map((x,i)=>2*v[i]-x);
+ if([q0,q1].some(q=>Math.hypot(q[1],q[2])/scale>maxSlope)||!v1.every(x=>n(x,-1000,1000)))return refuse('state-envelope');
+ let supportWorkJ=0,deltaElasticJ=0,dampingLossJ=0;const events=[];
+ for(const {r,d1,rate,f} of forces){const energy=d=>.5*r.k*(r.hinge?Math.max(0,d):d)**2;deltaElasticJ+=energy(d1)-energy(r.d);dampingLossJ+=r.c*rate*rate*dt;supportWorkJ+=f*r.ext;
+  if(r.hinge&&(r.d>0)!==(d1>0))events.push({id:rows[r.i].id,kind:r.kind==='tire'?(d1>0?'contact-enter':'contact-exit'):(d1>0?'stop-engage':'stop-release'),offsetS:dt*(-r.d)/(d1-r.d)});
+ }
+ const wheels=rows.map((r,i)=>{const s=forces.find(x=>x.r.i===i&&x.r.kind==='spring'),t=forces.find(x=>x.r.i===i&&x.r.kind==='tire');return {id:r.id,forceBeforeN:r.tireStiffnessNpm*Math.max(0,t.r.d),forceAfterN:r.tireStiffnessNpm*Math.max(0,t.d1),midForceN:t.f,suspensionCompressionM:s.d1,tireCompressionM:Math.max(0,t.d1),compressionOK:Math.max(s.r.d,s.d1)<=r.maxSuspensionCompressionM&&Math.min(s.r.d,s.d1)>=-input.maxExtensionM[i]&&Math.max(t.r.d,t.d1)<=r.maxTireCompressionM,bearingOK:r.tireStiffnessNpm*Math.max(0,t.r.d,t.d1)/r.contactAreaM2<=r.allowablePressurePa};});
+ if(wheels.some(w=>!w.compressionOK))return refuse('compression-limit');if(wheels.some(w=>!w.bearingOK))return refuse('bearing-limit');
+ const deltaKineticJ=mass.reduce((s,m,i)=>s+.5*m*(v1[i]-v0[i])*(v1[i]+v0[i]),0),deltaLoadPotentialJ=load.reduce((s,l,i)=>s+l*(q1[i]-q0[i]),0);
+ const residualJ=supportWorkJ-dampingLossJ-deltaKineticJ-deltaElasticJ-deltaLoadPotentialJ;
+ if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-8*Math.max(1,Math.abs(supportWorkJ),dampingLossJ,Math.abs(deltaKineticJ),Math.abs(deltaElasticJ),Math.abs(deltaLoadPotentialJ)))return refuse('energy-residual');
+ const next={heightM:datum+q1[0],longSlope:q1[1]/scale,crossSlope:q1[2]/scale,verticalMps:v1[0],longSlopePerS:v1[1]/scale,crossSlopePerS:v1[2]/scale,wheels:rows.map((_,i)=>({heightM:datum+q1[i+3],verticalMps:v1[i+3]}))};
+ if(!n(next.heightM,-1e5,1e5)||next.wheels.some(w=>!n(w.heightM,-1e5,1e5)))return refuse('height-envelope');
+ return {version:1,accepted:true,maxDurationS,state:next,wheels,solves,events:events.sort((a,b)=>a.offsetS-b.offsetS),supportWorkJ,deltaKineticJ,deltaElasticJ,deltaLoadPotentialJ,dampingLossJ,residualJ};
+}
