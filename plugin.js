@@ -109,6 +109,7 @@ export const manifest=deepFreeze({
     "spatial-matter.js"
   ],
   "capabilities": [
+    {"id":"spatial-matter.planUniformCompaction","module":"spatial-matter.js","symbol":"planUniformCompaction","kind":"query","dependencies":["materials.js","matter.js","differentiatio.js"]},
     {"id":"materials.HydrosMaterials","module":"materials.js","symbol":"HydrosMaterials","kind":"registry","dependencies":["matter.js"]},
     {"id":"spatial-matter.createSpatialMatter","module":"spatial-matter.js","symbol":"createSpatialMatter","kind":"state","dependencies":["materials.js","matter.js","differentiatio.js"]},
     {"id":"spatial-matter.stepSpatialMatter","module":"spatial-matter.js","symbol":"stepSpatialMatter","kind":"transition","dependencies":["materials.js","matter.js","differentiatio.js"]},

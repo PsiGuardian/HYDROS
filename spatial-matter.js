@@ -63,6 +63,7 @@ export function createSpatialMatter(config){
 }
 export function observeSpatialMatter(state,slotId){audit(state);return props(state,slot(state,slotId));}
 function workFor(s,a,from,to,massG,extra=0){req(massG/1000*s.gravityMps2<=a.forceN,'load');const lift=Math.max(0,to.positionM[1]-from.positionM[1]);const work=Math.ceil(massG/1000*s.gravityMps2*lift*1e6)+massG*s.handlingUJPerG+extra;debit(a,work);return work;}
+const compactionWork=(s,before,after)=>Math.ceil(s.compactionPa*Math.max(0,before-after)*1e6);
 export function stepSpatialMatter(state,command){
  audit(state);req(command&&id(command.id)&&typeof command.kind==='string','command');
  const encoded=JSON.stringify(command);req(encoded.length<=4096,'command size');
@@ -122,7 +123,7 @@ export function stepSpatialMatter(state,command){
  }else if(op==='compact'){
   const a=actor(s,command.actor),x=slot(s,command.slot);access(a,x);req(num(command.porosity,0,x.porosity)&&x.kind!=='gas','compaction');
   const before=props(s,x).volumeM3;x.porosity=command.porosity;const after=props(s,x).volumeM3;
-  req(s.compactionPa*x.areaM2<=a.forceN,'compression force');const w=Math.ceil(s.compactionPa*Math.max(0,before-after)*1e6);debit(a,w);receipt={...receipt,volumeBeforeM3:before,volumeAfterM3:after,workUJ:w};
+  req(s.compactionPa*x.areaM2<=a.forceN,'compression force');const w=compactionWork(s,before,after);debit(a,w);receipt={...receipt,volumeBeforeM3:before,volumeAfterM3:after,workUJ:w};
  }else if(op==='flow'){
   const from=slot(s,command.from),to=slot(s,command.to),m=component(s,command.constituent);req(from!==to&&from.kind!=='gas'&&to.kind!=='gas'&&from.grams.every((g,i)=>!g[0]&&!g[2]&&(i===command.constituent||!g[1]))&&to.grams.every((g,i)=>!g[0]&&!g[2]&&(i===command.constituent||!g[1]))&&num(command.conductanceM2ps,0,1e4)&&num(command.durationS,1e-6,100),'flow');
   // Quasi-static head relaxation. Equal area and pure free liquid are not assumed for beds.
@@ -172,3 +173,32 @@ export function evaluateMixtureBond(state,slotId,law){
 
 // Batch read-only observation, one audit for the whole material domain.
 export function observeSpatialSlots(state){audit(state);return state.slots.map(x=>({id:x.id,kind:x.kind,positionM:x.positionM.slice(),areaM2:x.areaM2,capacityM3:x.capacityM3,porosity:x.porosity,materialStocks:state.materials.map((m,i)=>({ref:clone(m.ref),solidG:x.grams[i][0],liquidG:x.grams[i][1],vapourG:x.grams[i][2]})).filter(g=>g.solidG||g.liquidG||g.vapourG),...props(state,x),geometryModel:x.kind==='gas'?'gas-volume-not-modeled':'reduced-column-volume'}));}
+
+// A supplied constitutive envelope for full-area, drained column loading.
+// This query generates an existing compact command; it has no state authority.
+export function planUniformCompaction(s,{id:commandId,actor:actorId,slot:slotId,normalLoadN,availableWorkUJ,law}={}){
+ audit(s);req(id(commandId)&&!s.journal.some(r=>r.id===commandId)&&s.revision<L.transactions,'new load event');
+ const a=actor(s,actorId),x=slot(s,slotId);access(a,x);
+ req(x.kind==='bed'&&num(normalLoadN,0,a.forceN)&&nat(availableWorkUJ,L.energyUJ),'uniform load');
+ req(Array.isArray(law)&&law.length>=2&&law.length<=64&&Array.from(law).every((p,i)=>p&&num(p.pressurePa,0,1e9)&&num(p.porosity,0,.9)&&(!i||p.pressurePa>law[i-1].pressurePa&&p.porosity<=law[i-1].porosity)),'load-porosity law');
+ const pressurePa=normalLoadN/x.areaM2,before=props(s,x),budgetUJ=Math.min(availableWorkUJ,a.workUJ);
+ const result={pressurePa,budgetUJ,porosityBefore:x.porosity,volumeBeforeM3:before.volumeM3};
+ const refuse=reason=>({...result,accepted:false,reason});
+ if(!normalLoadN||s.compactionPa<=0||normalLoadN<s.compactionPa*x.areaM2||pressurePa<law[0].pressurePa)return refuse('insufficient-pressure');
+ if(before.solidM3<=0)return refuse('no-solid-matrix');
+ if(!budgetUJ)return refuse('insufficient-work');
+ let target=law.at(-1).porosity;
+ for(let i=1;i<law.length;i++){const lo=law[i-1],hi=law[i];if(pressurePa<=hi.pressurePa){const t=(pressurePa-lo.pressurePa)/(hi.pressurePa-lo.pressurePa);target=lo.porosity+t*(hi.porosity-lo.porosity);break;}}
+ // This is a drained/no-expulsion envelope. Do not prescribe pore collapse
+ // below the volume already occupied by liquid. Saturated loading is unresolved.
+ const waterFloor=before.liquidM3/(before.solidM3+before.liquidM3);
+ if(waterFloor>=x.porosity-1e-12)return refuse('saturated-or-excess-liquid');
+ target=Math.max(target,waterFloor);
+ if(target>=x.porosity-1e-12)return refuse('at-envelope');
+ const volume=p=>props(s,{...x,porosity:p}).volumeM3;
+ const work=p=>compactionWork(s,before.volumeM3,volume(p));
+ if(work(target)>budgetUJ){let lo=target,hi=x.porosity;for(let i=0;i<48;i++){const mid=(lo+hi)/2;if(work(mid)>budgetUJ)lo=mid;else hi=mid;}target=hi;}
+ const workUJ=work(target);
+ if(x.porosity-target<=1e-12||workUJ<=0||workUJ>budgetUJ)return refuse('insufficient-work');
+ return {...result,accepted:true,porosityAfter:target,volumeAfterM3:volume(target),workUJ,command:{id:commandId,kind:'compact',actor:actorId,slot:slotId,porosity:target,expectedRevision:s.revision},model:'uniform drained column; supplied pressure-porosity envelope and finite work'};
+}
