@@ -1,6 +1,7 @@
 // Reduced conservative spatial material domain. No game-specific concepts.
 import {HydrosMaterials} from './materials.js';
 import {partitionFraction,partitionStock} from './differentiatio.js';
+import {MAX_WORK_UJ,validWorkBudget,debitWorkBudget} from './work-budget.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS SPATIAL: '+m)};
 const nat=(x,m=1e12)=>Number.isSafeInteger(x)&&x>=0&&x<=m;
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
@@ -12,7 +13,7 @@ const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
 const key=r=>r.id+'@'+r.revision;
 const phases=['solid','liquid','vapour'];
 const total=(s)=>sum(s.grams.flat());
-const L=Object.freeze({materials:64,slots:2048,actors:128,transactions:2048,maxG:1e12,energyUJ:1e15});
+const L=Object.freeze({materials:64,slots:2048,actors:128,transactions:2048,maxG:1e12,energyUJ:MAX_WORK_UJ});
 export const SPATIAL_LIMITS=L;
 function totals(s){return s.materials.map((_,i)=>sum(s.slots.map(x=>sum(x.grams[i]))));}
 function props(s,x){
@@ -31,7 +32,7 @@ function audit(s){
  req(s.journal.every((x,i)=>x&&id(x.id)&&typeof x.command==='string'&&x.command.length<=4096&&x.receipt?.id===x.id&&x.receipt.revision===i+1)&&new Set(s.journal.map(x=>x.id)).size===s.journal.length,'journal');
  for(const x of s.slots){req(id(x.id)&&vec(x.positionM)&&['bed','vessel','bulk','gas'].includes(x.kind)&&num(x.areaM2,1e-6,1e6)&&num(x.capacityM3,0,1e6)&&num(x.porosity,0,.9),'slot schema');req(Array.isArray(x.grams)&&x.grams.length===s.materials.length&&Array.from(x.grams).every(g=>Array.isArray(g)&&g.length===3&&Array.from(g).every(v=>nat(v,L.maxG)))&&nat(total(x),L.maxG),'slot mass');req(x.kind!=='gas'||x.grams.every(g=>!g[0]&&!g[1]),'gas only');req(props(s,x).volumeM3<=x.capacityM3+1e-12,'capacity');req(x.grams.every((g,i)=>g[2]===0||x.kind==='gas'&&s.materials[i].latentUJPerG!==null),'vapour destination');}
  const t=totals(s);req(t.every((n,i)=>nat(n,L.maxG)&&n===s.initialG[i]),'constituent balance');
- req(s.actors.every(a=>id(a.id)&&vec(a.positionM)&&num(a.reachM,0,100)&&num(a.forceN,0,1e8)&&nat(a.initialWorkUJ,L.energyUJ)&&nat(a.workUJ,L.energyUJ)&&nat(a.spentUJ,L.energyUJ)&&a.workUJ+a.spentUJ===a.initialWorkUJ)&&Number.isSafeInteger(sum(s.actors.map(a=>a.initialWorkUJ))),'work budget');
+ req(s.actors.every(a=>id(a.id)&&vec(a.positionM)&&num(a.reachM,0,100)&&num(a.forceN,0,1e8)&&validWorkBudget(a))&&Number.isSafeInteger(sum(s.actors.map(a=>a.initialWorkUJ))),'work budget');
  req(nat(s.heatUJ,L.energyUJ)&&nat(s.latentUJ,L.energyUJ)&&nat(s.initialHeatUJ,L.energyUJ)&&s.heatUJ+s.latentUJ===s.initialHeatUJ,'latent balance');
  const latent=sum(s.slots.flatMap(x=>x.grams.map((g,i)=>g[2]*(s.materials[i].latentUJPerG??0))));req(latent===s.latentUJ,'latent witness');
  return {revision:s.revision,constituentG:t,workRemainingUJ:sum(s.actors.map(x=>x.workUJ)),workSpentUJ:sum(s.actors.map(x=>x.spentUJ)),heatUJ:s.heatUJ,latentUJ:s.latentUJ};
@@ -39,7 +40,7 @@ function audit(s){
 function slot(s,i){const x=s.slots.find(x=>x.id===i);req(x,'unknown slot');return x;}
 function actor(s,i){const x=s.actors.find(x=>x.id===i);req(x,'unknown actor');return x;}
 function access(a,...xs){req(xs.every(x=>dist(a.positionM,x.positionM)<=a.reachM),'reach');}
-function debit(a,n){req(nat(n,L.energyUJ)&&n<=a.workUJ,'work budget');a.workUJ-=n;a.spentUJ+=n;}
+function debit(a,n){req(debitWorkBudget(a,n),'work budget');}
 function component(s,i){req(Number.isInteger(i)&&i>=0&&i<s.materials.length,'constituent');return s.materials[i];}
 function moveMass(s,from,to,i,p,n){
  req(from!==to&&nat(n,L.maxG)&&n>0&&phases.includes(p),'transfer');component(s,i);const k=phases.indexOf(p);

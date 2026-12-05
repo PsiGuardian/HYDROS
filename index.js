@@ -144,3 +144,5 @@ export * from './fabricatio.js';
 
 export {observeReconstructionContact} from './cohaerentia.js';
 export * from './reconstruction-stability.js';
+
+export * from "./rolling-state.js";

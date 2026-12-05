@@ -36,8 +36,8 @@ export function evaluateGroundSupport({massKg,gravityMps2=9.81,gradeLong,gradeCr
 /** ROTATIO v1: four coplanar supports, symmetric rectangular wheel positions.
  * Positive grade ratios point downhill in the declared longitudinal/lateral axes.
  * Bilinear load sharing is an explicit closure, not a suspension solver. */
-export function evaluateWheelLoads({massKg,gravityMps2=9.81,gradeLong,gradeCross,
- halfWheelbaseM,halfTrackM,cgHeightM,cgLongM,cgCrossM,wheels}={}){
+function wheelLoads({massKg,gravityMps2=9.81,gradeLong,gradeCross,
+ halfWheelbaseM,halfTrackM,cgHeightM,cgLongM,cgCrossM,wheels}={},accelerationLongMps2=0){
  check([halfWheelbaseM,halfTrackM].every(x=>finite(x)&&x>=1e-4)&&finite(cgLongM)&&finite(cgCrossM),'wheel geometry');
  check([massKg,gravityMps2].every(x=>finite(x)&&x>=1e-6),'wheel mass or gravity');
  check(Array.isArray(wheels)&&wheels.length===4&&Array.from(wheels).every(w=>w&&
@@ -50,7 +50,11 @@ export function evaluateWheelLoads({massKg,gravityMps2=9.81,gradeLong,gradeCross
  const support=evaluateGroundSupport({massKg,gravityMps2,gradeLong,gradeCross,
   halfWheelbaseM,halfTrackM,cgHeightM,contactAreaM2:wheels.reduce((s,w)=>s+w.areaM2,0),
   friction:0,allowablePressurePa:1e10});
- const longM=cgLongM+support.offsetLongM,crossM=cgCrossM+support.offsetCrossM;
+ // The ground-plane resultant balances translation and ideal wheel spin.
+ // Body pitch is constrained; no other applied pitch couple is modeled.
+ const spinMomentKgM=wheels.reduce((s,w)=>s+w.inertiaKgM2/w.radiusM,0);
+ const longM=cgLongM+support.offsetLongM-accelerationLongMps2*(massKg*cgHeightM+spinMomentKgM)/support.normalN;
+ const crossM=cgCrossM+support.offsetCrossM;
  const base={schemaVersion:1,normalN:support.normalN,centerOfPressureM:[longM,crossM],
   downhillLongN:support.normalN*gradeLong,downhillCrossN:support.normalN*gradeCross};
  if(Math.abs(longM)>=halfWheelbaseM||Math.abs(crossM)>=halfTrackM)
@@ -65,16 +69,24 @@ export function evaluateWheelLoads({massKg,gravityMps2=9.81,gradeLong,gradeCross
  return {...base,accepted,reason:accepted?null:'wheel-bearing',wheels:rows};
 }
 
+export function evaluateWheelLoads(input){return wheelLoads(input);}
+
 /** Prescribed constant-speed straight rolling on the same plane. No state mutation,
  * no slip, no acceleration, no suspension, no energy reservoir transaction. */
 export function evaluateRollingInterval(input={}){
  const {distanceM,speedMps,direction}=input;
  check(finite(distanceM)&&distanceM>=0&&finite(speedMps)&&speedMps>=1e-6&&(direction===1||direction===-1),'rolling interval');
- const loads=evaluateWheelLoads(input);
+ return rollingCore(input,{distanceM,speedMps,direction,initialSpeedMps:speedMps,durationS:distanceM/speedMps,accelerationMps2:0});
+}
+function rollingCore(input,{distanceM,speedMps,direction,initialSpeedMps,durationS,accelerationMps2,requestedEffortN}){
+ const loads=wheelLoads(input,direction*accelerationMps2);
  if(!loads.accepted)return {schemaVersion:1,accepted:false,reason:loads.reason,loads};
  const wheelResistanceN=loads.wheels.map((w,i)=>w.normalN*input.wheels[i].rollingCoefficient);
  const rollingN=wheelResistanceN.reduce((s,n)=>s+n,0);
- const effortN=rollingN-direction*loads.downhillLongN;
+ const spinMassKg=input.wheels.reduce((s,w)=>s+w.inertiaKgM2/w.radiusM**2,0);
+ const requiredEffortN=rollingN-direction*loads.downhillLongN+(input.massKg+spinMassKg)*accelerationMps2;
+ if(requestedEffortN!==undefined&&Math.abs(requiredEffortN-requestedEffortN)>1e-8*Math.max(1,Math.abs(requestedEffortN),Math.abs(rollingN)))return {schemaVersion:1,accepted:false,reason:'force-residual',loads};
+ const effortN=requestedEffortN??requiredEffortN;
  const enabled=input.wheels.map(w=>effortN>=0?w.driven:w.braked);
  const enabledNormalN=loads.wheels.reduce((s,w,i)=>s+(enabled[i]?w.normalN:0),0);
  const rows=loads.wheels.map((w,i)=>{
@@ -91,9 +103,45 @@ export function evaluateRollingInterval(input={}){
  const accepted=(effortN===0||enabledNormalN>0)&&rows.every(w=>w.traction);
  const gravityWorkJ=direction*loads.downhillLongN*distanceM,rollingLossJ=rollingN*distanceM;
  const driveWorkJ=Math.max(0,effortN)*distanceM,brakeLossJ=Math.max(0,-effortN)*distanceM;
+ const deltaKineticJ=.5*(input.massKg+spinMassKg)*(speedMps-initialSpeedMps)*(speedMps+initialSpeedMps);
  return {schemaVersion:1,accepted,reason:accepted?null:'traction',loads,wheels:rows,
-  distanceM,durationS:distanceM/speedMps,effortN,rollingN,effortPowerW:effortN*speedMps,
+  distanceM,durationS,effortN,rollingN,effortPowerW:effortN*speedMps,
+  initialSpeedMps,speedMps,accelerationMps2,direction,peakDrivePowerW:Math.max(0,effortN)*Math.max(initialSpeedMps,speedMps),peakBrakePowerW:Math.max(0,-effortN)*Math.max(initialSpeedMps,speedMps),
   gravityWorkJ,rollingLossJ,driveWorkJ,brakeLossJ,
-  translationalKineticJ:.5*input.massKg*speedMps**2,rotationalKineticJ:rows.reduce((s,w)=>s+w.rotationalKineticJ,0),deltaKineticJ:0,
-  residualJ:gravityWorkJ+driveWorkJ-rollingLossJ-brakeLossJ};
+  translationalKineticJ:.5*input.massKg*speedMps**2,rotationalKineticJ:rows.reduce((s,w)=>s+w.rotationalKineticJ,0),deltaKineticJ,
+  residualJ:gravityWorkJ+driveWorkJ-rollingLossJ-brakeLossJ-deltaKineticJ};
+}
+
+/** Constant acceleration on one plane, without reversal within the interval.
+ * Prescribed trajectory; diagnostic until a host commits an accepted transition. */
+export function evaluateRollingMotion(input={}){
+ const {initialSpeedMps,speedMps,durationS,direction}=input;
+ check([initialSpeedMps,speedMps].every(v=>finite(v)&&v>=0&&v<=300)&&initialSpeedMps+speedMps>0&&finite(durationS)&&durationS>=1e-4&&durationS<=100&&(direction===1||direction===-1),'rolling motion');
+ const accelerationMps2=(speedMps-initialSpeedMps)/durationS,distanceM=(initialSpeedMps+speedMps)*durationS/2;
+ check(Math.abs(accelerationMps2)<=100&&distanceM<=100000,'rolling motion envelope');
+ return rollingCore(input,{distanceM,speedMps,direction,initialSpeedMps,durationS,accelerationMps2});
+}
+
+/** Forward constant equivalent drive/brake effort; no reversal after a stop.
+ * Rolling resistance is affine in longitudinal acceleration under this closure. */
+export function evaluateRollingForce(input={}){
+ const {initialSpeedMps,durationS,direction,requestedEffortN}=input;
+ check(finite(initialSpeedMps)&&initialSpeedMps>=0&&initialSpeedMps<=300&&finite(durationS)&&durationS>=1e-4&&durationS<=100&&(direction===1||direction===-1)&&Number.isFinite(requestedEffortN)&&Math.abs(requestedEffortN)<=1e8,'rolling force');
+ const base=wheelLoads(input),{normalN,centerOfPressureM}=base;
+ if(Math.abs(centerOfPressureM[1])>=input.halfTrackM)return {schemaVersion:1,accepted:false,reason:'support-polygon',loads:base};
+ const right=(1+centerOfPressureM[1]/input.halfTrackM)/2,front=(1+centerOfPressureM[0]/input.halfWheelbaseM)/2;
+ const c=input.wheels.map(w=>w.rollingCoefficient),frontC=c[0]*(1-right)+c[1]*right,rearC=c[2]*(1-right)+c[3]*right;
+ const resistance0=normalN*(front*frontC+(1-front)*rearC);
+ const spinMass=input.wheels.reduce((s,w)=>s+w.inertiaKgM2/w.radiusM**2,0);
+ const pitch=input.massKg*input.cgHeightM+input.wheels.reduce((s,w)=>s+w.inertiaKgM2/w.radiusM,0);
+ const effectiveMass=input.massKg+spinMass-direction*pitch*(frontC-rearC)/(2*input.halfWheelbaseM);
+ if(effectiveMass<=0)return {schemaVersion:1,accepted:false,reason:'force-closure'};
+ const a=(requestedEffortN+direction*base.downhillLongN-resistance0)/effectiveMass;
+ if(!finite(a)||Math.abs(a)>100)return {schemaVersion:1,accepted:false,reason:'acceleration-envelope'};
+ if(initialSpeedMps===0&&a<=0)return {schemaVersion:1,accepted:false,reason:'stationary-hold-unmodeled'};
+ const stop=a<0&&initialSpeedMps+a*durationS<=0,used=stop?initialSpeedMps/-a:durationS;
+ const end=stop?0:initialSpeedMps+a*used;
+ if(used<1e-4||end>300)return {schemaVersion:1,accepted:false,reason:'motion-envelope'};
+ const result=rollingCore(input,{distanceM:(initialSpeedMps+end)*used/2,speedMps:end,direction,initialSpeedMps,durationS:used,accelerationMps2:a,requestedEffortN});
+ return {...result,requestedEffortN,stopped:stop,remainingS:durationS-used};
 }
