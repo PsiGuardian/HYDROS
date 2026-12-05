@@ -32,3 +32,66 @@ export function evaluateGroundSupport({massKg,gravityMps2=9.81,gradeLong,gradeCr
  const checks={bearing:meanPressurePa<=allowablePressurePa,traction:tangentN<=tractionN,stability:Math.abs(offsetLongM)<halfWheelbaseM&&Math.abs(offsetCrossM)<halfTrackM};
  return {accepted:Object.values(checks).every(Boolean),checks,normalN,tangentN,tractionN,meanPressurePa,offsetLongM,offsetCrossM,model:'quasi-static uniform planar support; average pressure and conservative friction bound'};
 }
+
+/** ROTATIO v1: four coplanar supports, symmetric rectangular wheel positions.
+ * Positive grade ratios point downhill in the declared longitudinal/lateral axes.
+ * Bilinear load sharing is an explicit closure, not a suspension solver. */
+export function evaluateWheelLoads({massKg,gravityMps2=9.81,gradeLong,gradeCross,
+ halfWheelbaseM,halfTrackM,cgHeightM,cgLongM,cgCrossM,wheels}={}){
+ check([halfWheelbaseM,halfTrackM].every(x=>finite(x)&&x>=1e-4)&&finite(cgLongM)&&finite(cgCrossM),'wheel geometry');
+ check([massKg,gravityMps2].every(x=>finite(x)&&x>=1e-6),'wheel mass or gravity');
+ check(Array.isArray(wheels)&&wheels.length===4&&Array.from(wheels).every(w=>w&&
+  finite(w.areaM2)&&w.areaM2>=1e-8&&Number.isFinite(w.allowablePressurePa)&&w.allowablePressurePa>0&&w.allowablePressurePa<=1e10&&
+  finite(w.friction)&&w.friction>=0&&finite(w.radiusM)&&w.radiusM>=1e-4&&
+  finite(w.inertiaKgM2)&&w.inertiaKgM2>0&&finite(w.rollingCoefficient)&&w.rollingCoefficient>=0&&w.rollingCoefficient<=1&&
+  typeof w.driven==='boolean'&&typeof w.braked==='boolean'),'wheel properties');
+ // Reuse the native support decomposition; the mean bearing/traction checks are
+ // superseded by wheel-specific checks, and the CG offset is applied below.
+ const support=evaluateGroundSupport({massKg,gravityMps2,gradeLong,gradeCross,
+  halfWheelbaseM,halfTrackM,cgHeightM,contactAreaM2:wheels.reduce((s,w)=>s+w.areaM2,0),
+  friction:0,allowablePressurePa:1e10});
+ const longM=cgLongM+support.offsetLongM,crossM=cgCrossM+support.offsetCrossM;
+ const base={schemaVersion:1,normalN:support.normalN,centerOfPressureM:[longM,crossM],
+  downhillLongN:support.normalN*gradeLong,downhillCrossN:support.normalN*gradeCross};
+ if(Math.abs(longM)>=halfWheelbaseM||Math.abs(crossM)>=halfTrackM)
+  return {...base,accepted:false,reason:'support-polygon',wheels:[]};
+ // Order: front-left, front-right, rear-left, rear-right. Left is negative cross.
+ const front=(1+longM/halfWheelbaseM)/2,right=(1+crossM/halfTrackM)/2;
+ const fractions=[front*(1-right),front*right,(1-front)*(1-right),(1-front)*right];
+ const rows=wheels.map((w,i)=>{const normalN=base.normalN*fractions[i],pressurePa=normalN/w.areaM2;
+  return {normalN,pressurePa,bearing:pressurePa<=w.allowablePressurePa,
+   longitudinalM:i<2?halfWheelbaseM:-halfWheelbaseM,lateralM:i%2?halfTrackM:-halfTrackM};});
+ const accepted=rows.every(w=>w.bearing);
+ return {...base,accepted,reason:accepted?null:'wheel-bearing',wheels:rows};
+}
+
+/** Prescribed constant-speed straight rolling on the same plane. No state mutation,
+ * no slip, no acceleration, no suspension, no energy reservoir transaction. */
+export function evaluateRollingInterval(input={}){
+ const {distanceM,speedMps,direction}=input;
+ check(finite(distanceM)&&distanceM>=0&&finite(speedMps)&&speedMps>=1e-6&&(direction===1||direction===-1),'rolling interval');
+ const loads=evaluateWheelLoads(input);
+ if(!loads.accepted)return {schemaVersion:1,accepted:false,reason:loads.reason,loads};
+ const rollingN=loads.wheels.reduce((s,w,i)=>s+w.normalN*input.wheels[i].rollingCoefficient,0);
+ const effortN=rollingN-direction*loads.downhillLongN;
+ const enabled=input.wheels.map(w=>effortN>=0?w.driven:w.braked);
+ const enabledNormalN=loads.wheels.reduce((s,w,i)=>s+(enabled[i]?w.normalN:0),0);
+ const rows=loads.wheels.map((w,i)=>{
+  const spec=input.wheels[i];
+  const effort=enabled[i]&&enabledNormalN>0?effortN*w.normalN/enabledNormalN:0;
+  const lateral=-loads.downhillCrossN*w.normalN/loads.normalN;
+  // Conservative effort screen, not an exact resolved tire contact force.
+  const demandN=Math.hypot(Math.abs(effort)+w.normalN*spec.rollingCoefficient,lateral);
+  return {...w,effortN:effort,lateralN:lateral,demandN,frictionLimitN:spec.friction*w.normalN,
+   traction:demandN<=spec.friction*w.normalN,angleRad:direction*distanceM/spec.radiusM,
+   angularSpeedRadS:direction*speedMps/spec.radiusM,rotationalKineticJ:.5*spec.inertiaKgM2*(speedMps/spec.radiusM)**2};
+ });
+ const accepted=(effortN===0||enabledNormalN>0)&&rows.every(w=>w.traction);
+ const gravityWorkJ=direction*loads.downhillLongN*distanceM,rollingLossJ=rollingN*distanceM;
+ const driveWorkJ=Math.max(0,effortN)*distanceM,brakeLossJ=Math.max(0,-effortN)*distanceM;
+ return {schemaVersion:1,accepted,reason:accepted?null:'traction',loads,wheels:rows,
+  distanceM,durationS:distanceM/speedMps,effortN,rollingN,effortPowerW:effortN*speedMps,
+  gravityWorkJ,rollingLossJ,driveWorkJ,brakeLossJ,
+  translationalKineticJ:.5*input.massKg*speedMps**2,rotationalKineticJ:rows.reduce((s,w)=>s+w.rotationalKineticJ,0),deltaKineticJ:0,
+  residualJ:gravityWorkJ+driveWorkJ-rollingLossJ-brakeLossJ};
+}
