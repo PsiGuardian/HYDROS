@@ -99,12 +99,22 @@ export const manifest=deepFreeze({
   ],
   "vendorFiles": [
     "LICENSE",
+    "differentiatio.js",
     "earthwork.js",
     "kinematics.js",
+    "materials.js",
+    "matter.js",
     "numeric-kernel.js",
-    "plugin.js"
+    "plugin.js",
+    "spatial-matter.js"
   ],
   "capabilities": [
+    {"id":"materials.HydrosMaterials","module":"materials.js","symbol":"HydrosMaterials","kind":"registry","dependencies":["matter.js"]},
+    {"id":"spatial-matter.createSpatialMatter","module":"spatial-matter.js","symbol":"createSpatialMatter","kind":"state","dependencies":["materials.js","matter.js","differentiatio.js"]},
+    {"id":"spatial-matter.stepSpatialMatter","module":"spatial-matter.js","symbol":"stepSpatialMatter","kind":"transition","dependencies":["materials.js","matter.js","differentiatio.js"]},
+    {"id":"spatial-matter.auditSpatialMatter","module":"spatial-matter.js","symbol":"auditSpatialMatter","kind":"query","dependencies":["materials.js","matter.js","differentiatio.js"]},
+    {"id":"spatial-matter.observeSpatialSlots","module":"spatial-matter.js","symbol":"observeSpatialSlots","kind":"query","dependencies":["materials.js","matter.js","differentiatio.js"]},
+    {"id":"spatial-matter.evaluateMixtureBond","module":"spatial-matter.js","symbol":"evaluateMixtureBond","kind":"query","dependencies":["materials.js","matter.js","differentiatio.js"]},
     {
       "id": "kinematics.evaluateGroundSupport",
       "module": "kinematics.js",
@@ -164,6 +174,8 @@ export const manifest=deepFreeze({
   ]
 });
 const loaders=Object.freeze({
+  "materials.js":()=>import("./materials.js"),
+  "spatial-matter.js":()=>import("./spatial-matter.js"),
   "earthwork.js":()=>import("./earthwork.js"),
   "kinematics.js":()=>import("./kinematics.js"),
   "numeric-kernel.js":()=>import("./numeric-kernel.js")
