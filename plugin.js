@@ -17,6 +17,7 @@ export const manifest=deepFreeze({
     "coexistentia.js",
     "cohaerentia.js",
     "compiler-protocol.js",
+    "compliant-contact.js",
     "compositio.js",
     "contact-world.js",
     "contact.js",
@@ -105,6 +106,7 @@ export const manifest=deepFreeze({
   ],
   "vendorFiles": [
     "LICENSE",
+    "compliant-contact.js",
     "contact.js",
     "differentiatio.js",
     "earthwork.js",
@@ -122,6 +124,9 @@ export const manifest=deepFreeze({
     "work-budget.js"
   ],
   "capabilities": [
+    {"id":"contact.buildContactJacobian","module":"contact.js","symbol":"buildContactJacobian","kind":"query","dependencies":[]},
+    {"id":"contact.solveCompliantContactInterval","module":"compliant-contact.js","symbol":"solveCompliantContactInterval","kind":"transition","dependencies":["contact.js","numeric-kernel.js"]},
+    {"id":"contact.buildAffineVehicleContactSystem","module":"compliant-contact.js","symbol":"buildAffineVehicleContactSystem","kind":"query","dependencies":["contact.js","numeric-kernel.js"]},
     {"id":"contact.buildContactFrame","module":"contact.js","symbol":"buildContactFrame","kind":"query","dependencies":[]},
     {"id":"contact.evaluateOrientedContact","module":"contact.js","symbol":"evaluateOrientedContact","kind":"query","dependencies":[]},
     {"id":"vehicle-dynamics.stepCoupledVehicle","module":"vehicle-dynamics.js","symbol":"stepCoupledVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
@@ -216,6 +221,7 @@ export const manifest=deepFreeze({
   ]
 });
 const loaders=Object.freeze({
+  "compliant-contact.js":()=>import("./compliant-contact.js"),
   "contact.js":()=>import("./contact.js"),
   "materials.js":()=>import("./materials.js"),
   "spatial-matter.js":()=>import("./spatial-matter.js"),

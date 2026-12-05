@@ -77,3 +77,15 @@ export function evaluateOrientedContact({normal,heading,leverM,velocityMps,angul
  const tangentN=Math.hypot(longitudinalN,lateralN),limitN=friction*normalN;
  return {version:1,frame,forceN,momentNm,pointVelocityMps,componentsMps,powerW,contactPowerW,powerResidualW:powerW-contactPowerW,tangentN,limitN,withinFrictionCone:tangentN<=limitN};
 }
+
+/** Generalized point-velocity Jacobian. Each column gives the world velocity
+ * of the contact carrier per unit generalized speed. Rolling speed is positive
+ * forward; its contribution to the longitudinal slip row is -radiusM. */
+export function buildContactJacobian({normal,heading,pointColumns,spinIndex,radiusM}={}){
+ const frame=buildContactFrame({normal,heading});
+ requireContact(Array.isArray(pointColumns)&&pointColumns.length>=1&&pointColumns.length<=32&&Array.from(pointColumns).every(c=>vec(c,1e3)),'contact columns');
+ requireContact(spinIndex===undefined?radiusM===undefined:Number.isInteger(spinIndex)&&spinIndex>=0&&spinIndex<pointColumns.length&&scalar(radiusM,.001,5)&&pointColumns[spinIndex].every(x=>x===0),'rolling column');
+ const rows=[frame.normal,frame.forward,frame.lateral].map(d=>pointColumns.map(c=>dot(d,c)));
+ if(spinIndex!==undefined)rows[1][spinIndex]=-radiusM;
+ return {version:1,frame,rows};
+}
