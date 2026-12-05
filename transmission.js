@@ -1,6 +1,6 @@
 // TRANSMISSIO: reduced straight longitudinal wheel dynamics. No world or clock.
 import {solveSmallLinear} from "./numeric-kernel.js";
-import {validWorkBudget,debitWorkBudget} from "./work-budget.js";
+import {validWorkBudget,admitSourceWork} from "./work-budget.js";
 const check=(ok,msg)=>{if(!ok)throw new RangeError('HYDROS TRANSMISSION: '+msg);};
 const n=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 const clip=(x,l,h)=>Math.max(l,Math.min(h,x));
@@ -95,12 +95,6 @@ export function stepTransmission(input={}){
  if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,Math.abs(motorWorkJ),Math.abs(externalWorkJ),brakeLossJ,slipLossJ,differentialLossJ,Math.abs(deltaSpinJ),Math.abs(deltaTranslationJ)))return refuse('energy-residual');
  const debit=admitSourceWork(budget,motorWorkJ,dt,input.maxMotorPowerW);if(!debit.accepted)return refuse(debit.reason);
  return {version:1,accepted:true,state:{mode,speedMps,angularRadS:wheels.map(w=>w.angularRadS),...(budget?{budget}:{})},...debit,distanceM:v*dt,wheels,solves:captured?0:solves+1,parkingCaptured:captured,clutchSolves,differentialLossJ,motorWorkJ,brakeLossJ,slipLossJ,deltaSpinJ,deltaTranslationJ,externalWorkJ,residualJ};
-}
-
-function admitSourceWork(budget,motorWorkJ,dt,maxMotorPowerW){
- const refuse=reason=>({accepted:false,reason}); let sourceWorkUJ=0,roundingUJ=0;
- if(budget){if(motorWorkJ<0)return refuse('reverse-source-work');if(motorWorkJ/dt>maxMotorPowerW)return refuse('motor-power');sourceWorkUJ=Math.ceil(motorWorkJ*1e6);if(!debitWorkBudget(budget,sourceWorkUJ))return refuse('insufficient-work');roundingUJ=sourceWorkUJ-motorWorkJ*1e6;}
- return {accepted:true,sourceWorkUJ,roundingUJ};
 }
 
 /** Straight or curved planar motion, with independent wheel spin. All vectors

@@ -125,8 +125,9 @@ export const manifest=deepFreeze({
   ],
   "capabilities": [
     {"id":"contact.buildContactJacobian","module":"contact.js","symbol":"buildContactJacobian","kind":"query","dependencies":[]},
-    {"id":"contact.solveCompliantContactInterval","module":"compliant-contact.js","symbol":"solveCompliantContactInterval","kind":"transition","dependencies":["contact.js","numeric-kernel.js"]},
-    {"id":"contact.buildAffineVehicleContactSystem","module":"compliant-contact.js","symbol":"buildAffineVehicleContactSystem","kind":"query","dependencies":["contact.js","numeric-kernel.js"]},
+    {"id":"contact.solveCompliantContactInterval","module":"compliant-contact.js","symbol":"solveCompliantContactInterval","kind":"transition","dependencies":["contact.js","numeric-kernel.js","work-budget.js"]},
+    {"id":"contact.solveEvolvingContactInterval","module":"compliant-contact.js","symbol":"solveEvolvingContactInterval","kind":"transition","dependencies":["contact.js","numeric-kernel.js","work-budget.js"]},
+    {"id":"contact.buildAffineVehicleContactSystem","module":"compliant-contact.js","symbol":"buildAffineVehicleContactSystem","kind":"query","dependencies":["contact.js","numeric-kernel.js","work-budget.js"]},
     {"id":"contact.buildContactFrame","module":"contact.js","symbol":"buildContactFrame","kind":"query","dependencies":[]},
     {"id":"contact.evaluateOrientedContact","module":"contact.js","symbol":"evaluateOrientedContact","kind":"query","dependencies":[]},
     {"id":"vehicle-dynamics.stepCoupledVehicle","module":"vehicle-dynamics.js","symbol":"stepCoupledVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},

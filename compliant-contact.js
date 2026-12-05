@@ -1,7 +1,8 @@
 // NORMALIS B: one frozen affine interval, SI generalized coordinates.
 // This is not a world/rigid pose integrator or a second vehicle authority.
 import {buildContactJacobian} from './contact.js';
-import {solveSmallLinear} from './numeric-kernel.js';
+import {solveSmallLinearMany} from './numeric-kernel.js';
+import {validWorkBudget,admitSourceWork} from './work-budget.js';
 const check=(ok,msg)=>{if(!ok)throw new RangeError('HYDROS COMPLIANT CONTACT: '+msg);};
 const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 const vec=(x,n,l,h)=>Array.isArray(x)&&x.length===n&&Array.from(x).every(a=>num(a,l,h));
@@ -10,28 +11,28 @@ const refuse=reason=>({version:1,accepted:false,reason});
 /** All elastic rows use compressionRate=-J*v. Contacts are already closed;
  * separation, impacts, moving supports and geometry changes require another
  * interval contract. Tangential slip and normal reaction share one solve. */
-export function solveCompliantContactInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForce,contacts,springs=[]}={}){
+export function solveCompliantContactInterval(input={}){return solveInterval(input);}
+function solveInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForce,contacts,springs=[]}={},plan=null){
  const n=mass?.length;
  check(Number.isInteger(n)&&n>=1&&n<=32&&vec(mass,n,1e-3,1e7)&&vec(old,n,-1e5,1e5)&&vec(externalForce,n,-1e8,1e8)&&num(dt,1e-5,.05),'generalized interval');
  check(Array.isArray(contacts)&&contacts.length>=1&&contacts.length<=16&&Array.isArray(springs)&&springs.length<=32,'topology');
  const ids=new Set(),identity=c=>{check(typeof c?.id==='string'&&c.id.length>0&&c.id.length<=64&&!ids.has(c.id),'identity');ids.add(c.id);};
  const elastic=c=>{check(num(c.stiffnessNpm,1,1e8)&&num(c.dampingNspm,0,1e7)&&num(c.minCompressionM,-10,10)&&num(c.maxCompressionM,c.minCompressionM,10)&&num(c.compressionM,c.minCompressionM,c.maxCompressionM),'elastic domain');return {...c,k:c.stiffnessNpm,d:c.dampingNspm,c0:c.compressionM};};
- const tires=Array.from(contacts,c=>{identity(c);const t=elastic({...c,minCompressionM:0});check(t.c0>0&&num(t.maxNormalN,0,1e9)&&num(t.friction,0,10)&&num(t.slipStiffnessNsPerM,1,1e7)&&num(t.lateralStiffnessNsPerM,1,1e7),'contact domain');const j=buildContactJacobian(t);check(j.rows[0].length===n&&j.rows[0].some(x=>x!==0),'normal row');return {...t,frame:j.frame,rows:j.rows,row:j.rows[0]};});
+ const tires=Array.from(contacts,(c,i)=>{identity(c);const t=elastic({...c,minCompressionM:plan?-10:0});check((plan?t.d===0:t.c0>0)&&num(t.maxNormalN,0,1e9)&&num(t.friction,0,10)&&num(t.slipStiffnessNsPerM,1,1e7)&&num(t.lateralStiffnessNsPerM,1,1e7),'contact domain');const j=buildContactJacobian(t);check(j.rows[0].length===n&&j.rows[0].some(x=>x!==0),'normal row');if(plan){j.rows[0]=plan[i].row;return {...t,frame:j.frame,rows:j.rows,row:j.rows[0],bias:plan[i].bias,coef:plan[i].coef};}return {...t,frame:j.frame,rows:j.rows,row:j.rows[0]};});
  const links=Array.from(springs,c=>{identity(c);check(vec(c.row,n,-1e3,1e3)&&c.row.some(x=>x!==0),'spring row');return {...elastic(c),row:c.row.slice()};});
  const elements=[...tires,...links],D=mass.map(m=>2*m/dt),A=mass.map((_,i)=>mass.map((_,j)=>i===j?D[i]:0)),base=old.map((v,i)=>D[i]*v+externalForce[i]);
- for(const e of elements){e.coef=e.k*dt/2+e.d;for(let i=0;i<n;i++){base[i]+=e.row[i]*e.k*e.c0;for(let j=0;j<n;j++)A[i][j]+=e.coef*e.row[i]*e.row[j];}}
+ for(const e of elements){e.coef??=e.k*dt/2+e.d;e.bias??=e.k*e.c0;for(let i=0;i<n;i++){base[i]+=e.row[i]*e.bias;for(let j=0;j<n;j++)A[i][j]+=e.coef*e.row[i]*e.row[j];}}
  // Eliminate the linear normal/suspension block once. Reuse its response to
  // each tangent direction; the remaining nonlinear iteration is local.
- const free=solveSmallLinear(A,base);if(!free)return refuse('singular-elastic-block');
- const tangentRows=tires.flatMap(t=>t.rows.slice(1)),responses=tangentRows.map(row=>solveSmallLinear(A,row));
- if(responses.some(r=>!r))return refuse('singular-tangent-response');
- const force=(t,q)=>{const vn=dot(t.row,q),longSlip=dot(t.rows[1],q),lateralSlip=dot(t.rows[2],q),normalN=t.k*t.c0-t.coef*vn,limitN=t.friction*Math.max(0,normalN),long=-t.slipStiffnessNsPerM*longSlip,lat=-t.lateralStiffnessNsPerM*lateralSlip,length=Math.hypot(long,lat),scale=length>limitN?limitN/length:1;return {normalN,longitudinalN:long*scale,lateralN:lat*scale,normalMps:vn,longitudinalSlipMps:longSlip,lateralSlipMps:lateralSlip,limitN};};
+ const tangentRows=tires.flatMap(t=>t.rows.slice(1)),solved=solveSmallLinearMany(A,[base,...tangentRows]);if(!solved)return refuse('singular-elastic-block');
+ const [free,...responses]=solved;
+ const force=(t,q)=>{const vn=dot(t.row,q),longSlip=dot(t.rows[1],q),lateralSlip=dot(t.rows[2],q),normalN=t.bias-t.coef*vn,limitN=t.friction*Math.max(0,normalN),long=-t.slipStiffnessNsPerM*longSlip,lat=-t.lateralStiffnessNsPerM*lateralSlip,length=Math.hypot(long,lat),scale=length>limitN?limitN/length:1;return {normalN,longitudinalN:long*scale,lateralN:lat*scale,normalMps:vn,longitudinalSlipMps:longSlip,lateralSlipMps:lateralSlip,limitN};};
  let q=free.slice(),receipts,iterations=0,residual,forceScale;
  for(;iterations<64;iterations++){
   receipts=tires.map(t=>force(t,q));
   const tangent=receipts.flatMap(r=>[r.longitudinalN,r.lateralN]),target=free.map((v,i)=>responses.reduce((s,r,j)=>s+r[i]*tangent[j],v));
   residual=q.map((v,i)=>dot(A[i],q)-base[i]-tangentRows.reduce((s,row,j)=>s+row[i]*tangent[j],0));
-  forceScale=mass.map((_,i)=>Math.max(1,Math.abs(externalForce[i]),...elements.map(e=>Math.abs(e.row[i]*(e.k*e.c0-e.coef*dot(e.row,q)))),...tangentRows.map((row,j)=>Math.abs(row[i]*tangent[j]))));
+  forceScale=mass.map((_,i)=>Math.max(1,Math.abs(externalForce[i]),...elements.map(e=>Math.abs(e.row[i]*(e.bias-e.coef*dot(e.row,q)))),...tangentRows.map((row,j)=>Math.abs(row[i]*tangent[j]))));
   if(residual.every((r,i)=>Math.abs(r)<=1e-9*forceScale[i]))break;
   if(!target.every(v=>num(v,-1e5,1e5)))return refuse('velocity-envelope');
   q=target;
@@ -39,13 +40,13 @@ export function solveCompliantContactInterval({durationS:dt,massDiagonal:mass,ve
  if(iterations===64)return refuse('contact-residual');
  const next=q.map((v,i)=>2*v-old[i]),displacement=q.map(v=>v*dt);
  if(!vec(next,n,-1e5,1e5))return refuse('velocity-envelope');
- const elasticResults=elements.map(e=>{const speed=dot(e.row,q),compressionM=e.c0-speed*dt,forceN=e.k*(e.c0+compressionM)/2-e.d*speed;return {id:e.id,compressionM,forceN,deltaElasticJ:.5*e.k*(compressionM-e.c0)*(compressionM+e.c0),dampingLossJ:e.d*speed*speed*dt};});
- if(elasticResults.some((r,i)=>!num(r.compressionM,elements[i].minCompressionM,elements[i].maxCompressionM)))return refuse('elastic-envelope');
- if(receipts.some((r,i)=>{const t=tires[i],end=elasticResults[i].compressionM,firstN=t.k*t.c0-t.d*dot(t.row,old),lastN=t.k*end-t.d*dot(t.row,next);return !num(r.normalN,0,t.maxNormalN)||!num(firstN,0,t.maxNormalN)||!num(lastN,0,t.maxNormalN)||end<=0||Math.hypot(r.longitudinalN,r.lateralN)>r.limitN+1e-8;}))return refuse('contact-envelope');
+ const elasticResults=elements.map((e,i)=>{const speed=dot(e.row,q),compressionM=e.c0-speed*dt,unilateral=plan&&i<tires.length,a=unilateral?Math.max(0,e.c0):e.c0,b=unilateral?Math.max(0,compressionM):compressionM,forceN=unilateral?e.bias-e.coef*speed:e.k*(e.c0+compressionM)/2-e.d*speed;return {id:e.id,compressionM,forceN,deltaElasticJ:.5*e.k*(b-a)*(b+a),dampingLossJ:e.d*speed*speed*dt};});
+ if(elasticResults.some((r,i)=>(!plan||i>=tires.length)&&!num(r.compressionM,elements[i].minCompressionM,elements[i].maxCompressionM)))return refuse('elastic-envelope');
+ if(!plan&&receipts.some((r,i)=>{const t=tires[i],end=elasticResults[i].compressionM,firstN=t.k*t.c0-t.d*dot(t.row,old),lastN=t.k*end-t.d*dot(t.row,next);return !num(r.normalN,0,t.maxNormalN)||!num(firstN,0,t.maxNormalN)||!num(lastN,0,t.maxNormalN)||end<=0||Math.hypot(r.longitudinalN,r.lateralN)>r.limitN+1e-8;}))return refuse('contact-envelope');
  const wheelReceipts=receipts.map((r,i)=>{const t=tires[i],components=[r.normalN,r.longitudinalN,r.lateralN],axes=[t.frame.normal,t.frame.forward,t.frame.lateral];return {...r,id:t.id,compressionM:elasticResults[i].compressionM,forceN:[0,1,2].map(j=>axes.reduce((s,a,k)=>s+a[j]*components[k],0)),slipLossJ:-(r.longitudinalN*r.longitudinalSlipMps+r.lateralN*r.lateralSlipMps)*dt};});
  const externalWorkByCoordinateJ=externalForce.map((f,i)=>f*displacement[i]),externalWorkJ=externalWorkByCoordinateJ.reduce((s,x)=>s+x,0),deltaKineticJ=mass.reduce((s,m,i)=>s+.5*m*(next[i]-old[i])*(next[i]+old[i]),0),deltaElasticJ=elasticResults.reduce((s,r)=>s+r.deltaElasticJ,0),dampingLossJ=elasticResults.reduce((s,r)=>s+r.dampingLossJ,0),slipLossJ=wheelReceipts.reduce((s,r)=>s+r.slipLossJ,0),residualJ=externalWorkJ-deltaKineticJ-deltaElasticJ-dampingLossJ-slipLossJ;
- if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,externalWorkByCoordinateJ.reduce((s,x)=>s+Math.abs(x),0),Math.abs(deltaKineticJ),Math.abs(deltaElasticJ),dampingLossJ,slipLossJ)||wheelReceipts.some(r=>r.slipLossJ< -1e-10))return refuse('energy-residual');
- return {version:1,accepted:true,velocity:next,displacement,contacts:wheelReceipts,springs:elasticResults.slice(tires.length),iterations:iterations+1,linearSolves:1+responses.length,maxForceResidual:Math.max(...residual.map(Math.abs)),externalWorkByCoordinateJ,externalWorkJ,deltaKineticJ,deltaElasticJ,dampingLossJ,slipLossJ,residualJ};
+ if(!Number.isFinite(residualJ)||(!plan&&Math.abs(residualJ)>1e-7*Math.max(1,externalWorkByCoordinateJ.reduce((s,x)=>s+Math.abs(x),0),Math.abs(deltaKineticJ),Math.abs(deltaElasticJ),dampingLossJ,slipLossJ))||wheelReceipts.some(r=>r.slipLossJ< -1e-10))return refuse('energy-residual');
+ return {version:1,accepted:true,velocity:next,displacement,contacts:wheelReceipts,springs:elasticResults.slice(tires.length),iterations:iterations+1,linearSolves:1+responses.length,matrixEliminations:1,maxForceResidual:Math.max(...residual.map(Math.abs)),externalWorkByCoordinateJ,externalWorkJ,deltaKineticJ,deltaElasticJ,dampingLossJ,slipLossJ,residualJ};
 }
 
 /** Compile the existing four-wheel small-angle INERTIA/TRANSMISSIO coordinates
@@ -74,4 +75,58 @@ export function buildAffineVehicleContactSystem({planar:p,vertical:v,contactLeve
   springs.push({id:w.id+':suspension',row,compressionM:a.freeLengthM-radiusM+s.wheels[i].heightM-s.heightM-w.longM*s.longSlope-w.crossM*s.crossSlope,stiffnessNpm:a.suspensionStiffnessNpm,dampingNspm:v.dampingNspm[i],minCompressionM:-v.maxExtensionM[i],maxCompressionM:a.maxSuspensionCompressionM});
  }
  return {version:1,coordinateNames,durationS:p.durationS,massDiagonal,velocity,externalForce,contacts,springs};
+}
+
+// Positive-part spring potential. Its discrete gradient is valid on either
+// side of zero and through a loss/recontact interval. No impact impulse.
+function unilateralPlan(c0,c1,k,dt){
+ const bias=k*Math.max(0,c0);
+ if(c0>=0&&c1>=0)return {bias,coef:k*dt/2,mean:k*(c0+c1)/2};
+ if(c0<=0&&c1<=0)return {bias,coef:0,mean:0};
+ const fraction=Math.max(c0,c1)/Math.abs(c1-c0);
+ return c0<=0?{bias,coef:k*dt/2*fraction*fraction,mean:k*c1*fraction/2}:{bias,coef:k*dt*fraction*(1-fraction/2),mean:k*c0*fraction/2};
+}
+/** Pure interval on evolving, stationary geometry. observeContacts(dq)
+ * supplies continuous signed compressions and instantaneous frame columns.
+ * dq is relative to the same prestate, not an accumulated world update. */
+export function solveEvolvingContactInterval({system,observeContacts,maxNormalCorrection=.1,maxGeometryIterations=20,source}={}){
+ const {durationS:dt,massDiagonal:mass,velocity,contacts}=system??{},n=mass?.length;
+ check(Number.isInteger(n)&&n>=1&&n<=32&&vec(velocity,n,-1e5,1e5)&&num(dt,1e-5,.05)&&Array.isArray(contacts)&&contacts.length>=1&&contacts.length<=16&&typeof observeContacts==='function'&&num(maxNormalCorrection,0,.5)&&Number.isInteger(maxGeometryIterations)&&maxGeometryIterations>=1&&maxGeometryIterations<=32,'evolving interval');
+ const motorIndices=source===undefined?[]:contacts.map(c=>c.spinIndex);
+ if(source!==undefined)check(validWorkBudget(source?.budget)&&num(source.maxMotorPowerW,0,1e10)&&motorIndices.every(i=>Number.isInteger(i)&&i>=0&&i<n)&&new Set(motorIndices).size===motorIndices.length,'source account or spin identity');
+ const sample=d=>{const observed=observeContacts(d.slice());if(observed===null)return null;check(Array.isArray(observed)&&observed.length===contacts.length&&Array.from(observed).every((c,i)=>c?.id===contacts[i].id&&num(c.compressionM,-10,10)),'geometry observation');return observed;};
+ const start=sample(Array(n).fill(0));if(!start)return refuse('geometry-domain');
+ check(contacts.every((c,i)=>c.dampingNspm===0&&Math.abs(c.compressionM-start[i].compressionM)<=1e-10),'continuous compression prestate or tire damping');
+ if(contacts.some((c,i)=>start[i].compressionM>c.maxCompressionM||c.stiffnessNpm*Math.max(0,start[i].compressionM)>c.maxNormalN))return refuse('contact-envelope');
+ let guess=velocity.map(v=>v*dt),linearSolves=0,matrixEliminations=0;
+ for(let iteration=1;iteration<=maxGeometryIterations;iteration++){
+  const middle=sample(guess.map(x=>x/2)),end=sample(guess);if(!middle||!end)return refuse('geometry-domain');
+  // Correct the midpoint normal covector by the smallest Euclidean change
+  // in the supplied SI coordinate convention to close actual compression work.
+  const plans=[],trialContacts=[];
+  for(let i=0;i<contacts.length;i++){
+   const c=contacts[i],g=middle[i],c0=start[i].compressionM,c1=end[i].compressionM,j=buildContactJacobian({...c,normal:g.normal,heading:g.heading,pointColumns:g.pointColumns});
+   const row=j.rows[0],direction=guess.map((x,k)=>g.pointColumns[k].some(v=>v!==0)?x:0),norm2=dot(direction,direction),defect=c0-c1-dot(row,guess),correction=norm2>1e-24?direction.map(x=>x*defect/norm2):direction.map(()=>0),correctionNorm=Math.hypot(...correction);
+   if(correctionNorm>maxNormalCorrection||Math.abs(defect-dot(correction,guess))>1e-10)return refuse('geometry-gradient');
+   const p=unilateralPlan(c0,c1,c.stiffnessNpm,dt);plans.push({...p,row:row.map((x,k)=>x+correction[k]),correctionNorm});trialContacts.push({...c,normal:g.normal,heading:g.heading,pointColumns:g.pointColumns,compressionM:c0});
+  }
+  const r=solveInterval({...system,contacts:trialContacts},plans);if(!r.accepted)return r;
+  linearSolves+=r.linearSolves;matrixEliminations+=r.matrixEliminations;
+  const actual=sample(r.displacement);if(!actual)return refuse('geometry-domain');
+  const compressionError=Math.max(...actual.map((c,i)=>Math.abs(c.compressionM-r.contacts[i].compressionM))),positionError=Math.max(...guess.map((x,i)=>Math.abs(x-r.displacement[i])));
+  const forces=actual.map((c,i)=>unilateralPlan(start[i].compressionM,c.compressionM,contacts[i].stiffnessNpm,dt).mean);
+  const forceError=Math.max(...forces.map((f,i)=>Math.abs(f-r.contacts[i].normalN)));
+  if(compressionError<=1e-10&&positionError<=1e-9&&forceError<=1e-5){
+   if(actual.some((c,i)=>{const t=contacts[i],f=r.contacts[i];return !num(c.compressionM,-10,t.maxCompressionM)||Math.max(0,c.compressionM)*t.stiffnessNpm>t.maxNormalN||!num(f.normalN,0,t.maxNormalN)||Math.hypot(f.longitudinalN,f.lateralN)>f.limitN+1e-8;})||middle.some((c,i)=>c.compressionM>contacts[i].maxCompressionM||Math.max(0,c.compressionM)*contacts[i].stiffnessNpm>contacts[i].maxNormalN))return refuse('contact-envelope');
+   let deltaElasticJ=r.deltaElasticJ;
+   const receipts=r.contacts.map((f,i)=>{const a=Math.max(0,f.compressionM),b=Math.max(0,actual[i].compressionM);deltaElasticJ+=.5*contacts[i].stiffnessNpm*(b-a)*(b+a);const before=start[i].compressionM>0,after=actual[i].compressionM>0;return {...f,compressionM:actual[i].compressionM,normalRow:plans[i].row,normalRowCorrection:plans[i].correctionNorm,contactBefore:before,contactAfter:after,transition:before===after?'none':after?'recontact':'separation'};});
+   const residualJ=r.externalWorkJ-r.deltaKineticJ-deltaElasticJ-r.dampingLossJ-r.slipLossJ;
+   if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,r.externalWorkByCoordinateJ.reduce((s,x)=>s+Math.abs(x),0),Math.abs(r.deltaKineticJ),Math.abs(deltaElasticJ),r.dampingLossJ,r.slipLossJ))return refuse('energy-residual');
+   let funding={};
+   if(source!==undefined){const motorWorkJ=motorIndices.reduce((sum,i)=>sum+r.externalWorkByCoordinateJ[i],0),budget={...source.budget},debit=admitSourceWork(budget,motorWorkJ,dt,source.maxMotorPowerW);if(!debit.accepted)return refuse(debit.reason);funding={...debit,budget,motorWorkJ,otherExternalWorkJ:r.externalWorkJ-motorWorkJ};}
+   return {...r,...funding,contacts:receipts,deltaElasticJ,residualJ,geometryIterations:iteration,linearSolves,matrixEliminations,maxCompressionResidualM:compressionError,maxNormalForceResidualN:forceError};
+  }
+  guess=r.displacement;
+ }
+ return refuse('geometry-residual');
 }
