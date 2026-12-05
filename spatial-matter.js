@@ -17,6 +17,12 @@ const L=Object.freeze({materials:64,slots:2048,actors:128,transactions:2048,maxG
 export const SPATIAL_LIMITS=L;
 function totals(s){return s.materials.map((_,i)=>sum(s.slots.map(x=>sum(x.grams[i]))));}
 function columnVolume(solid,liquid,porosity){const matrix=solid/(1-porosity),pore=matrix-solid;return matrix+Math.max(0,liquid-pore);}
+// Local observation of the same reduced column geometry, without a domain audit.
+export function observeColumnGeometry({solidM3,liquidM3,porosity,areaM2}={}){
+ req(num(solidM3,0,1e6)&&num(liquidM3,0,1e6)&&num(porosity,0,.9)&&num(areaM2,1e-6,1e6),'column geometry');
+ const volumeM3=columnVolume(solidM3,liquidM3,porosity),poreM3=solidM3/(1-porosity)-solidM3;
+ return {volumeM3,heightM:volumeM3/areaM2,saturation:poreM3?Math.min(1,liquidM3/poreM3):null,excessLiquidM3:Math.max(0,liquidM3-poreM3)};
+}
 function props(s,x){
  let solid=0,liquid=0,mass=0,cp=0,unknown=false;
  for(let i=0;i<s.materials.length;i++){const m=s.materials[i],g=x.grams[i];mass+=sum(g);solid+=g[0]/1000/m.density;liquid+=g[1]/1000/m.density;if(sum(g)&&m.heatCapacity===null)unknown=true;else cp+=sum(g)/1000*(m.heatCapacity??0);}

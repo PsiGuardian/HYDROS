@@ -145,3 +145,21 @@ export function evaluateRollingForce(input={}){
  const result=rollingCore(input,{distanceM:(initialSpeedMps+end)*used/2,speedMps:end,direction,initialSpeedMps,durationS:used,accelerationMps2:a,requestedEffortN});
  return {...result,requestedEffortN,stopped:stop,remainingS:durationS-used};
 }
+
+/** Conservative validity screen for the existing fixed-plane rolling model.
+ * Samples are actual patch intersections supplied by the geometry/material ports.
+ * It does not fit a plane, invent suspension travel, or alter mechanical state. */
+export function screenPlanarWheelSupport({patches,maxDeviationM,maxCells=256}={}){
+ check(Array.isArray(patches)&&patches.length===4&&finite(maxDeviationM)&&maxDeviationM>=0&&Number.isInteger(maxCells)&&maxCells>0&&maxCells<=4096,'support observation');
+ let cells=0,maxObservedDeviationM=0;
+ const wheels=Array.from(patches,p=>{
+  check(p&&finite(p.referenceHeightM)&&positive(p.areaM2)&&Array.isArray(p.cells)&&p.cells.length>0&&(cells+=p.cells.length)<=maxCells,'support cells');
+  let area=0,weighted=0,minDeviationM=Infinity,maxDeviationM=-Infinity;
+  for(const c of p.cells){check(c&&finite(c.heightM)&&positive(c.areaM2)&&c.areaM2<=p.areaM2+1e-12,'support sample');const d=c.heightM-p.referenceHeightM;area+=c.areaM2;weighted+=d*c.areaM2;minDeviationM=Math.min(minDeviationM,d);maxDeviationM=Math.max(maxDeviationM,d);}
+  check(Math.abs(area-p.areaM2)<=1e-9*Math.max(1e-6,p.areaM2),'support area conservation');
+  maxObservedDeviationM=Math.max(maxObservedDeviationM,Math.abs(minDeviationM),Math.abs(maxDeviationM));
+  return {areaM2:area,minDeviationM,maxDeviationM,meanDeviationM:weighted/area,reliefM:maxDeviationM-minDeviationM};
+ });
+ const accepted=maxObservedDeviationM<=maxDeviationM;
+ return {schemaVersion:1,accepted,reason:accepted?null:'fixed-plane-invalid',maxObservedDeviationM,maxDeviationM,cells,wheels,model:'fixed-plane model admission only; no suspension or new gravity work'};
+}

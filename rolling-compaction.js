@@ -109,10 +109,11 @@ export function planRollingPasses(input={}){
  }
  for(const [key,row] of prior)close(key,row);
  check(open.length<=MAX_OPEN_ROLLING_CONTACTS&&new Set(open.map(r=>`${r.i}:${r.j}`)).size===open.length,'open contact bound');
+ check(Number.isSafeInteger(pendingBeforeUJ+lossUJ),'pending plus loss bound');
  const pendingAfterUJ=open.reduce((s,r)=>s+r.workUJ,0),releasedUJ=pendingBeforeUJ+allocatedUJ-pendingAfterUJ;
  check(Number.isSafeInteger(releasedUJ)&&releasedUJ>=0&&Number.isSafeInteger(pendingAfterUJ),'released work');
  const {changes,spentUJ,reads,queries,atEnvelope,unfunded}=compactContacts(closed,input.readColumn,compileColumnCompaction(input));
  const otherLossUJ=lossUJ+pendingBeforeUJ-pendingAfterUJ-spentUJ;
- check(Number.isSafeInteger(otherLossUJ)&&otherLossUJ>=0&&spentUJ<=releasedUJ,'pass partition ledger');
+ check(Number.isSafeInteger(otherLossUJ)&&otherLossUJ>=0&&Number.isSafeInteger(spentUJ)&&spentUJ<=releasedUJ,'pass partition ledger');
  return {version:2,changes,rollingLossUJ:lossUJ,allocatedUJ,compactionUJ:spentUJ,otherLossUJ,pendingBeforeUJ,pendingAfterUJ,passState:{version:1,direction:motion.direction,pendingUJ:pendingAfterUJ,contacts:open},subMicrojouleLossJ,contacts:seen,cells:cells.size,closedCells:closed.size,reads,queries,atEnvelope,unfunded};
 }
