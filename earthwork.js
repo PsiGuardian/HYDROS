@@ -41,3 +41,12 @@ export function estimateEarthwork({stations,offsets,terrain,grade}={}){
  }
  return {cutM3,fillM3,netImportM3:fillM3-cutM3,maxCutM,maxFillM,maxLongitudinalGrade,areaM2:(stations.at(-1)-stations[0])*(offsets.at(-1)-offsets[0]),model:'piecewise linear sampled strip; geometric volumes only'};
 }
+
+// Preliminary dry-soil mass budget. No material transfer or compaction command.
+export function budgetEarthworkMass({cutM3,fillM3,cutDryDensityKgM3,fillDryDensityKgM3,recoveryFraction,availableStockKg=0}={}){
+ const nonnegative=x=>finite(x)&&x>=0;
+ requireValue([cutM3,fillM3,availableStockKg].every(x=>Number.isFinite(x)&&x>=0&&x<=1e12)&&nonnegative(cutDryDensityKgM3)&&cutDryDensityKgM3>0&&nonnegative(fillDryDensityKgM3)&&fillDryDensityKgM3>0&&Number.isFinite(recoveryFraction)&&recoveryFraction>=0&&recoveryFraction<=1,'dry mass budget');
+ const excavatedKg=cutM3*cutDryDensityKgM3,requiredKg=fillM3*fillDryDensityKgM3,reusableKg=excavatedKg*recoveryFraction,rejectedKg=excavatedKg-reusableKg;
+ const reusedKg=Math.min(reusableKg,requiredKg),stockUsedKg=Math.min(availableStockKg,requiredKg-reusedKg),importKg=requiredKg-reusedKg-stockUsedKg;
+ return {excavatedKg,requiredKg,reusableKg,rejectedKg,reusedKg,stockUsedKg,importKg,remainingStockKg:availableStockKg-stockUsedKg,surplusKg:reusableKg-reusedKg,model:'dry mass design budget; no actual transfer'};
+}

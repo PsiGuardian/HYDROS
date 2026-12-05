@@ -106,6 +106,13 @@ export const manifest=deepFreeze({
   ],
   "capabilities": [
     {
+      "id": "earthwork.budgetEarthworkMass",
+      "module": "earthwork.js",
+      "symbol": "budgetEarthworkMass",
+      "kind": "query",
+      "dependencies": []
+    },
+    {
       "id": "earthwork.designGrade",
       "module": "earthwork.js",
       "symbol": "designGrade",
