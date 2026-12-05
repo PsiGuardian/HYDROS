@@ -1,4 +1,5 @@
 // TRANSMISSIO: reduced straight longitudinal wheel dynamics. No world or clock.
+import {solveSmallLinear} from "./numeric-kernel.js";
 import {validWorkBudget,debitWorkBudget} from "./work-budget.js";
 const check=(ok,msg)=>{if(!ok)throw new RangeError('HYDROS TRANSMISSION: '+msg);};
 const n=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
@@ -38,7 +39,8 @@ function wheelAt(w,v,dt,torque=w.drive){
 // Open groups bypass this solve completely. A clipped monotone scalar law
 // closes the two wheel equations and the clutch constitutive relation.
 function coupledWheels(rows,differentials,v,dt){
- const result=rows.map(w=>wheelAt(w,v,dt));let lossJ=0,clutchSolves=0;
+ const speed=i=>Array.isArray(v)?v[i]:v;
+ const result=rows.map((w,i)=>wheelAt(w,speed(i),dt));let lossJ=0,clutchSolves=0;
  for(const {i,j,cap,coupling} of differentials){
   let a=result[i],b=result[j],t=0,lo=-cap,hi=cap,converged=false;
   for(let k=0;k<32;k++){
@@ -48,7 +50,7 @@ function coupledWheels(rows,differentials,v,dt){
    if(res>0)hi=t;else lo=t;
    const next=t-res/(1+(Math.abs(target)<cap?coupling*(a.torqueSlope+b.torqueSlope):0));
    t=next>=lo&&next<=hi&&next!==t?next:(lo+hi)/2;
-   a=wheelAt(rows[i],v,dt,rows[i].drive-t);b=wheelAt(rows[j],v,dt,rows[j].drive+t);
+   a=wheelAt(rows[i],speed(i),dt,rows[i].drive-t);b=wheelAt(rows[j],speed(j),dt,rows[j].drive+t);
   }
   if(!converged)return null;
   const loss=t*(a.u-b.u)*dt;if(loss<0)return null;
@@ -91,7 +93,78 @@ export function stepTransmission(input={}){
  const sum=k=>wheels.reduce((s,w)=>s+w[k],0),motorWorkJ=sum('motorWorkJ'),brakeLossJ=sum('brakeLossJ'),slipLossJ=sum('slipLossJ'),deltaSpinJ=sum('deltaSpinJ'),deltaTranslationJ=.5*massKg*(speedMps-state.speedMps)*(speedMps+state.speedMps),externalWorkJ=externalForceN*v*dt;
  const residualJ=motorWorkJ+externalWorkJ-brakeLossJ-slipLossJ-differentialLossJ-deltaSpinJ-deltaTranslationJ;
  if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,Math.abs(motorWorkJ),Math.abs(externalWorkJ),brakeLossJ,slipLossJ,differentialLossJ,Math.abs(deltaSpinJ),Math.abs(deltaTranslationJ)))return refuse('energy-residual');
- let sourceWorkUJ=0,roundingUJ=0;
- if(budget){if(motorWorkJ<0)return refuse('reverse-source-work');if(motorWorkJ/dt>input.maxMotorPowerW)return refuse('motor-power');sourceWorkUJ=Math.ceil(motorWorkJ*1e6);if(!debitWorkBudget(budget,sourceWorkUJ))return refuse('insufficient-work');roundingUJ=sourceWorkUJ-motorWorkJ*1e6;}
- return {version:1,accepted:true,state:{mode,speedMps,angularRadS:wheels.map(w=>w.angularRadS),...(budget?{budget}:{})},sourceWorkUJ,roundingUJ,distanceM:v*dt,wheels,solves:captured?0:solves+1,parkingCaptured:captured,clutchSolves,differentialLossJ,motorWorkJ,brakeLossJ,slipLossJ,deltaSpinJ,deltaTranslationJ,externalWorkJ,residualJ};
+ const debit=admitSourceWork(budget,motorWorkJ,dt,input.maxMotorPowerW);if(!debit.accepted)return refuse(debit.reason);
+ return {version:1,accepted:true,state:{mode,speedMps,angularRadS:wheels.map(w=>w.angularRadS),...(budget?{budget}:{})},...debit,distanceM:v*dt,wheels,solves:captured?0:solves+1,parkingCaptured:captured,clutchSolves,differentialLossJ,motorWorkJ,brakeLossJ,slipLossJ,deltaSpinJ,deltaTranslationJ,externalWorkJ,residualJ};
+}
+
+function admitSourceWork(budget,motorWorkJ,dt,maxMotorPowerW){
+ const refuse=reason=>({accepted:false,reason}); let sourceWorkUJ=0,roundingUJ=0;
+ if(budget){if(motorWorkJ<0)return refuse('reverse-source-work');if(motorWorkJ/dt>maxMotorPowerW)return refuse('motor-power');sourceWorkUJ=Math.ceil(motorWorkJ*1e6);if(!debitWorkBudget(budget,sourceWorkUJ))return refuse('insufficient-work');roundingUJ=sourceWorkUJ-motorWorkJ*1e6;}
+ return {accepted:true,sourceWorkUJ,roundingUJ};
+}
+
+/** Straight or curved planar motion, with independent wheel spin. All vectors
+ * use the chassis frame at interval start: +x cross, +z forward, positive yaw
+ * rotates forward toward +x. The midpoint orientation is part of the solve.
+ * Suspension, terrain and steering actuator dynamics are not inferred. */
+export function stepPlanarTransmission(input={}){
+ const {rows,dt,massKg,externalForceN,mode,state,differentials}=prepare(input);
+ const refuse=reason=>({version:1,accepted:false,reason});
+ const inertia=input.yawInertiaKgM2,lat=state.lateralMps,yaw=state.yawRateRadS;
+ check(n(inertia,.01,1e9)&&n(lat,-300,300)&&n(yaw,-30,30)&&externalForceN===0,'planar state or force');
+ const capture=input.parkingCaptureSpeedMps??0;check(n(capture,0,.05),'parking capture speed');
+ for(const w of rows)check(n(w.crossM,-100,100)&&n(w.longM,-100,100)&&n(w.steerRad,-.8,.8)&&n(w.lateralStiffnessNsPerM,1,1e7),'planar wheel');
+ const budget=state.budget===undefined?null:{...state.budget};
+ if(budget)check(validWorkBudget(budget)&&n(input.maxMotorPowerW,0,1e10),'motor budget');
+ if(mode!==state.mode&&(lat!==0||yaw!==0||state.speedMps!==0||rows.some(w=>w.omega!==0)))return refuse('engagement-requires-rest');
+ const old=[lat,state.speedMps,yaw],mass=[massKg,massKg,inertia];
+ const span=Math.max(...rows.map(w=>Math.hypot(w.crossM,w.longM)));
+ // Bound the relaxation rate of the admitted reduced model. It is an accuracy
+ // guard, not a continuous impact or nonlinear convergence certificate.
+ const rate=rows.reduce((s,w)=>s+(w.cap>0?Math.max(w.slipStiffnessNsPerM,w.lateralStiffnessNsPerM)*(1/massKg+(w.crossM**2+w.longM**2)/inertia):0),0)+Math.max(...rows.map(w=>w.cap>0?w.slipStiffnessNsPerM*w.radiusM**2/w.inertiaKgM2:0))+Math.max(0,...differentials.map(d=>d.coupling*(1/rows[d.i].inertiaKgM2+1/rows[d.j].inertiaKgM2)));
+ if(dt*rate>1||Math.abs(yaw)*dt>.05)return refuse('planar-phase-envelope');
+ const geometry=q=>{const h=q[2]*dt/2,c=Math.cos(h),s=Math.sin(h);return rows.map(w=>{const x=c*w.crossM+s*w.longM,z=-s*w.crossM+c*w.longM,t=h+w.steerRad,tx=Math.sin(t),tz=Math.cos(t),vx=q[0]+q[2]*z,vz=q[1]-q[2]*x;return {x,z,tx,tz,long:vx*tx+vz*tz,cross:vx*tz-vz*tx};});};
+ let q=old.slice(),result,geo,forces,lossJ=0,clutchSolves=0,solves=0,captured=false;
+ // A low-speed parked capture allocates a bounded dissipative wrench, without
+ // snapping any velocity or erasing yaw energy. Wheels must be locked first.
+ if(capture>0&&Math.hypot(lat,state.speedMps)+Math.abs(yaw)*span<=capture&&old.some(x=>x!==0)&&input.driveTorqueNm===0&&rows.every(w=>w.omega===0)){
+  const mid=old.map(x=>x/2),g=geometry(mid),columns=g.flatMap(a=>[[1,0,a.z],[0,1,-a.x]]),A=mass.map((_,i)=>mass.map((_,j)=>columns.reduce((v,a)=>v+a[i]*a[j],0))),lambda=solveSmallLinear(A,old.map((x,i)=>-mass[i]*x/dt));
+  if(lambda){const trial=g.map((a,i)=>{const fx=lambda[0]+lambda[2]*a.z,fz=lambda[1]-lambda[2]*a.x,long=fx*a.tx+fz*a.tz,cross=fx*a.tz-fz*a.tx;return {fx,fz,long,cross,slip:-a.long,brake:-rows[i].radiusM*long};});
+   if(trial.every((f,i)=>Math.hypot(f.fx,f.fz)<=rows[i].cap&&Math.abs(f.brake)<=rows[i].brake&&f.long*f.slip-f.cross*g[i].cross>=0)){
+    captured=true;q=mid;geo=g;forces=trial;result=trial.map(f=>({u:0,omegaAfter:0,torque:0,brake:f.brake,force:f.long,slip:f.slip,residual:0}));
+   }
+  }
+ }
+ if(!captured){
+  // Lateral-priority reduced friction circle. The longitudinal solver uses
+  // the remaining radial capacity, never a second independent friction cap.
+  for(;solves<48;solves++){
+   geo=geometry(q);const lateral=geo.map((g,i)=>clip(-rows[i].lateralStiffnessNsPerM*g.cross,-rows[i].cap,rows[i].cap));
+   const local=rows.map((w,i)=>({...w,cap:Math.sqrt(Math.max(0,(w.cap-Math.abs(lateral[i]))*(w.cap+Math.abs(lateral[i]))))}));
+   const coupled=coupledWheels(local,differentials,geo.map(g=>g.long),dt);if(!coupled)return refuse('differential-residual');({result,lossJ}=coupled);clutchSolves+=coupled.clutchSolves;
+   forces=result.map((r,i)=>({fx:r.force*geo[i].tx+lateral[i]*geo[i].tz,fz:r.force*geo[i].tz-lateral[i]*geo[i].tx,long:r.force,cross:lateral[i],slip:r.slip}));
+   const wrench=[0,0,0];for(let i=0;i<rows.length;i++){const f=forces[i];wrench[0]+=f.fx;wrench[1]+=f.fz;wrench[2]+=geo[i].z*f.fx-geo[i].x*f.fz;}
+   const residual=q.map((v,i)=>2*mass[i]*(v-old[i])/dt-wrench[i]);
+   if(residual.every((r,i)=>Math.abs(r)<=1e-10*Math.max(1,Math.abs(wrench[i]),rows.reduce((s,w)=>s+w.cap,0)*(i===2?Math.max(1,span):1))))break;
+   q=wrench.map((f,i)=>old[i]+dt*f/(2*mass[i]));
+  }
+  if(solves===48)return refuse('planar-residual');
+ }
+ const next=q.map((v,i)=>2*v-old[i]),dh=q[2]*dt,c=Math.cos(dh),s=Math.sin(dh);
+ if(!n(next[2],-30,30)||Math.abs(dh)>.05||!n(next[0],-300,300)||!n(next[1],-300,300)||result.some((r,i)=>!n(r.omegaAfter,-1e5,1e5)||Math.abs(r.residual)>1e-8*Math.max(1,Math.abs(r.torque),rows[i].brake,rows[i].cap*rows[i].radiusM)||r.brake*r.u< -1e-9||(rows[i].brake>0&&rows[i].omega*r.omegaAfter< -1e-10)))return refuse('wheel-envelope');
+ const wheels=rows.map((w,i)=>{const r=result[i],f=forces[i],g=geo[i];return {id:w.id,driveTorqueNm:r.torque,brakeTorqueNm:r.brake,forceN:f.long,lateralForceN:f.cross,forceXN:f.fx,forceZN:f.fz,slipMps:r.slip,lateralSlipMps:g.cross,angularRadS:r.omegaAfter,angleRad:r.u*dt,motorWorkJ:w.drive*r.u*dt,brakeLossJ:r.brake*r.u*dt,slipLossJ:(f.long*r.slip-f.cross*g.cross)*dt,deltaSpinJ:.5*w.inertiaKgM2*(r.omegaAfter-w.omega)*(r.omegaAfter+w.omega)};});
+ const sum=k=>wheels.reduce((v,w)=>v+w[k],0),motorWorkJ=sum('motorWorkJ'),brakeLossJ=sum('brakeLossJ'),slipLossJ=sum('slipLossJ'),deltaSpinJ=sum('deltaSpinJ'),deltaTranslationJ=.5*massKg*((next[0]-old[0])*(next[0]+old[0])+(next[1]-old[1])*(next[1]+old[1])),deltaYawJ=.5*inertia*(next[2]-yaw)*(next[2]+yaw),residualJ=motorWorkJ-brakeLossJ-slipLossJ-lossJ-deltaSpinJ-deltaTranslationJ-deltaYawJ;
+ if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,Math.abs(motorWorkJ),brakeLossJ,slipLossJ,lossJ,Math.abs(deltaSpinJ),Math.abs(deltaTranslationJ),Math.abs(deltaYawJ))||wheels.some((w,i)=>w.slipLossJ< -1e-10||Math.hypot(w.forceN,w.lateralForceN)>rows[i].cap+1e-8))return refuse('energy-or-friction-residual');
+ const debit=admitSourceWork(budget,motorWorkJ,dt,input.maxMotorPowerW);if(!debit.accepted)return refuse(debit.reason);
+ return {version:1,accepted:true,state:{mode,speedMps:s*next[0]+c*next[1],lateralMps:c*next[0]-s*next[1],yawRateRadS:next[2],angularRadS:wheels.map(w=>w.angularRadS),...(budget?{budget}:{})},...debit,dxM:q[0]*dt,dzM:q[1]*dt,dHeadingRad:dh,distanceM:Math.hypot(q[0],q[1])*dt,wheels,solves:captured?0:solves+1,clutchSolves,parkingCaptured:captured,motorWorkJ,brakeLossJ,slipLossJ,differentialLossJ:lossJ,deltaSpinJ,deltaTranslationJ,deltaYawJ,externalWorkJ:0,residualJ};
+}
+
+// Geometric Ackermann setpoint; steering actuation work and compliance are not modeled.
+export function evaluateAckermannSteering({wheelbaseM,frontTrackM,centerSteerRad}={}){
+ check(n(wheelbaseM,.01,100)&&n(frontTrackM,.01,100)&&n(centerSteerRad,-.6,.6),'steering geometry');
+ const curvature=Math.tan(centerSteerRad)/wheelbaseM;
+ check(Math.abs(curvature)*frontTrackM/2<1,'steering singularity');
+ const leftRad=Math.atan2(curvature*wheelbaseM,1-curvature*frontTrackM/2),rightRad=Math.atan2(curvature*wheelbaseM,1+curvature*frontTrackM/2);
+ check(Math.abs(leftRad)<=.8&&Math.abs(rightRad)<=.8,'steering angle envelope');
+ return {version:1,leftRad,rightRad,curvaturePerM:curvature};
 }
