@@ -9,11 +9,23 @@ const num=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 const vec=(x,n,l,h)=>Array.isArray(x)&&x.length===n&&Array.from(x).every(a=>num(a,l,h));
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
 const refuse=reason=>({version:1,accepted:false,reason});
+// Rank-aware minimum norm candidate; shared with static equilibrium.
+function minimumNormRows(rows,rhs,tolerance,relativeScale=false){
+ const m=rows[0].length,basis=[],values=[];
+ for(let i=0;i<rows.length;i++){
+  const row=rows[i],scale=Math.max(relativeScale?1e-300:1,Math.hypot(...row));let a=row.map(x=>x/scale),b=rhs[i]/scale;
+  for(let pass=0;pass<2;pass++)for(let j=0;j<basis.length;j++){const v=dot(a,basis[j]);a=a.map((x,k)=>x-v*basis[j][k]);b-=v*values[j];}
+  const length=Math.hypot(...a);if(length<=1e-10){if(Math.abs(b)>tolerance(i,scale))return null;continue;}
+  basis.push(a.map(x=>x/length));values.push(b/length);
+ }
+ return Array.from({length:m},(_,i)=>basis.reduce((sum,row,j)=>sum+row[i]*values[j],0));
+}
+
 /** All elastic rows use compressionRate=-J*v. Contacts are already closed;
  * separation, impacts, moving supports and geometry changes require another
  * interval contract. Tangential slip and normal reaction share one solve. */
 export function solveCompliantContactInterval(input={}){return solveInterval(input);}
-function solveInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForce,contacts,springs=[]}={},plan=null,brakeTorqueNm=null){
+function solveInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForce,contacts,springs=[]}={},plan=null,brakeTorqueNm=null,stickCapture=false){
  const n=mass?.length;
  check(Number.isInteger(n)&&n>=1&&n<=32&&vec(mass,n,1e-3,1e7)&&vec(old,n,-1e5,1e5)&&vec(externalForce,n,-1e8,1e8)&&num(dt,1e-5,.05),'generalized interval');
  check(Array.isArray(contacts)&&contacts.length>=1&&contacts.length<=16&&Array.isArray(springs)&&springs.length<=32,'topology');
@@ -28,9 +40,38 @@ function solveInterval({durationS:dt,massDiagonal:mass,velocity:old,externalForc
  const tangentRows=tires.flatMap(t=>t.rows.slice(1)),brakes=brakeTorqueNm?tires.map((t,i)=>({index:t.spinIndex,cap:brakeTorqueNm[i]})).filter(b=>b.cap>0):[];
  const brakeRows=brakes.map(b=>mass.map((_,i)=>i===b.index?1:0)),solved=solveSmallLinearMany(A,[base,...tangentRows,...brakeRows]);if(!solved)return refuse('singular-elastic-block');
  const free=solved[0],responses=solved.slice(1,1+tangentRows.length),brakeResponses=solved.slice(1+tangentRows.length),brakeForces=brakes.map(()=>0);
- const force=(t,q)=>{const vn=dot(t.row,q),longSlip=dot(t.rows[1],q),lateralSlip=dot(t.rows[2],q),normalN=t.bias-t.coef*vn,limitN=t.friction*Math.max(0,normalN),long=-t.slipStiffnessNsPerM*longSlip,lat=-t.lateralStiffnessNsPerM*lateralSlip,length=Math.hypot(long,lat),scale=length>limitN?limitN/length:1;return {normalN,longitudinalN:long*scale,lateralN:lat*scale,normalMps:vn,longitudinalSlipMps:longSlip,lateralSlipMps:lateralSlip,limitN};};
+ const force=(t,q,effort)=>{const vn=dot(t.row,q),longSlip=dot(t.rows[1],q),lateralSlip=dot(t.rows[2],q),normalN=t.bias-t.coef*vn,limitN=t.friction*Math.max(0,normalN),long=-t.slipStiffnessNsPerM*longSlip,lat=-t.lateralStiffnessNsPerM*lateralSlip,length=Math.hypot(long,lat),scale=length>limitN?limitN/length:1;return {normalN,longitudinalN:effort?.[0]??long*scale,lateralN:effort?.[1]??lat*scale,normalMps:vn,longitudinalSlipMps:longSlip,lateralSlipMps:lateralSlip,limitN};};
  let q=free.slice(),receipts,iterations=0,residual,forceScale;
- for(;iterations<64;iterations++){
+ if(stickCapture){
+  // Endpoint constraints use the endpoint frame; forces remain conjugate to
+  // the midpoint slip rows. The rank-aware solve tolerates redundant wheel
+  // constraints, but does not silently drop an inconsistent constraint.
+  const selected=tires.flatMap((_,i)=>plan[i].stick?[2*i,2*i+1]:[]),sliding=tangentRows.map((_,i)=>i).filter(i=>!selected.includes(i));
+  const endRows=plan.flatMap(p=>p.stick?p.endTangents:[]),constraintRows=[...endRows,...brakeRows],response=[...selected.map(i=>responses[i]),...brakeResponses];
+  const compliance=constraintRows.map(row=>response.map(r=>dot(row,r)));
+  for(;iterations<64;iterations++){
+   const slidingEffort=tires.flatMap(t=>{const r=force(t,q);return [r.longitudinalN,r.lateralN];});
+   const shifted=free.map((v,i)=>sliding.reduce((sum,j)=>sum+responses[j][i]*slidingEffort[j],v));
+   const rhs=constraintRows.map(row=>dot(row,old)/2-dot(row,shifted));
+   const effort=minimumNormRows(compliance,rhs,(_,scale)=>1e-10/scale,true);if(!effort)return refuse('stick-constraints');
+   q=shifted.map((v,i)=>response.reduce((sum,r,j)=>sum+r[i]*effort[j],v));
+   // Only round endpoint velocities within numerical precision. All force,
+   // constraint and work checks below use the resulting actual velocity.
+   q=q.map((v,i)=>Math.abs(v-old[i]/2)<=1e-12?old[i]/2:v);
+   if(!vec(q,n,-1e5,1e5))return refuse('velocity-envelope');
+   brakeForces.splice(0,brakeForces.length,...effort.slice(selected.length));
+   const tangent=slidingEffort.slice();selected.forEach((j,i)=>{tangent[j]=effort[i];});
+   receipts=tires.map((t,i)=>force(t,q,plan[i].stick?tangent.slice(2*i,2*i+2):undefined));
+   const actualTangent=receipts.flatMap(r=>[r.longitudinalN,r.lateralN]);
+   residual=q.map((v,i)=>dot(A[i],q)-base[i]-tangentRows.reduce((s,row,j)=>s+row[i]*actualTangent[j],0)-brakes.reduce((s,b,j)=>s+(b.index===i?brakeForces[j]:0),0));
+   forceScale=mass.map((_,i)=>Math.max(1,Math.abs(externalForce[i]),...elements.map(e=>Math.abs(e.row[i]*(e.bias-e.coef*dot(e.row,q)))),...tangentRows.map((row,j)=>Math.abs(row[i]*actualTangent[j])),...brakes.map((b,j)=>b.index===i?Math.abs(brakeForces[j]):0)));
+   if(residual.every((r,i)=>Math.abs(r)<=1e-9*forceScale[i]))break;
+  }
+  if(iterations===64)return refuse('stick-force-residual');
+  if(constraintRows.some(row=>Math.abs(dot(row,q.map((v,i)=>2*v-old[i])))>1e-9))return refuse('stick-constraints');
+  if(receipts.some((r,i)=>r.normalN<0||Math.hypot(r.longitudinalN,r.lateralN)>r.limitN+1e-8||r.longitudinalN*r.longitudinalSlipMps+r.lateralN*r.lateralSlipMps>1e-10))return refuse('stick-capacity-or-work');
+  if(brakes.some(({index,cap},j)=>Math.abs(brakeForces[j])>cap+1e-9||brakeForces[j]*q[index]>0))return refuse('stick-brake-capacity-or-work');
+ }else for(;iterations<64;iterations++){
   // Enforce the zero endpoint within roundoff before recomputing forces and residual.
   for(const {index} of brakes)if(Math.abs(q[index]-old[index]/2)<=1e-12)q[index]=old[index]/2;
   receipts=tires.map(t=>force(t,q));
@@ -105,15 +146,19 @@ function unilateralPlan(c0,c1,k,dt){
 /** Pure interval on evolving, stationary geometry. observeContacts(dq)
  * supplies continuous signed compressions and instantaneous frame columns.
  * dq is relative to the same prestate, not an accumulated world update. */
-export function solveEvolvingContactInterval({system,observeContacts,maxNormalCorrection=.1,maxGeometryIterations=20,source,brakeTorqueNm=null}={}){
+export function solveEvolvingContactInterval({system,observeContacts,maxNormalCorrection=.1,maxGeometryIterations=20,source,brakeTorqueNm=null,stickCapture=false,stickWheelIds}={}){
  const {durationS:dt,massDiagonal:mass,velocity,contacts}=system??{},n=mass?.length;
  check(Number.isInteger(n)&&n>=1&&n<=32&&vec(velocity,n,-1e5,1e5)&&num(dt,1e-5,.05)&&Array.isArray(contacts)&&contacts.length>=1&&contacts.length<=16&&typeof observeContacts==='function'&&num(maxNormalCorrection,0,.5)&&Number.isInteger(maxGeometryIterations)&&maxGeometryIterations>=1&&maxGeometryIterations<=32,'evolving interval');
+ check(typeof stickCapture==='boolean'&&(stickWheelIds===undefined||stickCapture&&Array.isArray(stickWheelIds)&&stickWheelIds.length>=1&&new Set(stickWheelIds).size===stickWheelIds.length&&Array.from(stickWheelIds).every(id=>contacts.some(c=>c.id===id))),'stick capture selection');
+ const stickIds=stickCapture?new Set(stickWheelIds??contacts.map(c=>c.id)):null;
+ if(stickCapture&&(!vec(brakeTorqueNm,contacts.length,0,1e7)||!brakeTorqueNm.every(x=>x>0)||contacts.some(c=>system.externalForce[c.spinIndex]!==0)))return refuse('stick-command');
  const motorIndices=source===undefined?[]:contacts.map(c=>c.spinIndex);
  if(brakeTorqueNm!==null){const indices=contacts.map(c=>c.spinIndex);check(vec(brakeTorqueNm,contacts.length,0,1e7)&&indices.every(i=>Number.isInteger(i)&&i>=0&&i<n)&&new Set(indices).size===indices.length,'brake coordinates');}
  if(source!==undefined)check(validWorkBudget(source?.budget)&&num(source.maxMotorPowerW,0,1e10)&&motorIndices.every(i=>Number.isInteger(i)&&i>=0&&i<n)&&new Set(motorIndices).size===motorIndices.length,'source account or spin identity');
  const sample=d=>{const observed=observeContacts(d.slice());if(observed===null)return null;check(Array.isArray(observed)&&observed.length===contacts.length&&Array.from(observed).every((c,i)=>c?.id===contacts[i].id&&num(c.compressionM,-10,10)),'geometry observation');return observed;};
  const start=sample(Array(n).fill(0));if(!start)return refuse('geometry-domain');
  check(contacts.every((c,i)=>c.dampingNspm===0&&Math.abs(c.compressionM-start[i].compressionM)<=1e-10),'continuous compression prestate or tire damping');
+ if(stickCapture&&start.some(c=>c.compressionM<=0))return refuse('stick-contact-open');
  if(contacts.some((c,i)=>start[i].compressionM>c.maxCompressionM||c.stiffnessNpm*Math.max(0,start[i].compressionM)>c.maxNormalN))return refuse('contact-envelope');
  let guess=velocity.map(v=>v*dt),linearSolves=0,matrixEliminations=0;
  for(let iteration=1;iteration<=maxGeometryIterations;iteration++){
@@ -125,9 +170,9 @@ export function solveEvolvingContactInterval({system,observeContacts,maxNormalCo
    const c=contacts[i],g=middle[i],c0=start[i].compressionM,c1=end[i].compressionM,j=buildContactJacobian({...c,normal:g.normal,heading:g.heading,pointColumns:g.pointColumns});
    const row=j.rows[0],direction=guess.map((x,k)=>g.pointColumns[k].some(v=>v!==0)?x:0),norm2=dot(direction,direction),defect=c0-c1-dot(row,guess),correction=norm2>1e-24?direction.map(x=>x*defect/norm2):direction.map(()=>0),correctionNorm=Math.hypot(...correction);
    if(correctionNorm>maxNormalCorrection||Math.abs(defect-dot(correction,guess))>1e-10)return refuse('geometry-gradient');
-   const p=unilateralPlan(c0,c1,c.stiffnessNpm,dt);plans.push({...p,row:row.map((x,k)=>x+correction[k]),correctionNorm});trialContacts.push({...c,normal:g.normal,heading:g.heading,pointColumns:g.pointColumns,compressionM:c0});
+   const p=unilateralPlan(c0,c1,c.stiffnessNpm,dt);plans.push({...p,row:row.map((x,k)=>x+correction[k]),correctionNorm,...(stickCapture?{stick:stickIds.has(c.id),endTangents:buildContactJacobian({...c,normal:end[i].normal,heading:end[i].heading,pointColumns:end[i].pointColumns}).rows.slice(1)}:{})});trialContacts.push({...c,normal:g.normal,heading:g.heading,pointColumns:g.pointColumns,compressionM:c0});
   }
-  const r=solveInterval({...system,contacts:trialContacts},plans,brakeTorqueNm);if(!r.accepted)return r;
+  const r=solveInterval({...system,contacts:trialContacts},plans,brakeTorqueNm,stickCapture);if(!r.accepted)return r;
   linearSolves+=r.linearSolves;matrixEliminations+=r.matrixEliminations;
   const actual=sample(r.displacement);if(!actual)return refuse('geometry-domain');
   const compressionError=Math.max(...actual.map((c,i)=>Math.abs(c.compressionM-r.contacts[i].compressionM))),positionError=Math.max(...guess.map((x,i)=>Math.abs(x-r.displacement[i])));
@@ -135,13 +180,16 @@ export function solveEvolvingContactInterval({system,observeContacts,maxNormalCo
   const forceError=Math.max(...forces.map((f,i)=>Math.abs(f-r.contacts[i].normalN)));
   if(compressionError<=1e-10&&positionError<=1e-9&&forceError<=1e-5){
    if(actual.some((c,i)=>{const t=contacts[i],f=r.contacts[i];return !num(c.compressionM,-10,t.maxCompressionM)||Math.max(0,c.compressionM)*t.stiffnessNpm>t.maxNormalN||!num(f.normalN,0,t.maxNormalN)||Math.hypot(f.longitudinalN,f.lateralN)>f.limitN+1e-8;})||middle.some((c,i)=>c.compressionM>contacts[i].maxCompressionM||Math.max(0,c.compressionM)*contacts[i].stiffnessNpm>contacts[i].maxNormalN))return refuse('contact-envelope');
+   if(stickCapture&&(middle.some(c=>c.compressionM<=0)||actual.some(c=>c.compressionM<=0)))return refuse('stick-contact-open');
+   let maxEndpointSlipMps=0;
+   if(stickCapture){for(let i=0;i<contacts.length;i++){const c=contacts[i],g=actual[i];if(!stickIds.has(c.id))continue;const j=buildContactJacobian({...c,normal:g.normal,heading:g.heading,pointColumns:g.pointColumns});maxEndpointSlipMps=Math.max(maxEndpointSlipMps,...j.rows.slice(1).map(row=>Math.abs(dot(row,r.velocity))));}if(maxEndpointSlipMps>1e-8)return refuse('stick-endpoint-slip');}
    let deltaElasticJ=r.deltaElasticJ;
    const receipts=r.contacts.map((f,i)=>{const a=Math.max(0,f.compressionM),b=Math.max(0,actual[i].compressionM);deltaElasticJ+=.5*contacts[i].stiffnessNpm*(b-a)*(b+a);const before=start[i].compressionM>0,after=actual[i].compressionM>0;return {...f,compressionM:actual[i].compressionM,normalRow:plans[i].row,normalRowCorrection:plans[i].correctionNorm,contactBefore:before,contactAfter:after,transition:before===after?'none':after?'recontact':'separation'};});
    const residualJ=r.externalWorkJ-r.deltaKineticJ-deltaElasticJ-r.dampingLossJ-r.slipLossJ-r.brakeLossJ;
    if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,r.externalWorkByCoordinateJ.reduce((s,x)=>s+Math.abs(x),0),Math.abs(r.deltaKineticJ),Math.abs(deltaElasticJ),r.dampingLossJ,r.slipLossJ))return refuse('energy-residual');
    let funding={};
    if(source!==undefined){const motorWorkJ=motorIndices.reduce((sum,i)=>sum+r.externalWorkByCoordinateJ[i],0),budget={...source.budget},debit=admitSourceWork(budget,motorWorkJ,dt,source.maxMotorPowerW);if(!debit.accepted)return refuse(debit.reason);funding={...debit,budget,motorWorkJ,otherExternalWorkJ:r.externalWorkJ-motorWorkJ};}
-   return {...r,...funding,contacts:receipts,deltaElasticJ,residualJ,geometryIterations:iteration,linearSolves,matrixEliminations,maxCompressionResidualM:compressionError,maxNormalForceResidualN:forceError};
+   return {...r,...funding,contacts:receipts,deltaElasticJ,residualJ,geometryIterations:iteration,linearSolves,matrixEliminations,maxCompressionResidualM:compressionError,maxNormalForceResidualN:forceError,...(stickCapture?{stickCapture:true,stickWheelIds:contacts.filter(c=>stickIds.has(c.id)).map(c=>c.id),maxEndpointSlipMps}: {})};
   }
   guess=r.displacement;
  }
@@ -150,7 +198,7 @@ export function solveEvolvingContactInterval({system,observeContacts,maxNormalCo
 
 /** Commands through the existing topology and integer source authority.
  * No preallocated spin forces, no LSD clutch, no world/checkpoint writer. */
-export function stepModeratedVehicleContactInterval({system,observeContacts,transmission,source,staticHold=false}={}){
+export function stepModeratedVehicleContactInterval({system,observeContacts,transmission,source,staticHold=false,stickCapture=false,stickWheelIds}={}){
  check(system&&transmission&&source&&validWorkBudget(source.budget)&&system.durationS===transmission.durationS,'moderated interval');
  const allocation=allocateWheelTorques(transmission);if(!allocation.accepted)return allocation;
  const {contacts,externalForce,velocity,massDiagonal}=system;
@@ -161,8 +209,8 @@ export function stepModeratedVehicleContactInterval({system,observeContacts,tran
   check(c.id===a.id&&Number.isInteger(k)&&forces[k]===0&&velocity[k]===transmission.state.angularRadS[i]&&massDiagonal[k]===w.inertiaKgM2&&c.radiusM===w.radiusM,'moderated wheel identity or preallocated force');
   forces[k]=a.driveTorqueNm;
  }
- check(typeof staticHold==='boolean','static hold selection');
- const input={system:{...system,externalForce:forces},observeContacts,source,brakeTorqueNm:allocation.wheels.map(w=>w.brakeCapacityNm)};
+ check(typeof staticHold==='boolean'&&typeof stickCapture==='boolean'&&!(staticHold&&stickCapture)&&(stickWheelIds===undefined||stickCapture),'static or stick selection');
+ const input={system:{...system,externalForce:forces},observeContacts,source,brakeTorqueNm:allocation.wheels.map(w=>w.brakeCapacityNm),stickCapture,stickWheelIds};
  if(staticHold&&(transmission.driveTorqueNm!==0||transmission.state.speedMps!==0||!input.brakeTorqueNm.some(x=>x>0)))return refuse('static-command');
  const r=staticHold?holdStaticContactInterval(input):solveEvolvingContactInterval(input);
  return r.accepted?{...r,allocation:allocation.wheels}:r;
@@ -193,14 +241,8 @@ export function solveStaticContactEquilibrium({system,brakeTorqueNm,relaxCoordin
  let free=[],responses=[];
  if(r){const A=relaxCoordinates.map(i=>K[i]),rhs=[base,...columns].map(col=>relaxCoordinates.map(i=>col[i])),solved=solveSmallLinearMany(A,rhs);if(!solved)return refuse('static-singular-elastic');[free,...responses]=solved;}
  const reducedBase=base.map((f,i)=>f-dot(K[i],free)),reducedColumns=columns.map((col,j)=>col.map((f,i)=>f-dot(K[i],responses[j]??[])));
- const m=columns.length,basis=[],values=[];
- for(let i=0;i<n;i++){
-  const row=reducedColumns.map(c=>c[i]),scale=Math.max(1,Math.hypot(...row));let a=row.map(x=>x/scale),b=-reducedBase[i]/scale;
-  for(let pass=0;pass<2;pass++)for(let j=0;j<basis.length;j++){const v=dot(a,basis[j]);a=a.map((x,k)=>x-v*basis[j][k]);b-=v*values[j];}
-  const length=Math.hypot(...a);if(length<=1e-10){if(Math.abs(b)>1e-7*Math.max(1,Math.abs(base[i])/scale))return refuse('static-force-balance');continue;}
-  basis.push(a.map(x=>x/length));values.push(b/length);
- }
- const effort=Array.from({length:m},(_,i)=>basis.reduce((sum,row,j)=>sum+row[i]*values[j],0)),relax=free.map((x,i)=>responses.reduce((sum,row,j)=>sum+row[i]*effort[j],x)),displacement=mass.map(()=>0);relaxCoordinates.forEach((j,i)=>{displacement[j]=relax[i];});
+ const effort=minimumNormRows(mass.map((_,i)=>reducedColumns.map(c=>c[i])),reducedBase.map(x=>-x),(i,scale)=>1e-7*Math.max(1,Math.abs(base[i])/scale));if(!effort)return refuse('static-force-balance');
+ const relax=free.map((x,i)=>responses.reduce((sum,row,j)=>sum+row[i]*effort[j],x)),displacement=mass.map(()=>0);relaxCoordinates.forEach((j,i)=>{displacement[j]=relax[i];});
  if(!vec(displacement,n,-.25,.25))return refuse('static-relaxation-envelope');
  const compression=elements.map(e=>e.compressionM-dot(e.row,displacement));
  if(compression.some((c,i)=>!num(c,elements[i].min,elements[i].maxCompressionM))||tires.some((t,i)=>compression[i]<=0||t.k*compression[i]>t.maxNormalN))return refuse('static-contact-envelope');
