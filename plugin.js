@@ -128,6 +128,7 @@ export const manifest=deepFreeze({
     {"id":"kinematics.screenPlanarWheelSupport","module":"kinematics.js","symbol":"screenPlanarWheelSupport","kind":"query","dependencies":[]},
     {"id":"suspension.evaluateSuspensionSupport","module":"suspension.js","symbol":"evaluateSuspensionSupport","kind":"query","dependencies":["numeric-kernel.js"]},
     {"id":"suspension.evaluateSuspensionDisplacement","module":"suspension.js","symbol":"evaluateSuspensionDisplacement","kind":"query","dependencies":["numeric-kernel.js"]},
+    {"id":"suspension.stepSuspensionMidpoint","module":"suspension.js","symbol":"stepSuspensionMidpoint","kind":"transition","dependencies":["numeric-kernel.js"]},
     {"id":"kinematics.evaluateRollingForce","module":"kinematics.js","symbol":"evaluateRollingForce","kind":"query","dependencies":[]},
     {"id":"kinematics.evaluateWheelLoads","module":"kinematics.js","symbol":"evaluateWheelLoads","kind":"query","dependencies":[]},
     {"id":"kinematics.evaluateRollingInterval","module":"kinematics.js","symbol":"evaluateRollingInterval","kind":"query","dependencies":[]},

@@ -58,3 +58,44 @@ export function evaluateSuspensionDisplacement({initial,groundHeightsM}={}){
  const deltaElasticJ=after.elasticJ-before.elasticJ,deltaLoadPotentialJ=initial.downwardForceN*(after.heightM-before.heightM)+(initial.requiredLongMomentNm??0)*(after.longSlope-before.longSlope)+(initial.requiredCrossMomentNm??0)*(after.crossSlope-before.crossSlope);
  return {version:1,accepted:true,before,after,supportWorkJ,deltaElasticJ,deltaLoadPotentialJ,residualJ:supportWorkJ-deltaElasticJ-deltaLoadPotentialJ};
 }
+
+/** One explicit, reduced dynamic interval with four maintained vertical contacts.
+ * Implicit midpoint for the linear heave/pitch/roll system; no internal substeps.
+ * Damping is an equivalent parallel dashpot per series elastic support. */
+export function stepSuspensionMidpoint({config,state,groundHeightsM,durationS,massKg,pitchInertiaKgM2,rollInertiaKgM2,dampingNspm}={}){
+ const {rows,scale,datum,load,maxSlope}=prepare(config),dt=durationS;
+ requireValue(n(dt,1e-5,.1)&&[massKg,pitchInertiaKgM2,rollInertiaKgM2].every(x=>n(x,.01,1e9))&&Array.isArray(dampingNspm)&&dampingNspm.length===4&&Array.from(dampingNspm).every(x=>n(x,0,1e8))&&Array.isArray(groundHeightsM)&&groundHeightsM.length===4&&Array.from(groundHeightsM).every(x=>n(x,-1e5,1e5)),'dynamic interval');
+ const q0=[state?.heightM-datum,state?.longSlope*scale,state?.crossSlope*scale],v0=[state?.verticalMps,state?.longSlopePerS*scale,state?.crossSlopePerS*scale];
+ requireValue(n(state?.heightM,-1e5,1e5)&&q0.every(x=>Number.isFinite(x))&&v0.every(x=>n(x,-1000,1000)),'dynamic state');
+ const mass=[massKg,pitchInertiaKgM2/scale**2,rollInertiaKgM2/scale**2];
+ // A trace upper bound on the squared undamped modal frequencies. The
+ // phase cap is an accuracy admission, not a proof of arbitrary forcing fidelity.
+ const frequencyBound=Math.sqrt(rows.reduce((s,r)=>s+r.k*r.a.reduce((v,x,i)=>v+x*x/mass[i],0),0));
+ const maxDurationS=Math.min(.1,.5/frequencyBound);
+ const refuse=reason=>({version:1,accepted:false,reason,maxDurationS});
+ if(dt>maxDurationS)return refuse('phase-envelope');
+ const qEndTop=rows.map((r,i)=>groundHeightsM[i]-datum+r.freeLengthM),groundDelta=rows.map((r,i)=>groundHeightsM[i]-r.groundHeightM);
+ const A=mass.map((m,i)=>[0,0,0].map((_,j)=>i===j?2*m/dt:0)),b=mass.map((m,i)=>2*m*v0[i]/dt-load[i]);
+ for(let i=0;i<4;i++){const r=rows[i],c=dampingNspm[i],topMid=(r.top+qEndTop[i])/2;
+  for(let j=0;j<3;j++){b[j]+=r.a[j]*(r.k*(topMid-dot(r.a,q0))+c*groundDelta[i]/dt);for(let k=0;k<3;k++)A[j][k]+=(r.k*dt/2+c)*r.a[j]*r.a[k];}}
+ const vMid=solveSmallLinear(A,b,1e-12);if(!vMid||!vMid.every(Number.isFinite))return refuse('dynamic-singular');
+ const q1=q0.map((q,i)=>q+dt*vMid[i]),v1=v0.map((v,i)=>2*vMid[i]-v);
+ if(Math.hypot(q0[1],q0[2])/scale>maxSlope||Math.hypot(q1[1],q1[2])/scale>maxSlope)return refuse('small-angle-envelope');
+ if(!v1.every(x=>n(x,-1000,1000)))return refuse('velocity-envelope');
+ const wheels=rows.map((r,i)=>{
+  const d0=r.top-dot(r.a,q0),d1=qEndTop[i]-dot(r.a,q1),rate=(d1-d0)/dt,dampingForceN=dampingNspm[i]*rate;
+  const spring0N=r.k*d0,spring1N=r.k*d1,force0N=spring0N+dampingForceN,force1N=spring1N+dampingForceN,midForceN=(force0N+force1N)/2;
+  const maxSpringN=Math.max(spring0N,spring1N);
+  return {id:r.id,compressionBeforeM:d0,compressionAfterM:d1,forceBeforeN:force0N,forceAfterN:force1N,midForceN,dampingForceN,suspensionCompressionM:spring1N/r.suspensionStiffnessNpm,tireCompressionM:spring1N/r.tireStiffnessNpm,elasticBeforeJ:.5*r.k*d0*d0,elasticAfterJ:.5*r.k*d1*d1,dampingLossJ:dampingNspm[i]*rate*rate*dt,supportWorkJ:midForceN*groundDelta[i],contact:d0>0&&d1>0&&force0N>0&&force1N>0,compressionOK:maxSpringN/r.suspensionStiffnessNpm<=r.maxSuspensionCompressionM&&maxSpringN/r.tireStiffnessNpm<=r.maxTireCompressionM,bearingOK:Math.max(force0N,force1N)/r.contactAreaM2<=r.allowablePressurePa};
+ });
+ if(wheels.some(w=>!w.contact))return refuse('contact-transition');
+ if(wheels.some(w=>!w.compressionOK))return refuse('compression-limit');
+ if(wheels.some(w=>!w.bearingOK))return refuse('bearing-limit');
+ const total=k=>wheels.reduce((s,w)=>s+w[k],0),kinetic=v=>v.reduce((s,x,i)=>s+.5*mass[i]*x*x,0);
+ const deltaKineticJ=kinetic(v1)-kinetic(v0),deltaElasticJ=total('elasticAfterJ')-total('elasticBeforeJ'),deltaLoadPotentialJ=dot(load,q1.map((x,i)=>x-q0[i])),dampingLossJ=total('dampingLossJ'),supportWorkJ=total('supportWorkJ');
+ const residualJ=supportWorkJ-dampingLossJ-deltaKineticJ-deltaElasticJ-deltaLoadPotentialJ;
+ if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-8*Math.max(1,Math.abs(supportWorkJ),dampingLossJ,Math.abs(deltaKineticJ),Math.abs(deltaElasticJ),Math.abs(deltaLoadPotentialJ)))return refuse('energy-residual');
+ const next={heightM:datum+q1[0],longSlope:q1[1]/scale,crossSlope:q1[2]/scale,verticalMps:v1[0],longSlopePerS:v1[1]/scale,crossSlopePerS:v1[2]/scale};
+ if(!n(next.heightM,-1e5,1e5))return refuse('height-envelope');
+ return {version:1,accepted:true,reason:null,maxDurationS,state:next,wheels,supportWorkJ,deltaKineticJ,deltaElasticJ,deltaLoadPotentialJ,dampingLossJ,residualJ};
+}
