@@ -1,5 +1,6 @@
 // Bounded homogeneous convex polyhedra: mass properties, support, GJK, EPA.
 // Geometry only; independent of the existing rigid world schemas.
+import {solveSmallLinear as solve} from "./numeric-kernel.js";
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS CONVEX: '+m)};
 const num=(x,l,h)=>typeof x==='number'&&Number.isFinite(x)&&x>=l&&x<=h;
 const vec=(x,n=3,l=-1e4,h=1e4)=>Array.isArray(x)&&x.length===n&&Array.from(x).every(v=>num(v,l,h));
@@ -51,13 +52,6 @@ export function convexBodyInertia(b){
  return {massKg:x.mass,volumeM3:x.properties?.volumeM3??4*Math.PI*x.r**3/3,localKgM2:I,worldKgM2:axes.map((_,i)=>axes.map((_,j)=>R.reduce((s,a,k)=>s+R.reduce((t,c,l)=>t+a[i]*I[k][l]*c[j],0),0)))};
 }
 function support(b,d,origin){let v;if(b.r!==undefined)v=mul(unit(d),b.r);else{v=b.vertices[0];for(const p of b.vertices)if(dot(p,d)>dot(v,d))v=p;}return add(sub(b.pos,origin),v);}
-function solve(A,b){
- const n=b.length,M=A.map((row,i)=>[...row,b[i]]),scale=Math.max(1e-300,...A.flat().map(Math.abs));
- for(let k=0;k<n;k++){let p=k;for(let i=k+1;i<n;i++)if(Math.abs(M[i][k])>Math.abs(M[p][k]))p=i;
-  if(Math.abs(M[p][k])<=1e-13*scale)return null;[M[k],M[p]]=[M[p],M[k]];const q=M[k][k];for(let j=k;j<=n;j++)M[k][j]/=q;
-  for(let i=0;i<n;i++)if(i!==k){const f=M[i][k];for(let j=k;j<=n;j++)M[i][j]-=f*M[k][j];}
- }return M.map(row=>row[n]);
-}
 // Affine closest point for a subset, with barycentric coordinates.
 function affine(ps){
  if(ps.length===1)return [1];const a=ps[0],ds=ps.slice(1).map(p=>sub(p,a));

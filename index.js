@@ -148,3 +148,5 @@ export * from './reconstruction-stability.js';
 export * from "./rolling-state.js";
 
 export * from "./rolling-compaction.js";
+
+export * from "./suspension.js";

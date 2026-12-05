@@ -96,6 +96,7 @@ export const manifest=deepFreeze({
     "vascularis.js",
     "vitalis.js",
     "world-locomotion.js",
+    "suspension.js",
     "rolling-compaction.js",
     "rolling-state.js",
     "work-budget.js"
@@ -110,6 +111,7 @@ export const manifest=deepFreeze({
     "numeric-kernel.js",
     "plugin.js",
     "spatial-matter.js",
+    "suspension.js",
     "rolling-compaction.js",
     "rolling-state.js",
     "work-budget.js"
@@ -124,6 +126,8 @@ export const manifest=deepFreeze({
     {"id":"rolling-state.auditRollingState","module":"rolling-state.js","symbol":"auditRollingState","kind":"query","dependencies":["kinematics.js","work-budget.js"]},
     {"id":"kinematics.evaluateRollingMotion","module":"kinematics.js","symbol":"evaluateRollingMotion","kind":"query","dependencies":[]},
     {"id":"kinematics.screenPlanarWheelSupport","module":"kinematics.js","symbol":"screenPlanarWheelSupport","kind":"query","dependencies":[]},
+    {"id":"suspension.evaluateSuspensionSupport","module":"suspension.js","symbol":"evaluateSuspensionSupport","kind":"query","dependencies":["numeric-kernel.js"]},
+    {"id":"suspension.evaluateSuspensionDisplacement","module":"suspension.js","symbol":"evaluateSuspensionDisplacement","kind":"query","dependencies":["numeric-kernel.js"]},
     {"id":"kinematics.evaluateRollingForce","module":"kinematics.js","symbol":"evaluateRollingForce","kind":"query","dependencies":[]},
     {"id":"kinematics.evaluateWheelLoads","module":"kinematics.js","symbol":"evaluateWheelLoads","kind":"query","dependencies":[]},
     {"id":"kinematics.evaluateRollingInterval","module":"kinematics.js","symbol":"evaluateRollingInterval","kind":"query","dependencies":[]},
@@ -196,6 +200,7 @@ const loaders=Object.freeze({
   "materials.js":()=>import("./materials.js"),
   "spatial-matter.js":()=>import("./spatial-matter.js"),
   "earthwork.js":()=>import("./earthwork.js"),
+  "suspension.js":()=>import("./suspension.js"),
   "kinematics.js":()=>import("./kinematics.js"),
   "rolling-compaction.js":()=>import("./rolling-compaction.js"),
   "rolling-state.js":()=>import("./rolling-state.js"),

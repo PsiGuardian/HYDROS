@@ -12,3 +12,12 @@ export function packDirectionalJacobian(ra,rb,n){
  const x=[ra[1]*n[2]-ra[2]*n[1],ra[2]*n[0]-ra[0]*n[2],ra[0]*n[1]-ra[1]*n[0]],y=[rb[1]*n[2]-rb[2]*n[1],rb[2]*n[0]-rb[0]*n[2],rb[0]*n[1]-rb[1]*n[0]];
  return new Float64Array([-n[0],-n[1],-n[2],-x[0],-x[1],-x[2],n[0],n[1],n[2],y[0],y[1],y[2]]);
 }
+
+// Internal bounded linear algebra primitive shared by convex contact and support.
+export function solveSmallLinear(A,b,relativePivotTolerance=1e-13){
+ const n=b.length,M=A.map((row,i)=>[...row,b[i]]),scale=Math.max(1e-300,...A.flat().map(Math.abs));
+ for(let k=0;k<n;k++){let p=k;for(let i=k+1;i<n;i++)if(Math.abs(M[i][k])>Math.abs(M[p][k]))p=i;
+  if(Math.abs(M[p][k])<=relativePivotTolerance*scale)return null;[M[k],M[p]]=[M[p],M[k]];const q=M[k][k];for(let j=k;j<=n;j++)M[k][j]/=q;
+  for(let i=0;i<n;i++)if(i!==k){const f=M[i][k];for(let j=k;j<=n;j++)M[i][j]-=f*M[k][j];}
+ }return M.map(row=>row[n]);
+}
