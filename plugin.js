@@ -96,6 +96,7 @@ export const manifest=deepFreeze({
     "vascularis.js",
     "vitalis.js",
     "world-locomotion.js",
+    "rolling-compaction.js",
     "rolling-state.js",
     "work-budget.js"
   ],
@@ -109,10 +110,13 @@ export const manifest=deepFreeze({
     "numeric-kernel.js",
     "plugin.js",
     "spatial-matter.js",
+    "rolling-compaction.js",
     "rolling-state.js",
     "work-budget.js"
   ],
   "capabilities": [
+    {"id":"spatial-matter.planColumnCompaction","module":"spatial-matter.js","symbol":"planColumnCompaction","kind":"query","dependencies":["materials.js","matter.js","differentiatio.js","work-budget.js"]},
+    {"id":"rolling-compaction.planRollingCompaction","module":"rolling-compaction.js","symbol":"planRollingCompaction","kind":"query","dependencies":["spatial-matter.js","materials.js","matter.js","differentiatio.js","work-budget.js"]},
     {"id":"rolling-state.createRollingState","module":"rolling-state.js","symbol":"createRollingState","kind":"state","dependencies":["kinematics.js","work-budget.js"]},
     {"id":"rolling-state.stepRollingState","module":"rolling-state.js","symbol":"stepRollingState","kind":"transition","dependencies":["kinematics.js","work-budget.js"]},
     {"id":"rolling-state.auditRollingState","module":"rolling-state.js","symbol":"auditRollingState","kind":"query","dependencies":["kinematics.js","work-budget.js"]},
@@ -190,6 +194,7 @@ const loaders=Object.freeze({
   "spatial-matter.js":()=>import("./spatial-matter.js"),
   "earthwork.js":()=>import("./earthwork.js"),
   "kinematics.js":()=>import("./kinematics.js"),
+  "rolling-compaction.js":()=>import("./rolling-compaction.js"),
   "rolling-state.js":()=>import("./rolling-state.js"),
   "numeric-kernel.js":()=>import("./numeric-kernel.js")
 });
