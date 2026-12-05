@@ -15,3 +15,27 @@ test('acceleration lifts front, transfers load rearward, reciprocal work and sin
 test('mirrored steering produces mirrored roll, yaw and equal source work',()=>{const turn=a=>({...base,planar:{...planar,wheels:wheels.map((w,i)=>({...w,steerRad:i<2?a:0}))}});const a=run(turn(.32),500),b=run(turn(-.32),500);assert.ok(a.r.verticalState.crossSlope*b.r.verticalState.crossSlope<0);assert.ok(Math.abs(a.r.verticalState.crossSlope+b.r.verticalState.crossSlope)<1e-9);assert.ok(Math.abs(a.r.state.yawRateRadS+b.r.state.yawRateRadS)<1e-9);assert.ok(Math.abs(a.r.state.budget.spentUJ-b.r.state.budget.spentUJ)<=1);});
 test('stationary no source work and zero lever independent comparison',()=>{const r=advance({...base,planar:{...planar,driveTorqueNm:0}}).r;assert.equal(r.sourceWorkUJ,0);assert.ok(Math.abs(r.verticalState.verticalMps)<1e-10);const q=run({...base,contactLeverM:0},20).r;assert.equal(q.contactExchangeJ,0);assert.ok(Math.abs(q.verticalState.longSlope)<1e-10);});
 test('invalid identity and nonhorizontal support reject; refusal leaves both states unchanged',()=>{assert.throws(()=>step({...base,planar:{...planar,massKg:1600}}),/mass identity/);assert.throws(()=>step({...base,vertical:{...base.vertical,groundHeightsM:[.01,0,0,0]}}),/horizontal/);const x={...base,planar:{...planar,state:{...planar.state,budget:{initialWorkUJ:0,workUJ:0,spentUJ:0}}}};const before=JSON.stringify(x);assert.equal(step(x).reason,'planar:insufficient-work');assert.equal(JSON.stringify(x),before);});
+
+test('terrain coupling climbs and descends with reciprocal support work',async()=>{
+ const step=await loadCapability('vehicle-dynamics.stepTerrainVehicle');
+ for(const coupled of [false,true])for(const grade of [-.08,.08]){
+  let z=0,p=structuredClone(planar),v=structuredClone(vertical),energy=0,work=0,source=0;
+  const sample=(dx,dz,yaw)=>wheels.map(w=>grade*(z+dz+Math.cos(yaw)*w.longM-Math.sin(yaw)*w.crossM));
+  v.config.supports=v.config.supports.map((w,i)=>({...w,groundHeightM:sample(0,0,0)[i]}));
+  v.state=initializeSuspensionInertia(v).state;
+  for(let i=0;i<250;i++){
+   const r=step({planar:p,vertical:coupled?v:undefined,contactLeverM:.5,sampleHeights:sample});assert.ok(r.accepted,r.reason);
+   energy+=r.motorWorkJ+r.externalWorkJ-r.brakeLossJ-r.slipLossJ-r.differentialLossJ-r.deltaSpinJ-r.deltaTranslationJ-r.deltaYawJ-(r.deltaVerticalKineticJ??0)-(r.deltaVerticalElasticJ??0)-(r.deltaVerticalPotentialJ??0)-(r.dampingLossJ??0);
+   work+=r.terrainWorkJ;source+=r.sourceWorkUJ;z+=r.dzM;p={...p,state:r.state};if(coupled)v={...v,state:r.verticalState};
+  }
+  assert.ok(z>0);assert.ok(work*grade>0);assert.ok(Math.abs(energy)<1e-4,energy);assert.equal(p.state.budget.spentUJ,source);
+ }
+});
+
+test('terrain parking brake holds on slope; unbraked car rolls downhill; excessive slope refuses atomically',async()=>{
+ const step=await loadCapability('vehicle-dynamics.stepTerrainVehicle'),p={...planar,driveTorqueNm:0};
+ const sample=(dx,dz,yaw)=>wheels.map(w=>.08*(dz+Math.cos(yaw)*w.longM-Math.sin(yaw)*w.crossM));
+ const parked=step({planar:{...p,brakeTorqueNm:[600,600,600,600]},sampleHeights:sample});assert.ok(parked.accepted,parked.reason);assert.equal(parked.state.speedMps,0);assert.equal(parked.sourceWorkUJ,0);
+ const free=step({planar:p,sampleHeights:sample});assert.ok(free.accepted,free.reason);assert.ok(free.state.speedMps<0);assert.ok(free.externalWorkJ>0);assert.equal(free.sourceWorkUJ,0);
+ const before=JSON.stringify(p),bad=step({planar:p,sampleHeights:(dx,dz,yaw)=>sample(dx,dz,yaw).map(h=>h*4)});assert.equal(bad.reason,'terrain-grade');assert.equal(JSON.stringify(p),before);
+});
