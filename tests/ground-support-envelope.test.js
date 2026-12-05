@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateGroundSupport} from '../kinematics.js';
+import {loadCapability} from '../plugin.js';
+const base={massKg:1500,gradeLong:0,gradeCross:0,friction:.5,allowablePressurePa:200000,contactAreaM2:.1,halfWheelbaseM:1.3,halfTrackM:.8,cgHeightM:.6};
+test('flat plane weight and mean pressure, no artificial tractive demand',()=>{const r=evaluateGroundSupport(base);assert.equal(r.normalN,14715);assert.equal(r.tangentN,0);assert.equal(r.meanPressurePa,147150);assert.equal(r.accepted,true);});
+test('wet support, excessive pressure, slope and combined slope are independent refusal conditions',()=>{assert.equal(evaluateGroundSupport({...base,allowablePressurePa:100000}).checks.bearing,false);assert.equal(evaluateGroundSupport({...base,gradeLong:.4,friction:.2}).checks.traction,false);assert.equal(evaluateGroundSupport({...base,gradeCross:1.5,friction:2}).checks.stability,false);assert.equal(evaluateGroundSupport({...base,gradeLong:.4,gradeCross:.4}).checks.traction,false);assert.equal(evaluateGroundSupport({...base,gradeLong:.3,drivenNormalFraction:.5}).checks.traction,false);});
+test('gravity decomposition and sign symmetry across sampled grades',()=>{for(let i=-20;i<=20;i++)for(let j=-20;j<=20;j++){const a=evaluateGroundSupport({...base,gradeLong:i/20,gradeCross:j/20}),b=evaluateGroundSupport({...base,gradeLong:-i/20,gradeCross:-j/20});assert.ok(Math.abs(Math.hypot(a.normalN,a.tangentN)-14715)<1e-8);assert.equal(a.accepted,b.accepted);assert.ok(Math.abs(a.offsetLongM+b.offsetLongM)<1e-12);}});
+test('invalid inputs refuse and selective capability resolves',async()=>{for(const bad of [{contactAreaM2:0},{gradeLong:NaN},{friction:-1},{drivenNormalFraction:0},{massKg:-1}])assert.throws(()=>evaluateGroundSupport({...base,...bad}),RangeError);assert.equal(await loadCapability('kinematics.evaluateGroundSupport'),evaluateGroundSupport);});

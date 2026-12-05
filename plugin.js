@@ -106,6 +106,13 @@ export const manifest=deepFreeze({
   ],
   "capabilities": [
     {
+      "id": "kinematics.evaluateGroundSupport",
+      "module": "kinematics.js",
+      "symbol": "evaluateGroundSupport",
+      "kind": "query",
+      "dependencies": []
+    },
+    {
       "id": "earthwork.budgetEarthworkMass",
       "module": "earthwork.js",
       "symbol": "budgetEarthworkMass",

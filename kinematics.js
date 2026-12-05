@@ -18,3 +18,17 @@ export function evaluateGroundPath({points,radiusM,heightM,maxGrade,maxSegmentM,
   for(const o of obstacles){const lo=[o.min[0]-radiusM,o.min[1]-heightM,o.min[2]-radiusM],hi=[o.max[0]+radiusM,o.max[1],o.max[2]+radiusM];if(segmentBox(a,b,lo,hi))return result(false,'obstacle',{segment:i-1,obstacleId:o.id});}}
  return result(true,null,{distanceM,gradeMax,segments:points.length-1});
 }
+
+// Quasi-static planar ground envelope; inputs describe one uniform support plane.
+export function evaluateGroundSupport({massKg,gravityMps2=9.81,gradeLong,gradeCross,friction,allowablePressurePa,contactAreaM2,halfWheelbaseM,halfTrackM,cgHeightM,drivenNormalFraction=1}={}){
+ check([massKg,gravityMps2,contactAreaM2,halfWheelbaseM,halfTrackM].every(positive)&&Number.isFinite(allowablePressurePa)&&allowablePressurePa>0&&allowablePressurePa<=1e10&&finite(cgHeightM)&&cgHeightM>=0&&finite(gradeLong)&&finite(gradeCross)&&Math.abs(gradeLong)<=10&&Math.abs(gradeCross)<=10&&finite(friction)&&friction>=0&&finite(drivenNormalFraction)&&drivenNormalFraction>0&&drivenNormalFraction<=1,'ground support inputs');
+ const norm=Math.hypot(1,gradeLong,gradeCross),normalN=massKg*gravityMps2/norm;
+ const longitudinalN=normalN*gradeLong,lateralN=normalN*gradeCross;
+ // Tangential gravity in slope axes is represented by its magnitude relative to the normal.
+ const tangentN=Math.hypot(longitudinalN,lateralN),frictionN=friction*normalN;
+ // Conservative simultaneous braking/drive bound: only the driven fraction may furnish the demand.
+ const tractionN=frictionN*drivenNormalFraction;
+ const meanPressurePa=normalN/contactAreaM2,offsetLongM=cgHeightM*gradeLong,offsetCrossM=cgHeightM*gradeCross;
+ const checks={bearing:meanPressurePa<=allowablePressurePa,traction:tangentN<=tractionN,stability:Math.abs(offsetLongM)<halfWheelbaseM&&Math.abs(offsetCrossM)<halfTrackM};
+ return {accepted:Object.values(checks).every(Boolean),checks,normalN,tangentN,tractionN,meanPressurePa,offsetLongM,offsetCrossM,model:'quasi-static uniform planar support; average pressure and conservative friction bound'};
+}
