@@ -67,11 +67,24 @@ export function stepTransmission(input={}){
  const clutchRate=Math.max(0,...differentials.map(d=>d.coupling*(1/rows[d.i].inertiaKgM2+1/rows[d.j].inertiaKgM2)));
  if(dt*(rate+clutchRate)>1)return refuse('slip-phase-envelope');
  if(mode!==state.mode&&(Math.abs(state.speedMps)>1e-9||state.angularRadS.some(w=>Math.abs(w)>1e-9)))return refuse('engagement-requires-rest');
+ // Optional low-speed parked capture: a separate bounded Coulomb closure.
+ // Only stationary spins, zero source/external force, and available brake
+ // reaction can enter this branch. No velocity clamping or lost energy.
+ const captureSpeed=input.parkingCaptureSpeedMps??0;
+ check(n(captureSpeed,0,.05),'parking capture speed');
+ let parkingCaps,parkingCapacity=0,parkingForce=0,captured=false;
+ if(captureSpeed>0&&Math.abs(state.speedMps)>0&&Math.abs(state.speedMps)<=captureSpeed&&input.driveTorqueNm===0&&externalForceN===0&&mode===state.mode&&rows.every(w=>w.omega===0)){
+  parkingCaps=rows.map(w=>Math.min(w.cap,w.brake/w.radiusM));parkingCapacity=parkingCaps.reduce((a,b)=>a+b,0);parkingForce=-massKg*state.speedMps/dt;
+  captured=parkingCapacity>0&&Math.abs(parkingForce)<=parkingCapacity;
+ }
  const D=2*massKg/dt,limit=rows.reduce((s,w)=>s+w.cap,0),free=state.speedMps+externalForceN/D;
  let lo=free-limit/D,hi=free+limit/D,v=free,result,solves=0,differentialLossJ=0,clutchSolves=0;
  // A safeguarded scalar Newton solve of the common chassis equation. The
  // normal case stays on one affine branch; bisection is only a bounded guard.
- for(;solves<48;solves++){const coupled=coupledWheels(rows,differentials,v,dt);if(!coupled)return refuse('differential-residual');({result,lossJ:differentialLossJ}=coupled);clutchSolves+=coupled.clutchSolves;const res=D*(v-free)-result.reduce((s,w)=>s+w.force,0);if(Math.abs(res)<=1e-9*Math.max(1,limit,Math.abs(externalForceN)))break;if(res>0)hi=v;else lo=v;const next=v-res/(D-result.reduce((s,w)=>s+w.slope,0));v=next>lo&&next<hi?next:(lo+hi)/2;}
+ if(captured){
+  v=state.speedMps/2;
+  result=rows.map((w,i)=>{const force=parkingForce*parkingCaps[i]/parkingCapacity,brake=-w.radiusM*force;return {u:0,brake,force,slip:-v,omegaAfter:0,torque:0,residual:brake+w.radiusM*force};});
+ }else for(;solves<48;solves++){const coupled=coupledWheels(rows,differentials,v,dt);if(!coupled)return refuse('differential-residual');({result,lossJ:differentialLossJ}=coupled);clutchSolves+=coupled.clutchSolves;const res=D*(v-free)-result.reduce((s,w)=>s+w.force,0);if(Math.abs(res)<=1e-9*Math.max(1,limit,Math.abs(externalForceN)))break;if(res>0)hi=v;else lo=v;const next=v-res/(D-result.reduce((s,w)=>s+w.slope,0));v=next>lo&&next<hi?next:(lo+hi)/2;}
  if(solves===48)return refuse('longitudinal-residual');
  const speedMps=2*v-state.speedMps;if(!n(speedMps,-300,300)||result.some((x,i)=>!n(x.omegaAfter,-1e5,1e5)||Math.abs(x.residual)>1e-8*Math.max(1,Math.abs(x.torque),rows[i].brake,rows[i].cap*rows[i].radiusM)||x.brake*x.u< -1e-9||(rows[i].brake>0&&rows[i].omega*x.omegaAfter< -1e-10)))return refuse('wheel-envelope');
  const wheels=rows.map((w,i)=>{const x=result[i];return {id:w.id,driveTorqueNm:x.torque,baseDriveTorqueNm:w.drive,brakeTorqueNm:x.brake,forceN:x.force,slipMps:x.slip,angularRadS:x.omegaAfter,angleRad:x.u*dt,motorWorkJ:w.drive*x.u*dt,outputWorkJ:x.torque*x.u*dt,brakeLossJ:x.brake*x.u*dt,slipLossJ:x.force*x.slip*dt,deltaSpinJ:.5*w.inertiaKgM2*(x.omegaAfter-w.omega)*(x.omegaAfter+w.omega)};});
@@ -80,5 +93,5 @@ export function stepTransmission(input={}){
  if(!Number.isFinite(residualJ)||Math.abs(residualJ)>1e-7*Math.max(1,Math.abs(motorWorkJ),Math.abs(externalWorkJ),brakeLossJ,slipLossJ,differentialLossJ,Math.abs(deltaSpinJ),Math.abs(deltaTranslationJ)))return refuse('energy-residual');
  let sourceWorkUJ=0,roundingUJ=0;
  if(budget){if(motorWorkJ<0)return refuse('reverse-source-work');if(motorWorkJ/dt>input.maxMotorPowerW)return refuse('motor-power');sourceWorkUJ=Math.ceil(motorWorkJ*1e6);if(!debitWorkBudget(budget,sourceWorkUJ))return refuse('insufficient-work');roundingUJ=sourceWorkUJ-motorWorkJ*1e6;}
- return {version:1,accepted:true,state:{mode,speedMps,angularRadS:wheels.map(w=>w.angularRadS),...(budget?{budget}:{})},sourceWorkUJ,roundingUJ,distanceM:v*dt,wheels,solves:solves+1,clutchSolves,differentialLossJ,motorWorkJ,brakeLossJ,slipLossJ,deltaSpinJ,deltaTranslationJ,externalWorkJ,residualJ};
+ return {version:1,accepted:true,state:{mode,speedMps,angularRadS:wheels.map(w=>w.angularRadS),...(budget?{budget}:{})},sourceWorkUJ,roundingUJ,distanceM:v*dt,wheels,solves:captured?0:solves+1,parkingCaptured:captured,clutchSolves,differentialLossJ,motorWorkJ,brakeLossJ,slipLossJ,deltaSpinJ,deltaTranslationJ,externalWorkJ,residualJ};
 }
