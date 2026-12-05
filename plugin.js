@@ -96,6 +96,7 @@ export const manifest=deepFreeze({
     "vascularis.js",
     "vitalis.js",
     "world-locomotion.js",
+    "vehicle-dynamics.js",
     "transmission.js",
     "suspension.js",
     "rolling-compaction.js",
@@ -112,6 +113,7 @@ export const manifest=deepFreeze({
     "numeric-kernel.js",
     "plugin.js",
     "spatial-matter.js",
+    "vehicle-dynamics.js",
     "transmission.js",
     "suspension.js",
     "rolling-compaction.js",
@@ -119,6 +121,7 @@ export const manifest=deepFreeze({
     "work-budget.js"
   ],
   "capabilities": [
+    {"id":"vehicle-dynamics.stepCoupledVehicle","module":"vehicle-dynamics.js","symbol":"stepCoupledVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
     {"id":"transmission.stepTransmission","module":"transmission.js","symbol":"stepTransmission","kind":"transition","dependencies":["work-budget.js","numeric-kernel.js"]},
     {"id":"transmission.stepPlanarTransmission","module":"transmission.js","symbol":"stepPlanarTransmission","kind":"transition","dependencies":["work-budget.js","numeric-kernel.js"]},
     {"id":"transmission.evaluateAckermannSteering","module":"transmission.js","symbol":"evaluateAckermannSteering","kind":"query","dependencies":["work-budget.js","numeric-kernel.js"]},
@@ -210,6 +213,7 @@ const loaders=Object.freeze({
   "spatial-matter.js":()=>import("./spatial-matter.js"),
   "earthwork.js":()=>import("./earthwork.js"),
   "suspension.js":()=>import("./suspension.js"),
+  "vehicle-dynamics.js":()=>import("./vehicle-dynamics.js"),
   "transmission.js":()=>import("./transmission.js"),
   "kinematics.js":()=>import("./kinematics.js"),
   "rolling-compaction.js":()=>import("./rolling-compaction.js"),
