@@ -119,7 +119,7 @@ export const manifest=deepFreeze({
     "work-budget.js"
   ],
   "capabilities": [
-    {"id":"transmission.stepTransmission","module":"transmission.js","symbol":"stepTransmission","kind":"transition","dependencies":[]},
+    {"id":"transmission.stepTransmission","module":"transmission.js","symbol":"stepTransmission","kind":"transition","dependencies":["work-budget.js"]},
     {"id":"spatial-matter.planColumnCompaction","module":"spatial-matter.js","symbol":"planColumnCompaction","kind":"query","dependencies":["materials.js","matter.js","differentiatio.js","work-budget.js"]},
     {"id":"spatial-matter.observeColumnGeometry","module":"spatial-matter.js","symbol":"observeColumnGeometry","kind":"query","dependencies":["materials.js","matter.js","differentiatio.js","work-budget.js"]},
     {"id":"rolling-compaction.planRollingCompaction","module":"rolling-compaction.js","symbol":"planRollingCompaction","kind":"query","dependencies":["spatial-matter.js","materials.js","matter.js","differentiatio.js","work-budget.js"]},
