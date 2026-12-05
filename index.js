@@ -150,3 +150,5 @@ export * from "./rolling-state.js";
 export * from "./rolling-compaction.js";
 
 export * from "./suspension.js";
+
+export * from "./transmission.js";
