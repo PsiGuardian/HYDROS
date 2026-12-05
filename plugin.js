@@ -105,6 +105,7 @@ export const manifest=deepFreeze({
   ],
   "vendorFiles": [
     "LICENSE",
+    "contact.js",
     "differentiatio.js",
     "earthwork.js",
     "kinematics.js",
@@ -121,6 +122,8 @@ export const manifest=deepFreeze({
     "work-budget.js"
   ],
   "capabilities": [
+    {"id":"contact.buildContactFrame","module":"contact.js","symbol":"buildContactFrame","kind":"query","dependencies":[]},
+    {"id":"contact.evaluateOrientedContact","module":"contact.js","symbol":"evaluateOrientedContact","kind":"query","dependencies":[]},
     {"id":"vehicle-dynamics.stepCoupledVehicle","module":"vehicle-dynamics.js","symbol":"stepCoupledVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
     {"id":"vehicle-dynamics.stepParkableVehicle","module":"vehicle-dynamics.js","symbol":"stepParkableVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
     {"id":"vehicle-dynamics.stepTerrainVehicle","module":"vehicle-dynamics.js","symbol":"stepTerrainVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
@@ -213,6 +216,7 @@ export const manifest=deepFreeze({
   ]
 });
 const loaders=Object.freeze({
+  "contact.js":()=>import("./contact.js"),
   "materials.js":()=>import("./materials.js"),
   "spatial-matter.js":()=>import("./spatial-matter.js"),
   "earthwork.js":()=>import("./earthwork.js"),

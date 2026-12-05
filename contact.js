@@ -54,3 +54,26 @@ export function evaluateSphereContact(first,second,policy){
  return {version:1,accepted:true,reason:null,gapM:gap,bodies:[aa,bb],before,after,impulseNs:impulse,normalImpulseNs:jn,tangentialImpulseNs:jt,lossJ,energyResidualJ};
 }
 export const contactPort=Object.freeze({version:1,evaluateSphereContact});
+
+/** Orthonormal contact frame from an oriented unit normal and a heading.
+ * Normal points from support into body; lateral = normal x forward. */
+export function buildContactFrame({normal,heading}={}){
+ requireContact(vec(normal,1)&&Math.abs(norm(normal)-1)<=1e-10&&vec(heading,1)&&Math.abs(norm(heading)-1)<=1e-10,'unit contact directions');
+ const n=mul(normal,1/norm(normal)),projected=sub(heading,mul(n,dot(heading,n))),length=norm(projected);
+ requireContact(length>1e-8,'degenerate contact heading');
+ const forward=mul(projected,1/length),lateral=cross(n,forward);
+ return {version:1,normal:n,forward,lateral};
+}
+
+/** Pure force/velocity dual projection at a point on one rigid body.
+ * Does not solve contact, infer a normal load, clip forces or advance time. */
+export function evaluateOrientedContact({normal,heading,leverM,velocityMps,angularRadps,normalN,longitudinalN,lateralN,friction}={}){
+ const frame=buildContactFrame({normal,heading});
+ requireContact(vec(leverM,1e3)&&vec(velocityMps,1e5)&&vec(angularRadps,1e5)&&scalar(normalN,0,1e9)&&scalar(longitudinalN,-1e9,1e9)&&scalar(lateralN,-1e9,1e9)&&scalar(friction,0,10),'oriented contact parameters');
+ const basis=[frame.normal,frame.forward,frame.lateral],componentsN=[normalN,longitudinalN,lateralN];
+ const forceN=basis.reduce((sum,d,i)=>add(sum,mul(d,componentsN[i])),[0,0,0]),momentNm=cross(leverM,forceN);
+ const pointVelocityMps=pointVelocity({velocityMps,angularRadps},leverM),componentsMps=basis.map(d=>dot(d,pointVelocityMps));
+ const powerW=dot(forceN,velocityMps)+dot(momentNm,angularRadps),contactPowerW=dot(componentsN,componentsMps);
+ const tangentN=Math.hypot(longitudinalN,lateralN),limitN=friction*normalN;
+ return {version:1,frame,forceN,momentNm,pointVelocityMps,componentsMps,powerW,contactPowerW,powerResidualW:powerW-contactPowerW,tangentN,limitN,withinFrictionCone:tangentN<=limitN};
+}
