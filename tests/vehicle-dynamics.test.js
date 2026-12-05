@@ -39,3 +39,37 @@ test('terrain parking brake holds on slope; unbraked car rolls downhill; excessi
  const free=step({planar:p,sampleHeights:sample});assert.ok(free.accepted,free.reason);assert.ok(free.state.speedMps<0);assert.ok(free.externalWorkJ>0);assert.equal(free.sourceWorkUJ,0);
  const before=JSON.stringify(p),bad=step({planar:p,sampleHeights:(dx,dz,yaw)=>sample(dx,dz,yaw).map(h=>h*4)});assert.equal(bad.reason,'terrain-grade');assert.equal(JSON.stringify(p),before);
 });
+
+test('bounded parkable coupled tail preserves work and refuses to erase active oscillation',async()=>{
+ const stepParkable=await loadCapability('vehicle-dynamics.stepParkableVehicle');
+ const restCapture={maxEnergyJ:.001,maxPointDisplacementM:.0001,maxPointSpeedMps:.001};
+ let {x}=run({...base,planar:{...planar,wheels:wheels.map((w,i)=>({...w,steerRad:i<2?.25:0}))}},500);
+ x={...x,planar:{...x.planar,driveTorqueNm:0,brakeTorqueNm:[600,600,600,600]}};
+ let captured=null,loss=0,balance=0,steps=0;const spent=x.planar.state.budget.spentUJ;
+ for(;steps<4000;steps++){
+  const before=JSON.stringify(x),r=stepParkable({...x,restCapture});assert.ok(r.accepted,r.reason);assert.equal(JSON.stringify(x),before);
+  balance+=r.motorWorkJ-r.brakeLossJ-r.slipLossJ-r.differentialLossJ-r.deltaSpinJ-r.deltaTranslationJ-r.deltaYawJ-r.deltaVerticalKineticJ-r.deltaVerticalElasticJ-r.deltaVerticalPotentialJ-r.dampingLossJ-(r.settlingLossJ??0);
+  loss+=r.settlingLossJ??0;x={...x,planar:{...x.planar,state:r.state},vertical:{...x.vertical,state:r.verticalState}};
+  if(r.restCapture){captured=r;break;}
+ }
+ assert.ok(captured,`not captured in ${steps} steps: ${JSON.stringify(x.planar.state)} / ${JSON.stringify(x.vertical.state)}`);assert.deepEqual(x.vertical.state,init.state);assert.equal(x.planar.state.speedMps,0);assert.equal(x.planar.state.yawRateRadS,0);assert.equal(x.planar.state.lateralMps,0);assert.ok(loss>0&&loss<=restCapture.maxEnergyJ);assert.ok(Math.abs(balance)<1e-5,balance);assert.equal(x.planar.state.budget.spentUJ,spent);
+ const wake=stepParkable({...x,restCapture,planar:{...x.planar,driveTorqueNm:600,brakeTorqueNm:[0,0,0,0]}});assert.ok(wake.accepted&&wake.state.speedMps>0&&wake.sourceWorkUJ>0);assert.equal(wake.restCapture,undefined);
+});
+
+test('prepared INERTIA interval reuses only immutable coefficients, preserves receipts and isolates callers',async()=>{
+ const compile=await loadCapability('suspension.compileSuspensionInertiaInterval'),step=await loadCapability('suspension.stepSuspensionInertia');
+ const input=structuredClone(base.vertical);input.state.wheels[0].verticalMps=.2;input.groundHeightsM[1]=.003;
+ const prepared=compile(input),expected=[];
+ for(const a of [-1200,0,500,1200]){const moments={requiredLongMomentNm:a,requiredCrossMomentNm:-a*.3};const r=step({...input,config:{...input.config,...moments}});assert.ok(r.accepted,r.reason);assert.deepEqual(prepared.solve(moments),r);expected.push([moments,r]);}
+ input.config.supports[0].suspensionStiffnessNpm*=2;input.maxExtensionM[0]=0;input.state.wheels[0].heightM+=1;input.groundHeightsM[1]=.1;
+ for(const [moments,r] of expected.reverse())assert.deepEqual(prepared.solve(moments),r);
+ assert.throws(()=>prepared.solve({requiredLongMomentNm:NaN}),RangeError);
+});
+test('settling bounds refuse energetic, unsupported and undamped states; no drive or released brake capture',async()=>{
+ const settle=await loadCapability('suspension.settleSuspensionInertia'),park=await loadCapability('vehicle-dynamics.stepParkableVehicle');
+ const limits={maxEnergyJ:.001,maxPointDisplacementM:.0001,maxPointSpeedMps:.001};
+ const v=structuredClone(base.vertical);v.state.wheels[0].verticalMps=.1;assert.equal(settle(v,limits).accepted,false);v.state.wheels[0].verticalMps=0;v.state.wheels[0].heightM+=.1;assert.equal(settle(v,limits).accepted,false);
+ assert.equal(settle({...base.vertical,dampingNspm:[0,1200,1200,1200]},limits).accepted,false);assert.equal(settle({...base.vertical,groundHeightsM:[.001,0,0,0]},limits).accepted,false);
+ const tiny=structuredClone(base.vertical);tiny.state.wheels[0].verticalMps=.0002;const r=settle(tiny,limits);assert.ok(r.accepted,r.reason);assert.ok(r.settlingLossJ>0);assert.ok(r.maxTailDisplacementM<=limits.maxPointDisplacementM&&r.maxTailSpeedMps<=limits.maxPointSpeedMps);assert.deepEqual(r.state,init.state);
+ const unbraked={...base,vertical:tiny,planar:{...planar,driveTorqueNm:0,parkingCaptureSpeedMps:0}};assert.deepEqual(park({...unbraked,restCapture:limits}),step(unbraked));
+});

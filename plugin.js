@@ -122,6 +122,7 @@ export const manifest=deepFreeze({
   ],
   "capabilities": [
     {"id":"vehicle-dynamics.stepCoupledVehicle","module":"vehicle-dynamics.js","symbol":"stepCoupledVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
+    {"id":"vehicle-dynamics.stepParkableVehicle","module":"vehicle-dynamics.js","symbol":"stepParkableVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
     {"id":"vehicle-dynamics.stepTerrainVehicle","module":"vehicle-dynamics.js","symbol":"stepTerrainVehicle","kind":"transition","dependencies":["transmission.js","suspension.js","numeric-kernel.js","work-budget.js"]},
     {"id":"transmission.stepTransmission","module":"transmission.js","symbol":"stepTransmission","kind":"transition","dependencies":["work-budget.js","numeric-kernel.js"]},
     {"id":"transmission.stepPlanarTransmission","module":"transmission.js","symbol":"stepPlanarTransmission","kind":"transition","dependencies":["work-budget.js","numeric-kernel.js"]},
@@ -140,7 +141,9 @@ export const manifest=deepFreeze({
     {"id":"suspension.stepSuspensionMidpoint","module":"suspension.js","symbol":"stepSuspensionMidpoint","kind":"transition","dependencies":["numeric-kernel.js"]},
     {"id":"suspension.stepSuspensionUnilateral","module":"suspension.js","symbol":"stepSuspensionUnilateral","kind":"transition","dependencies":["numeric-kernel.js"]},
     {"id":"suspension.initializeSuspensionInertia","module":"suspension.js","symbol":"initializeSuspensionInertia","kind":"query","dependencies":["numeric-kernel.js"]},
+    {"id":"suspension.settleSuspensionInertia","module":"suspension.js","symbol":"settleSuspensionInertia","kind":"transition","dependencies":["numeric-kernel.js"]},
     {"id":"suspension.stepSuspensionInertia","module":"suspension.js","symbol":"stepSuspensionInertia","kind":"transition","dependencies":["numeric-kernel.js"]},
+    {"id":"suspension.compileSuspensionInertiaInterval","module":"suspension.js","symbol":"compileSuspensionInertiaInterval","kind":"query","dependencies":["numeric-kernel.js"]},
     {"id":"kinematics.evaluateRollingForce","module":"kinematics.js","symbol":"evaluateRollingForce","kind":"query","dependencies":[]},
     {"id":"kinematics.evaluateWheelLoads","module":"kinematics.js","symbol":"evaluateWheelLoads","kind":"query","dependencies":[]},
     {"id":"kinematics.evaluateRollingInterval","module":"kinematics.js","symbol":"evaluateRollingInterval","kind":"query","dependencies":[]},

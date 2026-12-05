@@ -182,8 +182,11 @@ export function initializeSuspensionInertia(input={}){
 }
 /** One explicit discrete-gradient interval. The arrow-shaped 7 DOF matrix
  * eliminates the four independent wheel rows before the shared 3x3 solve. */
-export function stepSuspensionInertia(input={}){
- const p=prepareInertia(input),{rows,scale,datum,mass,load,maxSlope}=p,{state,groundHeightsM,durationS:dt}=input;
+export function stepSuspensionInertia(input={}){return compileSuspensionInertiaInterval(input).solve();}
+/** Explicit immutable interval preparation; only the two load moments may
+ * vary across trials from this prestate. No retained world or clock. */
+export function compileSuspensionInertiaInterval(input={}){
+ const p=prepareInertia(input),{rows,scale,datum,mass,load:baseLoad,maxSlope}=p,{state,groundHeightsM,durationS:dt}=input;
  requireValue(n(dt,1e-5,.1)&&Array.isArray(groundHeightsM)&&groundHeightsM.length===4&&Array.from(groundHeightsM).every(h=>n(h,-1e5,1e5))&&Array.isArray(state?.wheels)&&state.wheels.length===4&&Array.from(state.wheels).every(w=>w&&n(w.heightM,-1e5,1e5)&&n(w.verticalMps,-1000,1000)),'inertia state or interval');
  const q0=[state.heightM-datum,state.longSlope*scale,state.crossSlope*scale,...state.wheels.map(w=>w.heightM-datum)],v0=[state.verticalMps,state.longSlopePerS*scale,state.crossSlopePerS*scale,...state.wheels.map(w=>w.verticalMps)];
  requireValue(n(state.heightM,-1e5,1e5)&&q0.every(Number.isFinite)&&v0.every(x=>n(x,-1000,1000)),'inertia coordinates');
@@ -200,12 +203,17 @@ export function stepSuspensionInertia(input={}){
  const bound=mass.map((_,i)=>springs.reduce((s,r)=>s+r.k*Math.abs(r.a[i])/Math.sqrt(mass[i])*r.a.reduce((t,x,j)=>t+Math.abs(x)/Math.sqrt(mass[j]),0),0));
  const maxDurationS=Math.min(.1,.5/Math.sqrt(Math.max(...bound)));
  const refuse=reason=>({version:1,accepted:false,reason,maxDurationS});
- if(dt>maxDurationS)return refuse('phase-envelope');
- const A=mass.map((m,i)=>mass.map((_,j)=>i===j?2*m/dt:0)),rhs=mass.map((m,i)=>2*m*v0[i]/dt-load[i]);
- for(const r of springs){const k=!r.hinge||r.d>0?r.k:0,coef=k*dt/2+r.c,f=k*(r.d+r.ext/2)+r.c*r.ext/dt;for(let i=0;i<7;i++){rhs[i]-=r.a[i]*f;for(let j=0;j<7;j++)A[i][j]+=coef*r.a[i]*r.a[j];}}
+ const A=mass.map((m,i)=>mass.map((_,j)=>i===j?2*m/dt:0)),terms=[];
+ for(const r of springs){const k=!r.hinge||r.d>0?r.k:0,coef=k*dt/2+r.c,f=k*(r.d+r.ext/2)+r.c*r.ext/dt;terms.push(r.a.map(x=>x*f));for(let i=0;i<7;i++)for(let j=0;j<7;j++)A[i][j]+=coef*r.a[i]*r.a[j];}
+ const baseLong=input.config.requiredLongMomentNm??0,baseCross=input.config.requiredCrossMomentNm??0,maxExtensionM=input.maxExtensionM.slice();
  // Eliminate diagonal wheel block exactly. The chassis matrix is 3x3.
  const S=A.slice(0,3).map((r,i)=>r.slice(0,3).map((x,j)=>x-rows.reduce((s,_,w)=>s+A[i][w+3]*A[w+3][j]/A[w+3][w+3],0)));
  function solve(b){const q=solveSmallLinear(S,b.slice(0,3).map((x,i)=>x-rows.reduce((s,_,w)=>s+A[i][w+3]*b[w+3]/A[w+3][w+3],0)),1e-12);return q&&[...q,...rows.map((_,w)=>(b[w+3]-dot(A[w+3],q))/A[w+3][w+3])];}
+ return Object.freeze({version:1,solve({requiredLongMomentNm=baseLong,requiredCrossMomentNm=baseCross}={}){
+ requireValue(n(requiredLongMomentNm,-1e8,1e8)&&n(requiredCrossMomentNm,-1e8,1e8),'configuration');
+ if(dt>maxDurationS)return refuse('phase-envelope');
+ const load=[baseLoad[0],requiredLongMomentNm/scale,requiredCrossMomentNm/scale,...baseLoad.slice(3)],rhs=mass.map((m,i)=>2*m*v0[i]/dt-load[i]);
+ for(const term of terms)for(let i=0;i<7;i++)rhs[i]-=term[i];
  let v=solve(rhs),solves=1,forces;
  if(!v||!v.every(Number.isFinite))return refuse('dynamic-singular');
  for(;;){
@@ -222,7 +230,7 @@ export function stepSuspensionInertia(input={}){
  for(const {r,d1,rate,f} of forces){const energy=d=>.5*r.k*(r.hinge?Math.max(0,d):d)**2;deltaElasticJ+=energy(d1)-energy(r.d);dampingLossJ+=r.c*rate*rate*dt;supportWorkJ+=f*r.ext;
   if(r.hinge&&(r.d>0)!==(d1>0))events.push({id:rows[r.i].id,kind:r.kind==='tire'?(d1>0?'contact-enter':'contact-exit'):(d1>0?'stop-engage':'stop-release'),offsetS:dt*(-r.d)/(d1-r.d)});
  }
- const wheels=rows.map((r,i)=>{const s=forces.find(x=>x.r.i===i&&x.r.kind==='spring'),t=forces.find(x=>x.r.i===i&&x.r.kind==='tire');return {id:r.id,forceBeforeN:r.tireStiffnessNpm*Math.max(0,t.r.d),forceAfterN:r.tireStiffnessNpm*Math.max(0,t.d1),midForceN:t.f,suspensionCompressionM:s.d1,tireCompressionM:Math.max(0,t.d1),compressionOK:Math.max(s.r.d,s.d1)<=r.maxSuspensionCompressionM&&Math.min(s.r.d,s.d1)>=-input.maxExtensionM[i]&&Math.max(t.r.d,t.d1)<=r.maxTireCompressionM,bearingOK:r.tireStiffnessNpm*Math.max(0,t.r.d,t.d1)/r.contactAreaM2<=r.allowablePressurePa};});
+ const wheels=rows.map((r,i)=>{const s=forces.find(x=>x.r.i===i&&x.r.kind==='spring'),t=forces.find(x=>x.r.i===i&&x.r.kind==='tire');return {id:r.id,forceBeforeN:r.tireStiffnessNpm*Math.max(0,t.r.d),forceAfterN:r.tireStiffnessNpm*Math.max(0,t.d1),midForceN:t.f,suspensionCompressionM:s.d1,tireCompressionM:Math.max(0,t.d1),compressionOK:Math.max(s.r.d,s.d1)<=r.maxSuspensionCompressionM&&Math.min(s.r.d,s.d1)>=-maxExtensionM[i]&&Math.max(t.r.d,t.d1)<=r.maxTireCompressionM,bearingOK:r.tireStiffnessNpm*Math.max(0,t.r.d,t.d1)/r.contactAreaM2<=r.allowablePressurePa};});
  if(wheels.some(w=>!w.compressionOK))return refuse('compression-limit');if(wheels.some(w=>!w.bearingOK))return refuse('bearing-limit');
  const deltaKineticJ=mass.reduce((s,m,i)=>s+.5*m*(v1[i]-v0[i])*(v1[i]+v0[i]),0),deltaLoadPotentialJ=load.reduce((s,l,i)=>s+l*(q1[i]-q0[i]),0);
  const residualJ=supportWorkJ-dampingLossJ-deltaKineticJ-deltaElasticJ-deltaLoadPotentialJ;
@@ -230,4 +238,43 @@ export function stepSuspensionInertia(input={}){
  const next={heightM:datum+q1[0],longSlope:q1[1]/scale,crossSlope:q1[2]/scale,verticalMps:v1[0],longSlopePerS:v1[1]/scale,crossSlopePerS:v1[2]/scale,wheels:rows.map((_,i)=>({heightM:datum+q1[i+3],verticalMps:v1[i+3]}))};
  if(!n(next.heightM,-1e5,1e5)||next.wheels.some(w=>!n(w.heightM,-1e5,1e5)))return refuse('height-envelope');
  return {version:1,accepted:true,maxDurationS,state:next,wheels,solves,events:events.sort((a,b)=>a.offsetS-b.offsetS),supportWorkJ,deltaKineticJ,deltaElasticJ,deltaLoadPotentialJ,dampingLossJ,residualJ};
+ }});
+}
+
+/** Opt-in bounded terminal approximation of the passive damped INERTIA tail.
+ * No support motion, contact transition or bump stop admitted. The omitted
+ * mechanical energy is a separate settling loss, never numerical residual.
+ * Caller must establish horizontal arrest and no external excitation. */
+export function settleSuspensionInertia(input={},limits={}){
+ const {maxEnergyJ,maxPointDisplacementM,maxPointSpeedMps}=limits;
+ requireValue(n(maxEnergyJ,0,.1)&&n(maxPointDisplacementM,0,.001)&&n(maxPointSpeedMps,0,.01),'settling limits');
+ const refuse=reason=>({version:1,accepted:false,reason});
+ const {rows,scale,datum,mass,load,maxSlope}=prepareInertia(input),s=input.state;
+ if(!Array.isArray(input.groundHeightsM)||input.groundHeightsM.length!==4||rows.some((r,i)=>r.groundHeightM!==input.groundHeightsM[i])||input.dampingNspm.some(c=>c<=0))return refuse('settling-support');
+ const eq=initializeSuspensionInertia(input);if(!eq.accepted)return refuse(eq.reason);
+ const e=eq.state;
+ requireValue(Array.isArray(s?.wheels)&&s.wheels.length===4,'settling state');
+ const coord=t=>[t.heightM-datum,t.longSlope*scale,t.crossSlope*scale,...t.wheels.map(w=>w.heightM-datum)],vel=t=>[t.verticalMps,t.longSlopePerS*scale,t.crossSlopePerS*scale,...t.wheels.map(w=>w.verticalMps)];
+ const q=coord(s),end=coord(e),v=vel(s),d=q.map((x,i)=>x-end[i]);
+ requireValue(q.every(Number.isFinite)&&v.every(Number.isFinite),'settling coordinates');
+ if(Math.hypot(s.longSlope,s.crossSlope)>maxSlope)return refuse('settling-envelope');
+ const kineticJ=mass.reduce((sum,m,i)=>sum+.5*m*v[i]**2,0);
+ let excessJ=kineticJ,deltaElasticJ=0,maxDisplacementM=0,maxSpeedMps=0,maxTailDisplacementM=0,maxTailSpeedMps=0;
+ const endpoint=[];
+ for(let i=0;i<4;i++){
+  const r=rows[i],body=x=>dot(r.a,x),a=r.freeLengthM-input.tireRadiusM[i]+q[i+3]-body(q),b=r.freeLengthM-input.tireRadiusM[i]+end[i+3]-body(end),t=r.groundHeightM-datum+input.tireRadiusM[i]-q[i+3],u=r.groundHeightM-datum+input.tireRadiusM[i]-end[i+3];
+  if(Math.min(a,b)<-input.maxExtensionM[i]||Math.max(a,b)>r.maxSuspensionCompressionM||Math.min(t,u)<=0||Math.max(t,u)>r.maxTireCompressionM||Math.max(t,u)*r.tireStiffnessNpm/r.contactAreaM2>r.allowablePressurePa||(r.bumpStop&&Math.max(a,b)>=r.bumpStop.engageCompressionM))return refuse('settling-contact');
+  excessJ+=.5*r.suspensionStiffnessNpm*(a-b)**2+.5*r.tireStiffnessNpm*(t-u)**2;
+  deltaElasticJ+=.5*r.suspensionStiffnessNpm*(b-a)*(b+a)+.5*r.tireStiffnessNpm*(u-t)*(u+t);
+  maxDisplacementM=Math.max(maxDisplacementM,Math.abs(body(d)),Math.abs(d[i+3]));
+  maxSpeedMps=Math.max(maxSpeedMps,Math.abs(body(v)),Math.abs(v[i+3]));
+  endpoint.push({r,a,b,t,u});
+ }
+ // The energy ellipsoid bounds every spring/tire excursion of the omitted
+ // passive vertical tail; keep it strictly inside the same contact regime.
+ for(const {r,b,u} of endpoint){const ds=Math.sqrt(2*excessJ/r.suspensionStiffnessNpm),dt=Math.sqrt(2*excessJ/r.tireStiffnessNpm),i=rows.indexOf(r);maxTailDisplacementM=Math.max(maxTailDisplacementM,ds+dt);maxTailSpeedMps=Math.max(maxTailSpeedMps,Math.sqrt(2*excessJ/mass[i+3]),Math.sqrt(2*excessJ*r.a.reduce((sum,x,j)=>sum+x*x/mass[j],0)));if(b-ds< -input.maxExtensionM[i]||b+ds>r.maxSuspensionCompressionM||u-dt<=0||u+dt>r.maxTireCompressionM||(u+dt)*r.tireStiffnessNpm/r.contactAreaM2>r.allowablePressurePa||(r.bumpStop&&b+ds>=r.bumpStop.engageCompressionM))return refuse('settling-tail-envelope');}
+ if(excessJ>maxEnergyJ||Math.max(maxDisplacementM,maxTailDisplacementM)>maxPointDisplacementM||Math.max(maxSpeedMps,maxTailSpeedMps)>maxPointSpeedMps)return refuse('settling-bound');
+ const deltaKineticJ=-kineticJ,deltaLoadPotentialJ=-load.reduce((sum,l,i)=>sum+l*d[i],0),settlingLossJ=-(deltaKineticJ+deltaElasticJ+deltaLoadPotentialJ);
+ if(settlingLossJ<0||settlingLossJ>maxEnergyJ||Math.abs(settlingLossJ-excessJ)>1e-10*Math.max(1,excessJ))return refuse('settling-energy');
+ return {version:1,accepted:true,state:e,wheels:eq.wheels.map((w,i)=>({...w,suspensionCompressionM:endpoint[i].b})),deltaKineticJ,deltaElasticJ,deltaLoadPotentialJ,settlingLossJ,maxDisplacementM,maxSpeedMps,maxTailDisplacementM,maxTailSpeedMps,excessJ};
 }

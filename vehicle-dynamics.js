@@ -1,6 +1,6 @@
 // CONFLUENTIA: reciprocal reduced planar/vertical coupling. No clock or store.
 import {stepPlanarTransmission} from './transmission.js';
-import {stepSuspensionInertia} from './suspension.js';
+import {compileSuspensionInertiaInterval,settleSuspensionInertia} from './suspension.js';
 const requireValue=(ok,msg)=>{if(!ok)throw new RangeError('HYDROS VEHICLE COUPLING: '+msg);};
 const finite=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
 /** Constant effective contact lever in a small-angle frame. The horizontal
@@ -17,8 +17,9 @@ function stepVehicle({planar,vertical,contactLeverM}={},prescribedSupportMotion)
  const baseLong=v.config.requiredLongMomentNm??0,baseCross=v.config.requiredCrossMomentNm??0;
  let longMoment=0,crossMoment=0,verticalSolves=0,planarSolves=0;
  const refuse=reason=>({version:1,accepted:false,reason});
+ const prepared=compileSuspensionInertiaInterval(v);
  for(let iteration=1;iteration<=12;iteration++){
-  const r=stepSuspensionInertia({...v,config:{...v.config,requiredLongMomentNm:baseLong-longMoment,requiredCrossMomentNm:baseCross-crossMoment}});
+  const r=prepared.solve({requiredLongMomentNm:baseLong-longMoment,requiredCrossMomentNm:baseCross-crossMoment});
   if(!r.accepted)return refuse('vertical:'+r.reason);
   verticalSolves+=r.solves;
   const dLong=r.state.longSlope-v.state.longSlope,dCross=r.state.crossSlope-v.state.crossSlope;
@@ -73,4 +74,21 @@ export function stepTerrainVehicle({planar,vertical,contactLeverM,sampleHeights,
   q=next;loads=newLoads;
  }
  return refuse('terrain-coupling-residual');
+}
+
+/** Explicit terminal reduction on a fixed horizontal support. The planar
+ * capture is the existing finite-interval brake/friction solve; the vertical
+ * terminal tail is an opt-in bounded approximation, accounted separately.
+ * If either fails, return the unchanged full coupled integration path. */
+export function stepParkableVehicle({planar,vertical,contactLeverM,restCapture}={}){
+ const p=planar,v=vertical,base={planar:{...p,parkingCaptureSpeedMps:0},vertical:v,contactLeverM};
+ const ordinary=()=>stepCoupledVehicle(base);
+ if(!restCapture||p.driveTorqueNm!==0||p.externalWrench!==undefined||p.externalForceN!==undefined&&p.externalForceN!==0||!p.state.angularRadS.every(x=>x===0)||!Array.isArray(p.brakeTorqueNm)||p.brakeTorqueNm.length!==4||!p.brakeTorqueNm.every(x=>x>0)||!(p.parkingCaptureSpeedMps>0))return ordinary();
+ const span=Math.max(...p.wheels.map(w=>Math.hypot(w.crossM,w.longM)));
+ if(Math.hypot(p.state.speedMps,p.state.lateralMps)+Math.abs(p.state.yawRateRadS)*span>p.parkingCaptureSpeedMps)return ordinary();
+ const ready=settleSuspensionInertia(v,restCapture);if(!ready.accepted)return ordinary();
+ const r=stepCoupledVehicle({planar:p,vertical:v,contactLeverM});
+ if(!r.accepted||r.state.speedMps!==0||r.state.lateralMps!==0||r.state.yawRateRadS!==0||!r.state.angularRadS.every(x=>x===0))return ordinary();
+ const tail=settleSuspensionInertia({...v,state:r.verticalState},restCapture);if(!tail.accepted)return ordinary();
+ return {...r,verticalState:tail.state,supports:r.supports.map((w,i)=>({...w,forceAfterN:tail.wheels[i].forceN,suspensionCompressionM:tail.wheels[i].suspensionCompressionM,tireCompressionM:tail.wheels[i].tireCompressionM})),deltaVerticalKineticJ:r.deltaVerticalKineticJ+tail.deltaKineticJ,deltaVerticalElasticJ:r.deltaVerticalElasticJ+tail.deltaElasticJ,deltaVerticalPotentialJ:r.deltaVerticalPotentialJ+tail.deltaLoadPotentialJ,settlingLossJ:tail.settlingLossJ,restCapture:{maxDisplacementM:tail.maxDisplacementM,maxSpeedMps:tail.maxSpeedMps,maxTailDisplacementM:tail.maxTailDisplacementM,maxTailSpeedMps:tail.maxTailSpeedMps,excessJ:tail.excessJ}};
 }
