@@ -173,3 +173,16 @@ common 12-step benchmark and grows source-basis support; keep opt-in.
 Pressure/rate arithmetic remains rounded. Next: exact-equivalent basis
 compaction, economical adaptive residual storage, local error budgets and
 TEMPORIS only on qualified contracts. See docs/RESIDUUM.md.
+
+## XIV continuation — RESIDUUM II / COMPENSATIO
+
+RES-04/05/09 and PAR-10/11 advance: exact statistical class equivalence,
+bounded scoped interning, cached mass projection and single-basis exact
+splits. 114 native targeted checks pass. Same 256-step scenario now
+1521.739 -> 128.847 CPU ms and 3964 -> 128 entries; three-class case also
+benefits. Distinct-class case has no entry reduction. Global exact class
+weights preserved, local tick-apportionment differences possible. No
+microscopic source identity or full field certificate in compact mode.
+Next: compact dyadic arithmetic and controlled promotion/demotion,
+gradient/product residuals and observational range safety before TEMPORIS.
+See docs/COMPENSATIO.md.

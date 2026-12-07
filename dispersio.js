@@ -44,6 +44,15 @@ export class HydrosVelocityMoments {
   */
  massPortion(massKg){
   if(!positive(massKg)||massKg>this.#mass)fail('mass portion');
+  return this.#scaledMass(massKg);
+ }
+ /** Statistical rescaling, not a physical creation or transfer of mass. */
+ rescaleMass(massKg){
+  if(!positive(massKg))fail('mass rescaling');
+  if(this.#tensor.every(x=>x===0))return HydrosVelocityMoments.fromUniform(1,massKg,this.#mean);
+  return this.#scaledMass(massKg);
+ }
+ #scaledMass(massKg){
   const ratio=massKg/this.#mass;
   if(!positive(ratio))fail('unrepresentable mass portion');
   return new HydrosVelocityMoments(token,massKg,this.#mean.slice(),this.#tensor.map(x=>ratio*x),1);

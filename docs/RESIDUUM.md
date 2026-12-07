@@ -17,3 +17,11 @@ Requested transfer mass is the finite binary64 product rate*dt encoded exactly. 
 The pressure gradient, mobility and rate product remain binary64. Equal projected pressure can hide a nonzero exact mass difference; local wake remains based on the computed pressure law. Underflow in generating a requested mass is not solved, nor is a rigorous bound on the time-evolved field. The local partition bound and exact conservation certificate do not certify trajectory accuracy. This is a more expensive reference transport, not a production CPU optimization: per-cell basis entries can grow with the number of initial or externally supplied populations. No compacting of equal shapes, adaptive promotion/demotion, exact physical pressure forces, AMR or MAC coupling. No Origins vendor changes. Do not enable by default. Next: compact exact-equivalent distributions, adaptive small residual representation with differential comparison against this reference, pressure evaluation with controlled errors and ECONOMIA admission.
 
 Reproduce with `node --test tests/fluids-residuum.test.js` and `node examples/fluids-residuum-benchmark.js`.
+
+## RESIDUUM II — COMPENSATIO
+
+Optional exact statistical shape interning, cached mass projection and
+single-basis split reduction are implemented. The original source-identity
+representation remains available when provenance is needed. See
+[COMPENSATIO](COMPENSATIO.md) for precise equivalence, bounded pool and
+local tick-quantization contract. Pressure/rate precision remains open.
