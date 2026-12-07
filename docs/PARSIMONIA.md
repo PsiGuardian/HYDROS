@@ -161,3 +161,15 @@ refusal at the propagating small-flux front blocks long evolution. Next:
 conservative residual/precision handling, then physical pressure work,
 reconstruction, adaptive interfaces and measured FLUIDS coupling. No
 inertial pressure solver or stable release qualification.
+
+## XIV — RESIDUUM (exact dyadic reference)
+
+PAR-04/07/10/11 advance: exact binary64 contribution accumulator, funded
+paired transport with exact mass weights per immutable DISPERSIO distribution,
+optional reference mode in AEQUILIBRIUM. Six new tests, 109 native targeted
+checks pass. Step-18 refusal reproduced in standard mode, reference completes
+256 steps with exact closed basis balances. Reference is 2.33x slower over the
+common 12-step benchmark and grows source-basis support; keep opt-in.
+Pressure/rate arithmetic remains rounded. Next: exact-equivalent basis
+compaction, economical adaptive residual storage, local error budgets and
+TEMPORIS only on qualified contracts. See docs/RESIDUUM.md.

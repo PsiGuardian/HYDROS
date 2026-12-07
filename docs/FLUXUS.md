@@ -15,3 +15,11 @@ Run `node --test tests/fluids-fluxus.test.js` and `node examples/fluids-fluxus-b
 ## XIII — sparse transfer transaction
 
 The existing dense step now delegates to `stepSparse(read,dt)`, which returns a Map of changed cell moments and work counts without scanning or copying the domain. The read callback must represent a stable initial snapshot; untouched state is the caller's responsibility. The dense entry point retains full input validation and detached output. See docs/FLUIDS-AEQUILIBRIUM.md.
+
+## XIV — reference residual transport
+
+`stepResidualSparse(read,dt)` is an opt-in alternative algebra for compiled
+interfaces, operating on immutable HydrosResidualPopulation states. Exact
+paired debits and credits of dyadic population weights, with quantized
+proportional splitting. Original moment transport remains unchanged. See
+[RESIDUUM](RESIDUUM.md) for the ownership, observation and precision contract.

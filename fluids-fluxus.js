@@ -1,3 +1,4 @@
+import {stepResidualTransport} from './fluids-residuum.js';
 import {HydrosVelocityMoments as Moments} from './dispersio.js';
 const fail=m=>{throw new RangeError('HYDROS FLUXUS: '+m);};
 const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0;
@@ -22,6 +23,7 @@ export function createMomentFluxPlan(cellCount,faces){
  const inspection=Object.freeze({cellCount,descriptors:faces.length,representedFaces,groupedInterfaces:edges.length});
  const api=Object.freeze({
   inspect(){return inspection;},
+  stepResidualSparse(read,dt){return stepResidualTransport(edges,read,dt);},
   /** Sparse transaction. read(i) returns immutable initial cell moments.
    * Only affected indices are read or returned; caller owns untouched cells.
    */

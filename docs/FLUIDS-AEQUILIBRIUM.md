@@ -15,3 +15,11 @@ FLUXUS now exposes `plan.stepSparse(read,dt)` returning `{updates:Map,work}`; re
 Known limitation: at a very small nonzero flux the donor debit or receiver credit can be unrepresentable in Float64. The transaction refuses atomically, rather than silently erasing mass. Reproduced at step 18 with a 128-cell chain, unit volumes/slope/conductance, all masses 1 kg except cell 64 set to 2 kg, dt=.125 s. No long-horizon guarantee; next milestone is a conservative residual/precision contract, not arbitrary zeroing. No pressure forces, angular momentum, dynamic mesh, flux reconstruction or Origins integration. Experimental native source only.
 
 Run `node --test tests/fluids-aequilibrium.test.js tests/fluids-fluxus.test.js` and `node examples/fluids-aequilibrium-benchmark.js`.
+
+## XIV — opt-in reference residual transport
+
+`residualTransport:true` uses RESIDUUM's exact dyadic population-weight ledger
+through the existing FLUXUS compiler and local scheduler. The standard path
+and its precision refusal remain unchanged. The reference passes the
+256-step reproduction with exact closed basis balances but costs more and
+does not remove rounded-pressure limitations. See [RESIDUUM](RESIDUUM.md).
