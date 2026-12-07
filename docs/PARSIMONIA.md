@@ -108,3 +108,13 @@ CPU gain is variable, so retain explicit opt-in rather than automatic admission.
 PAR-04/05 remain open: no physical volume merging or adaptive refinement.
 Vector rotation, DISPERSIO and causal approximation remain open. No Origins
 vendor update. Reference CODEX XX, XXIX, XLIV.
+
+## IX — DISPERSIO (first moment kernel)
+
+PAR-04/10/12 advance: immutable mass-weighted velocity moments, disjoint
+fusion, kinetic decomposition and signed-permutation covariance under a
+common affine map. PAR-11: paired dense/aggregate benchmark at identical
+moment observables. PAR-02/05 remain open for spatial sparse storage and
+adaptive conservative fluid evolution. No pressure/turbulence closure,
+local physical merge admission, angular-momentum reconstruction or Origins
+integration. See `docs/DISPERSIO.md`; CODEX XXI, XLIII, XV.1, XLI and XLIV.

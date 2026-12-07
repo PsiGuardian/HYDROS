@@ -23,6 +23,7 @@ export const manifest=deepFreeze({
     "contact.js",
     "continuous-world.js",
     "convex-contact.js",
+    "dispersio.js",
     "dynamic-manipulation.js",
     "earthwork.js",
     "efficientia.js",
