@@ -259,3 +259,27 @@ pressureOrbitCells includes all exact period reductions. No rotation/reflection
 quotient, vector field compression, conservative aggregation or adaptive mesh
 is implemented in this increment. CODEX XV, XVI, XXIX, XLIV apply under these
 restricted hypotheses. See QUALIFICATION-PARSIMONIA-VII.md.
+
+### VIII — AGGREGATIO / RECONSTRUCTIO, compact pressure kernel
+
+Experimental opt-in `pressureCompact: true` retains the iterative ORBITA
+quotient pressure internally between substeps, including the previous physical
+pressure used for the next warm start. The default remains false: the net CPU
+benefit is not consistent across all tested runs. No change to 2D or spectral
+pressure, physical grid, dense velocities, marker or obstacles. The standalone
+solver still returns dense Float64Array pressure unless `compactOutput` is
+explicitly requested. A changed RHS is always checked by the existing ORBITA
+admission. A loss of symmetry expands the prior guess as needed; a new quotient
+reads representative values from the old pressure even when periods differ.
+
+Each periodic gradient is computed once per representative and applied to all
+corresponding open faces, with unchanged subtraction and division arithmetic.
+Closed faces remain zero. Full-grid divergence admission is unchanged. The
+private committed pressure is scaled in the same arithmetic order as before.
+`sampleCell` reads the representative directly; `snapshot` reconstructs an
+independent dense field by block copies. Rejected steps do not commit pressure
+or work reports. `workReport().pressureStorageCells` reports stored pressure
+values, not physical cell count; ownedTypedArrayBytes includes only persistent
+typed arrays, not peak memory or objects. This is exact periodic representation,
+not physical volume merging, AMR or statistical turbulence. See the VIII
+qualification report and CODEX XX, XXIX, XLIV. No runtime Le-Cartel dependency.

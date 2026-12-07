@@ -98,3 +98,13 @@ paired scenarios against VI, including a 3D periodic obstacle lattice.
 PAR-10 remains partial. Rotations/reflections, oriented vector orbits,
 conservative aggregation, unresolved internal motion, adaptive subdivision
 and net-cost selection remain open (PAR-02/04/05/10/12). No Origins update.
+
+## VIII — AGGREGATIO / RECONSTRUCTIO (first kernel increment)
+
+PAR-02/08/09 advance: optional persistent compact iterative pressure, direct
+sample, representative gradients and dense restitution only on demand or loss
+of symmetry. PAR-11: exact comparative tests and paired CPU/memory benchmark;
+CPU gain is variable, so retain explicit opt-in rather than automatic admission.
+PAR-04/05 remain open: no physical volume merging or adaptive refinement.
+Vector rotation, DISPERSIO and causal approximation remain open. No Origins
+vendor update. Reference CODEX XX, XXIX, XLIV.
