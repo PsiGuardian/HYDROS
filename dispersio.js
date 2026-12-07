@@ -36,6 +36,18 @@ export class HydrosVelocityMoments {
   }
   return new HydrosVelocityMoments(token,mass,[x,y,z],[xx,yy,zz,xy,xz,yz],n);
  }
+ /** Mass of this velocity population, in kg. */
+ get massKg(){return this.#mass;}
+ /** Proportional statistical portion of the population. The result is one
+  * continuum representative, not a reconstruction of constituent particles.
+  * Mean is unchanged; extensive dispersion scales with mass.
+  */
+ massPortion(massKg){
+  if(!positive(massKg)||massKg>this.#mass)fail('mass portion');
+  const ratio=massKg/this.#mass;
+  if(!positive(ratio))fail('unrepresentable mass portion');
+  return new HydrosVelocityMoments(token,massKg,this.#mean.slice(),this.#tensor.map(x=>ratio*x),1);
+ }
  /** Caller guarantees disjoint groups at the same instant and in the same frame. */
  merge(other){
   if(!(other instanceof HydrosVelocityMoments)||other===this)fail('disjoint summary required');

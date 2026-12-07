@@ -141,3 +141,12 @@ self-calibrating policy, packed octree node allocator, physical flux closure,
 local time integration or FLUIDS MAC coupling. See docs/ELECTIO.md. Next:
 conservative face-flux contracts and staggered restriction/prolongation,
 then measure actual adaptive physical evolution and target memory/CPU.
+
+## XII — FLUXUS (first prescribed moment transport contract)
+
+PAR-04/09/10/11 advance: directed mass rates grouped by ordered pair,
+proportional donor portions and synchronous conservative statistical mixing
+using DISPERSIO. Independent raw-moment oracle and repeated-interface wall
+benchmark. PAR-05/08/12 remain open for physical mesh refinement, MAC coupling
+and complete adaptive fluid evolution. No physical flux calculation or
+pressure closure; no local time scheduler. See docs/FLUXUS.md.
