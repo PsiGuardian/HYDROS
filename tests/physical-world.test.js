@@ -1267,6 +1267,26 @@ test('RELATIO-02: zero-wrench damage and bounded finite-horizon counterexample',
  console.log('RELATIO damage '+JSON.stringify({goal,zero,best}));
 });
 
+// FUNDAMENTA: ANGLE/ENERGIE/SYMETRIE/PERTE/TEMPS — finite damage-aware search.
+test('RELATIO-03: early damage under constant and state-dependent admissible commands',()=>{
+ const {v,recovered,goal}=rslRecoveryFixture(),state=recovered.state,before=JSON.stringify(state),start=state.matter.actors[0].spentUJ,h=.0005;
+ const cmds=[Array(6).fill(0)];for(let i=0;i<8;i++){const a=i*Math.PI/4;for(const t of [-2,0,2])cmds.push([9.999999999*Math.cos(a),9.999999999*Math.sin(a),0,0,0,t]);}
+ for(const t of [-2,2])cmds.push([0,0,0,0,0,t]);
+ const observe=s=>{const a=fabrica.observeCohesiveAlignment(s,'ten-link'),d=fabrica.observeCohesiveDamage(s,'ten-link');return {gapM:a.maxGapM,rateMps:a.gaps[1].gapRateMps,broken:d.patches.filter(p=>p.broken).length,damage:d.patches.map(p=>p.damage),workUJ:s.matter.actors[0].spentUJ-start};};
+ const advance=(s,u,id)=>{assert.ok(Math.hypot(...u.slice(0,3))<=10&&Math.hypot(...u.slice(3))<=2);const next=v.step(s,{id:'relatio-early-'+id,kind:'advance',expectedRevision:s.revision,durationS:h,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:u.slice(0,3),torqueNm:u.slice(3)}]}).state;
+  const row=observe(next);assert.ok(row.workUJ>=0&&row.workUJ<=1000000);return {next,row};};
+ const initial=observe(state),trials=cmds.map((u,i)=>{let s=state;const rows=[];for(let k=0;k<4;k++){const r=advance(s,u,i+'-'+k);s=r.next;rows.push(r.row);}assert.deepEqual(v.audit(s).constituentG,v.audit(state).constituentG);return {u,rows};});
+ const score=r=>[r.broken,r.damage.reduce((a,b)=>a+b,0),r.gapM,r.workUJ];
+ const compare=(a,b)=>{const x=score(a.row),y=score(b.row);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return a.i-b.i;};
+ let s=state;const adaptive=[];for(let k=0;k<4;k++){const options=cmds.map((u,i)=>({...advance(s,u,'adapt-'+k+'-'+i),i})).sort(compare),best=options[0];s=best.next;adaptive.push({u:cmds[best.i],...best.row});}
+ assert.equal(initial.broken,1);assert.equal(trials.length,27);
+ assert.ok(trials.every(t=>t.rows.map(r=>r.broken).join(',')==='1,3,3,4'));
+ assert.deepEqual(adaptive.map(r=>r.broken),[1,3,3,4]);
+ assert.ok(trials.every(t=>t.rows.every(r=>r.gapM>goal.maxGapM)));assert.ok(adaptive.every(r=>r.gapM>goal.maxGapM));
+ assert.deepEqual(v.audit(s).constituentG,v.audit(state).constituentG);assert.deepEqual(v.restore(v.checkpoint(s)),s);assert.equal(JSON.stringify(state),before);
+ console.log('RELATIO early '+JSON.stringify({initial,trials,adaptive,goal}));
+});
+
 test('STB-01: CONTACTUS observations and replay-bound rejection on native damaged interface',()=>{
  const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
  c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});c.bodies.push(b('right'));

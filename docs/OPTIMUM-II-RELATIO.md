@@ -110,3 +110,74 @@ OPT-08/09: no admissible success trajectory. Next: determine damage-aware
 reachability, distinguish original geometric acceptance from preservation
 of remaining cohesion, separate instantaneous and sustained alignment,
 identify native constraint reactions and limits before changing controller.
+
+## OPT-EXP-07 — early damage and adaptive response (all five)
+
+Reprise of published RELATIO commit 03efec83cb328e125b8737911f7243311ea0ec13.
+Hypothesis: early state-dependent native commands can delay the remaining
+ruptures. Same original recovered state and native constraints; no change
+to the controller, material law, or RSL-04/05 acceptance criteria.
+
+The existing mixed cohesion law computes rho=hypot(kn*dn/Fbreak,
+kt*norm(dt)/(Fbreak*tangentialStrengthRatio)). Here both tangential ratios
+are 0.5, kn=875 N/m and Fbreak=0.4375 N, so for each unbroken patch
+rho=gap/0.0005 m. The non-fatigue damage update is irreversible:
+Dnew=max(Dold,clamp((rho-0.2)/0.8,0,1)). Rupture occurs at Dnew=1.
+This scalar reduction is specific to the equal ratios in this fixture;
+it is not a general mixed-mode constitutive law.
+
+| Patch | Initial gap mm | Rate mm/s | Damage | Remaining margin um |
+|---|---:|---:|---:|---:|
+|0|0.464300945|43.268879|0.910752362|35.699055|
+|1|0.510859440|47.147861|1|already broken|
+|2|0.464300945|43.268879|0.910752362|35.699055|
+|3|0.433134700|40.699685|0.832836749|66.865300|
+
+At unchanged gap rate the margin is exhausted in 0.825 ms (0/2) or
+1.643 ms (3). A scalar constant deceleration model needs strictly more
+than v^2/(2*margin), about 26.222 m/s² (0/2) or 12.387 m/s² (3), to
+stop before the threshold. In the initial small-perturbation matrix, the
+maximum linearized corrective contribution under the separate Euclidean
+force and torque caps is 10*norm(R_force)+2*norm(R_torque), about 8.176
+and 6.489 m/s² respectively. This extrapolates a local finite-step model
+well outside its measured small-signal region: it is not a rigorous bound
+on native accelerations or a proof of infeasibility.
+
+RELATIO-03: 27 constant commands, each executed for four 0.5 ms steps,
+including zero, eight planar force directions of magnitude 9.999999999 N
+with Z torque in {-2,0,+2} Nm, and the two isolated Z torques. Then evaluate
+all 27 from the current selected state at each of four steps and choose
+lexicographically by broken count, sum of damage, maximum gap, debited
+work and candidate index. This is a one-step greedy native lookahead, not
+an exhaustive four-step search or a globally optimal controller. Total
+216 detached advance evaluations (108 constant, 108 adaptive).
+All 27 trajectories and the adaptive path have broken counts [1,3,3,4].
+Adaptive chooses essentially Fy=-10 N, Tz=+2 Nm at all four steps;
+its final gap is 0.601430307 mm, work 4340 uJ. Best final gap among the
+constant trials is 0.594399783 mm (force angle -pi/4, Tz=-2 Nm),
+work debit zero; a zero debit is not zero physical work. Zero command
+ends at 0.605042004 mm. No sampled state meets the original gap goal.
+Damage-aware ranking and gap minimization select different commands.
+
+| Time ms | Zero wrench broken | 27 fixed trials broken | Adaptive broken |
+|---:|---:|---:|---:|
+|0|1|1|1|
+|0.5|1|1|1|
+|1|3|3|3|
+|1.5|3|3|3|
+|2|4|4|4|
+
+Qualification: Node 22.16.0, `node --test --test-name-pattern=RELATIO tests/physical-world.test.js`,
+3 passed, 0 failed, 0 skipped, 26.486 s. The new test verifies native
+force/torque/work budgets, exact constituent ledger, adaptive checkpoint
+replay and immutable initial state. No complete suite rerun in this reprise.
+The original RSL failure remains unresolved; no production code changed.
+
+Decision: distinguish closure of a damaged interface, survival of its
+remaining cohesion and sustained stability. Neither a positive reachability
+witness nor an impossibility certificate has been obtained. Next investigate
+an earlier observation/intervention point during loading, as a separate
+preventive scenario, and establish a constrained acceleration bound or
+multi-step search from the original recovered state. Do not weaken the
+historical test, change its initial conditions, or conflate preventive
+success with repair of its original failure.
