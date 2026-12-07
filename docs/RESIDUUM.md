@@ -25,3 +25,12 @@ single-basis split reduction are implemented. The original source-identity
 representation remains available when provenance is needed. See
 [COMPENSATIO](COMPENSATIO.md) for precise equivalence, bounded pool and
 local tick-quantization contract. Pressure/rate precision remains open.
+
+## RESIDUUM IV–VII — experimental exact pressure transport
+
+GRADIENTIA adds exact represented-input pressure gradients; ADAPTATIO
+compiles ratios and optionally carries signed fractional requests; COMPACTIO
+adds lossless mass storage; OPERATIO adds direct dyadic gradients and exact
+Float64 singleton operations. All are experimental, opt-in and retain the
+same tick ledger. See [qualification VII](QUALIFICATION-RESIDUUM-VII.md)
+for contracts, benchmark results and limits; earlier reports describe IV–VI.

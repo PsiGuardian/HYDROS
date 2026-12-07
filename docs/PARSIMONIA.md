@@ -196,3 +196,12 @@ weights versus 1.5.12 in the benchmark. Homogeneous CPU median
 Next: evaluate compensated pressure gradients and product residuals,
 then economic precision selection; TEMPORIS remains a separate stage.
 See docs/QUALIFICATION-RESIDUUM-III.md.
+
+### RESIDUUM IV–VII — GRADIENTIA / ADAPTATIO / COMPACTIO / OPERATIO
+
+Experimental exact pressure gradients, prepared ratios, signed request
+carry, compact mass storage and direct dyadic operations. 153 targeted
+native checks pass; matched 65536-cell case preserves exact class weights
+and requests but does not establish lower CPU. Candidate only, full final
+qualification open; historical COMPOSITIO RSL-04/05 failure reproduced.
+See docs/QUALIFICATION-RESIDUUM-VII.md and the preceding IV–VI reports.
