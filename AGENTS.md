@@ -46,3 +46,30 @@ ZETA 1.17.0, HYDROS 1.0.13, MORPHOS 1.1.7, COUPLING 0.2.29, ARKHÉ 0.0.38. Profi
 - PARSIMONIA / CODEX GEOMETRIA: use the mathematical contracts of Le-Cartel (reference `b288c389bd927fb71e5a3d2a111a3909df02c8df`) where their hypotheses hold. Distinguish exact symmetry from bounded approximation, true residual from recursive residual, and reduction in work from measured CPU savings. Preserve the existing discrete operator and admissibility; apply ECONOMIA including setup, reconstruction, invalidation, diagnostics and memory. No runtime dependency on Le-Cartel or claim of universal physical laws.
 
 - Publish independent framework developments to their own GitHub repositories with explicit maturity and qualification evidence. Keep unqualified candidates separate from stable releases; never develop directly in Origins vendors.
+
+## FUNDAMENTA — protocole permanent de recherche
+
+Les cinq maîtres mots sont **ANGLE — ÉNERGIE — SYMÉTRIE — PERTE — TEMPS**.
+Au début de chaque conversation, reprise de chantier ou tentative, relire ces
+fondements et les travaux précédents. Classer chaque concept, observation,
+grandeur, hypothèse, équation, algorithme, action, résultat et décision sous un
+ou plusieurs maîtres mots, en justifiant les liens pertinents. Appliquer la
+classification aussi aux expériences infructueuses et aux optimisations.
+- ANGLE : géométrie, direction, orientation, relations et configurations.
+- ÉNERGIE : ressources, travail, transformations et budgets explicitement définis.
+- SYMÉTRIE : invariants, équivalences, asymétries, ruptures et contraintes.
+- PERTE : dissipation, transfert hors du périmètre, information perdue, erreurs et coûts.
+- TEMPS : ordre causal, durée, évolution, fréquences et échéances.
+
+Cette grille est méthodologique, non une réduction démontrée de toutes les lois.
+Ne pas forcer une classification, confondre analogie et grandeur physique, ni
+assimiler coût informatique et dissipation physique. Signaler les inconnues.
+Pour chaque expérience, consigner dans le registre existant : identifiant stable,
+objectif, maîtres mots et justification, hypothèse, état initial et contraintes,
+action, prédiction, observation (ou absence de mesure), écart, explication
+démontrée ou hypothétique, connaissance acquise, décision et suite. Conserver les
+résultats négatifs, distinguer preuves, mesures et hypothèses, rechercher et
+réutiliser les mécanismes existants. Respecter l'autorité native du framework ;
+aucune nouvelle dépendance ou double autorité ne découle de FUNDAMENTA.
+
+Application HYDROS : classer les interactions physiques, bilans SI, contraintes, erreurs numériques et évolution causale. Les états physiques et leurs solveurs restent sous l'autorité HYDROS.
