@@ -210,3 +210,30 @@ The exact spectral path is unchanged. The internal kernel assumes validated
 MAC graph arrays supplied by the preview; it is not an independent public
 solver API. A Jacobi experiment was rejected for negative net CPU benefit.
 The preview remains experimental, not in the qualified vendor capability list.
+
+### VI — ORBITA (exact translation quotient for graph pressure)
+
+The experimental 3D preview accepts `pressureOrbitReduction` (boolean, default true).
+On the iterative pressure path, every axis is tested for exact invariance of
+both the divergence RHS and all three oriented open-face masks under a unit
+periodic translation. If admissible, that axis has one representative. The
+quotient preserves the original face weights, including zero-contribution self
+loops; it is not a coarser physical mesh. The same graph CG solves the quotient,
+with the absolute squared residual floor divided by the orbit multiplicity and
+unchanged relative tolerance and original iteration cap. The pressure guess is
+restricted to representative cells and checked against the new residual, as in
+CORRECTIO. Pressure is reconstructed on the full grid; the existing full-grid
+post-projection divergence admission remains mandatory. Exact equality refers
+to the input arrays, not bitwise equivalence of floating-point CG reductions.
+A changed RHS can invalidate a symmetry at any substep; the dense path is then
+used for the affected axes. The spectral path is unchanged. No pressure plan
+or permanent quotient arrays are allocated. `pressureOrbitCells` and
+`pressureOrbitAxes` in the last-step report sum the number of representative
+cells and collapsed axes over iterative projections, excluding construction.
+The velocity, marker and obstacle fields remain dense, and no rotational,
+reflection, partial periodic or approximate symmetry reduction is implemented.
+The passive marker need not share the pressure symmetry because it is not a
+source of forces in this experimental model. No extension to general graphs
+or moving obstacles is implied. See CODEX XV, XVI, XXII and XLIV at the pinned
+Le-Cartel revision. Use `node examples/fluids-orbita-benchmark.js` and
+`node --test tests/fluids-orbita.test.js` to reproduce the targeted checks.

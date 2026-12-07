@@ -77,3 +77,15 @@ Jacobi was rejected on ECONOMIA grounds. PAR-04/05, multiresolution obstacles,
 sparse storage, ORBITA vector quotient and local error budgets remain open.
 Reference: CODEX XXXIV, XXIX, XXXVII, XXXVIII and XLIV. No new vendor or
 Origins integration. Historical COMPOSITIO and general qualification remain open.
+
+## VI — ORBITA
+
+PAR-03/08/09 advance: exact unit-translation equivalence of the periodic MAC
+pressure graph and current divergence, quotient solve using the existing CG,
+full reconstruction and full-grid residual check. PAR-11: six paired scenarios
+including two non-reducible controls. PAR-10 remains partial: no certified
+floating-point error envelope or approximate symmetries. PAR-02/04/05 remain
+open for sparse fields, conservative physical aggregation and adaptive meshes.
+Vector rotation, stabilizers, local symmetry classes and DISPERSIO are not
+implemented here. Next: geometry-key reuse or wider periodic translation
+classes, then conservative aggregation, with net-cost checks under ECONOMIA.

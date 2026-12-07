@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {HydrosFluidsPreview3D} from '../fluids-preview3d.js';
+const size=12,n=size**3,make=fn=>Float64Array.from({length:n},(_,k)=>fn(k%size,Math.floor(k/size)%size,Math.floor(k/size**2)));
+const cylinder=make((x,y)=>+(Math.hypot(x-6,y-6)<3));
+function compare(opts,expected){const a=new HydrosFluidsPreview3D({size,pressureSolver:'iterative',...opts}),b=new HydrosFluidsPreview3D({size,pressureSolver:'iterative',...opts,pressureOrbitReduction:false});let found=false;for(let i=0;i<4;i++){a.step(.01);b.step(.01);const x=a.snapshot(),y=b.snapshot(),w=a.workReport().lastStep;found ||= w.pressureOrbitAxes===expected*w.pressureIterative&&w.pressureIterative>0;assert.equal(w.pressureOrbitCells,w.pressureIterative*n/size**expected);for(const key of ['u','v','w','marker'])for(let k=0;k<n;k++)assert.ok(Math.abs(x[key][k]-y[key][k])<2e-8,key);assert.ok(a.diagnostics().maxDivergence<1e-6);assert.ok(Math.abs(a.diagnostics().markerVolume-b.diagnostics().markerVolume)<1e-12);}assert.ok(found);}
+test('ORBITA: extruded obstacle reduces pressure to one plane',()=>compare({solid:cylinder,u:make(()=>.1),acceleration:[.2,0,0],marker:make((x,y,z)=>z/size)},1));
+test('ORBITA: slab reduces pressure to one line',()=>compare({solid:make(x=>+(x===0||x===6)),u:make(()=>.1),acceleration:[.2,0,0]},2));
+test('ORBITA: asymmetric voxel breaks geometric equivalence',()=>{const solid=cylinder.slice();solid[0]=1;compare({solid,u:make(()=>.1),acceleration:[.2,0,0]},0);});
+test('ORBITA: asymmetric velocity breaks RHS equivalence',()=>compare({solid:cylinder,u:make((x,y,z)=>.1+.01*z)},0));
+test('ORBITA: toggle requires a boolean',()=>assert.throws(()=>new HydrosFluidsPreview3D({pressureOrbitReduction:1}),/pressureOrbitReduction/));
+test('ORBITA: exact geometric eligibility and tiny RHS differences are checked independently',async()=>{const {solveOrbitPressure}=await import('../fluids-pressure-iterative.js');const s=4,n=s**3,divergence=new Float64Array(n),next=[1,s,s*s].map(stride=>Int32Array.from({length:n},(_,k)=>Math.floor(k/stride)%s===s-1?k-(s-1)*stride:k+stride)),prev=next.map(a=>{const p=new Int32Array(n);a.forEach((v,k)=>p[v]=k);return p;}),open=next.map(()=>new Uint8Array(n).fill(1));const args={divergence,h:1,next,prev,open};assert.equal(solveOrbitPressure(args,s).orbitCells,1);open[0][0]=0;assert.equal(solveOrbitPressure(args,s).orbitCells,n);open[0][0]=1;divergence[0]=1e-12;divergence[1]=-1e-12;assert.equal(solveOrbitPressure(args,s).orbitCells,n);});
