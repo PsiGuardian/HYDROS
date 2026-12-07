@@ -28,9 +28,11 @@ export class HydrosResidualPopulation {
   this.#compact=compact;
   if(exactFloat){this.#basis=basis;this.#parts=null;this.#mass=total;this.#total=total;return;}
   if(parts===null){this.#basis=basis;this.#parts=null;}
-  else {if(!parts.size)fail('population');total=0n;for(const q of parts.values())total+=q;
+  else {if(!parts.size)fail('population');
+   // Internal callers constructing a complete partition know its exact total.
+   // Encoded maps are freshly owned by this population and never exposed.
    if(parts.size===1){this.#basis=parts.keys().next().value;this.#parts=null;}
-   else this.#parts=compact?new Map(Array.from(parts,([b,q])=>[b,compactResidualTicks(q)])):parts;}
+   else this.#parts=parts;}
   if(total<=0n)fail('mass');this.#mass=ticksBinary64(total);
   this.#total=compact?compactResidualTicks(total,this.#mass):total;
  }
@@ -61,8 +63,11 @@ export class HydrosResidualPopulation {
    return [HydrosResidualPopulation.#single(this.#basis,total-q,this.#compact),HydrosResidualPopulation.#single(this.#basis,q,this.#compact)];
   }
   const left=new Map(),right=new Map();let prefix=0n,allocated=0n;
-  for(const [basis,stored] of this.#parts){const m=this.#decode(stored);prefix+=m;const next=prefix*q/total,d=next-allocated;allocated=next;if(d)right.set(basis,d);if(m>d)left.set(basis,m-d);}
-  return [new HydrosResidualPopulation(token,left,undefined,undefined,this.#compact),new HydrosResidualPopulation(token,right,undefined,undefined,this.#compact)];
+  for(const [basis,stored] of this.#parts){const m=this.#decode(stored);prefix+=m;const next=prefix===total?q:prefix*q/total,d=next-allocated;allocated=next;
+   if(d)right.set(basis,this.#compact?(d===m?stored:compactResidualTicks(d)):d);
+   if(m>d)left.set(basis,this.#compact?(d===0n?stored:compactResidualTicks(m-d)):m-d);
+  }
+  return [new HydrosResidualPopulation(token,left,undefined,total-q,this.#compact),new HydrosResidualPopulation(token,right,undefined,q,this.#compact)];
  }
  merge(other){
   if(!(other instanceof HydrosResidualPopulation))fail('population');
@@ -70,7 +75,17 @@ export class HydrosResidualPopulation {
    if(typeof this.#total==='number'&&typeof other.#total==='number'){const mass=exactResidualFloatSum(this.#total,other.#total);if(mass!==null)return HydrosResidualPopulation.#singleFloat(this.#basis,mass);}
    return HydrosResidualPopulation.#single(this.#basis,this.massTicks+other.massTicks,this.#compact);
   }
-  const parts=this.weights();for(const [b,stored] of other.#parts??[[other.#basis,other.#total]])parts.set(b,(parts.get(b)??0n)+other.#decode(stored));return new HydrosResidualPopulation(token,parts,undefined,undefined,this.#compact);
+  const parts=new Map(this.#parts??[[this.#basis,this.#total]]);
+  for(const [b,stored] of other.#parts??[[other.#basis,other.#total]]){
+   if(!parts.has(b)&&this.#compact===other.#compact){parts.set(b,stored);continue;}
+   const old=parts.get(b);
+   if(this.#compact&&typeof old==='number'&&typeof stored==='number'){
+    const sum=exactResidualFloatSum(old,stored);if(sum!==null){parts.set(b,sum);continue;}
+   }
+   const value=(old===undefined?0n:this.#decode(old))+other.#decode(stored);
+   parts.set(b,this.#compact?compactResidualTicks(value):value);
+  }
+  return new HydrosResidualPopulation(token,parts,undefined,this.massTicks+other.massTicks,this.#compact);
  }
  /** Rounded observation only. Do not feed this back into authoritative state. */
  report(){let m=null;for(const [basis,stored] of this.#parts??[[this.#basis,this.#total]]){const mass=ticksBinary64(this.#decode(stored)),p=mass<=basis.moments.massKg?basis.moments.massPortion(mass):basis.moments.rescaleMass(mass);m=m===null?p:m.merge(p);}return {...m.report(),exactMassTicks:this.massTicks.toString(),basisCount:this.basisCount,massProjectionKg:this.massKg,massProjectionResidualTicks:(this.massTicks-binary64Ticks(this.massKg)).toString()};}

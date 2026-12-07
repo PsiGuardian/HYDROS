@@ -90,10 +90,26 @@ export function unpackResidualInteger(packed){
 /** Positive mass storage: Number only for a proved exact projection;
  * otherwise a positive raw tick integer, or negative packed mantissa/exponent.
  * Packing is avoided if its exponent field would cost more than it saves. */
-export function compactResidualTicks(q,projection=ticksBinary64(q)){
+// Midpoint between the maximum finite binary64 and its overflowing successor.
+const massProjectionLimit=binary64Ticks(Number.MAX_VALUE)+(1n<<2044n);
+export function compactResidualTicks(q,projection){
  if(typeof q!=='bigint'||q<0n)throw RangeError('HYDROS RESIDUUM: nonnegative mass ticks');
- if(binary64Ticks(projection)===q)return projection;
- return (q&exponentMask)!==0n?q:-packResidualInteger(q);
+ if(q>=massProjectionLimit)throw RangeError('HYDROS RESIDUUM: projection overflow');
+ if(projection!==undefined){
+  if(binary64Ticks(projection)===q)return projection;
+  return (q&exponentMask)!==0n?q:-packResidualInteger(q);
+ }
+ // A small integer is exactly representable in tick units. For a dense
+ // integer beyond 69 bits, fewer than 16 trailing zeros cannot possibly
+ // leave a 53-bit significand. Neither case needs a rounded projection.
+ if(q<=safeIntegerTicks)return Number(q)*Number.MIN_VALUE;
+ if((q&exponentMask)!==0n){
+  if(q>=(1n<<69n))return q;
+  const rounded=ticksBinary64(q);return binary64Ticks(rounded)===q?rounded:q;
+ }
+ const packed=packResidualInteger(q),mantissa=packed>>16n;
+ if(mantissa<=safeIntegerTicks)return Number(mantissa)*2**(Number(packed&exponentMask)-1074);
+ return -packed;
 }
 export function expandResidualTicks(value){
  return typeof value==='number'?binary64Ticks(value):value<0n?unpackResidualInteger(-value):value;

@@ -18,7 +18,7 @@ function compileExactEdge(a,b,g,volumes,slope){
  * Not the incompressible MAC pressure solver, not inertial fluid dynamics.
  */
 export class HydrosPressureRelaxation {
- #volumes;#states;#slope;#edges;#incident;#p;#active;#local;#maxStep;#residual;#pool;#exact;#capNumerator;#capDenominator;#adaptive;#carry;#duration;#ratios;#pending;#compactStorage;#nonCrossing;#requestBudget;
+ #volumes;#states;#slope;#edges;#incident;#p;#active;#activeOrder;#local;#maxStep;#residual;#pool;#exact;#capNumerator;#capDenominator;#adaptive;#carry;#duration;#ratios;#pending;#compactStorage;#nonCrossing;#requestBudget;
  constructor({volumesM3,states,interfaces,pressureSlopePaM3PerKg,localReduction=true,residualTransport=false,compactResidualBases=false,exactResidualGradients=false,adaptiveResidualArithmetic=exactResidualGradients,residualCarry=false,compactResidualStorage=false,residualCarryNonCrossing=false,maxResidualRequestTicks=null}={}){
   const n=volumesM3?.length;
   if(!Number.isSafeInteger(n)||n<1||n>1e6||!Array.from(volumesM3).every(positive)||!Array.isArray(states)||states.length!==n||!Array.from(states).every(valid)||!Array.isArray(interfaces)||!positive(pressureSlopePaM3PerKg)||typeof localReduction!=='boolean'||typeof residualTransport!=='boolean'||typeof compactResidualBases!=='boolean'||compactResidualBases&&!residualTransport||typeof exactResidualGradients!=='boolean'||exactResidualGradients&&!residualTransport||typeof adaptiveResidualArithmetic!=='boolean'||adaptiveResidualArithmetic&&!exactResidualGradients||typeof residualCarry!=='boolean'||residualCarry&&!adaptiveResidualArithmetic||typeof compactResidualStorage!=='boolean'||compactResidualStorage&&!residualTransport||typeof residualCarryNonCrossing!=='boolean'||residualCarryNonCrossing&&!residualCarry||maxResidualRequestTicks!==null&&(!residualCarry||typeof maxResidualRequestTicks!=='bigint'||maxResidualRequestTicks<1n))fail('configuration');
@@ -57,7 +57,10 @@ export class HydrosPressureRelaxation {
  #index(i){if(!Number.isSafeInteger(i)||i<0||i>=this.#states.length)fail('cell index');}
  #gradient({a,b,exact}){const x=this.#states[a]?.massTicks??0n,y=this.#states[b]?.massTicks??0n;return (exact.left===1n?x:x*exact.left)-(exact.right===1n?y:y*exact.right);}
  #compactGradient({a,b,exact}){const zero={mantissa:0n,exponent:0n};return residualDyadicGradient(this.#states[a]?.massDyadic()??zero,this.#states[b]?.massDyadic()??zero,exact.left,exact.right);}
- #ratio(k,dtTicks){const edge=this.#edges[k].exact;let ratio=this.#ratios.get(edge);if(!ratio){ratio=prepareResidualRatio(edge.num*dtTicks,edge.den);this.#ratios.set(edge,ratio);}return ratio;}
+ #ratio(k,dtTicks){const edge=this.#edges[k].exact;let ratio=this.#ratios.get(edge);if(!ratio){const prepared=prepareResidualRatio(edge.num*dtTicks,edge.den);
+  // The pending ledger retains the original fixed denominator. Its conversion
+  // factor is invariant for this edge descriptor and duration, not per face.
+  ratio=this.#carry?{...prepared,carryScale:edge.den/prepared.denominator}:prepared;this.#ratios.set(edge,ratio);}return ratio;}
  // Equal-volume projection inequality is a certified filter: nearest-even
  // projection is monotone. Equality is never taken as proof of equilibrium.
  #differentExact(e){if(this.#adaptive&&e.exact.left===1n&&e.exact.right===1n&&(this.#states[e.a]?.massKg??0)!==(this.#states[e.b]?.massKg??0))return true;if(this.#compactStorage){if(e.exact.left===1n&&e.exact.right===1n){const a=this.#states[e.a],b=this.#states[e.b];return a===null?b!==null:b===null||!a.massEquals(b);}return this.#compactGradient(e).mantissa!==0n;}return this.#gradient(e)!==0n;}
@@ -66,7 +69,10 @@ export class HydrosPressureRelaxation {
  #pendingDecode(n){return this.#compactStorage?expandResidualRequest(n):n;}
  residualRequests(){return Array.from(this.#pending??[],([k,n])=>{const {a,b,exact}=this.#edges[k];return {a,b,numerator:this.#pendingDecode(n),denominator:exact.den};});}
  #different(k){const e=this.#edges[k];return this.#exact?this.#differentExact(e):this.#p[e.a]!==this.#p[e.b];}
- #refresh(edges){if(!this.#local)return;for(const k of edges){if(!this.#different(k))this.#active.delete(k);else this.#active.add(k);}}
+ #refresh(edges){if(!this.#local)return;for(const k of edges){const active=this.#different(k),was=this.#active.has(k);if(active===was)continue;if(active)this.#active.add(k);else this.#active.delete(k);this.#activeOrder=undefined;}}
+ // Cache the deterministic active order until membership changes. When the
+ // frontier is dense, the existing ordered edge list already is that order.
+ #indices(){if(!this.#local||this.#active.size===this.#edges.length)return this.#edges.keys();return this.#activeOrder??=(Array.from(this.#active).sort((a,b)=>a-b));}
  inspect(){return {cells:this.#states.length,interfaces:this.#edges.length,activeInterfaces:this.#local?this.#active.size:null,maxStepS:this.#maxStep,localReduction:this.#local,residualTransport:this.#residual,compactResidualBases:!!this.#pool,...(this.#exact?{exactResidualGradients:true,adaptiveResidualArithmetic:this.#adaptive,residualCarry:this.#carry}:{}),...(this.#compactStorage?{compactResidualStorage:true}:{}),...(this.#nonCrossing?{residualCarryNonCrossing:true}:{}),...(this.#requestBudget!==null?{maxResidualRequestTicks:this.#requestBudget}:{}),internedBases:this.#pool?.size()??0};}
  sampleCell(i){this.#index(i);return {moments:this.#states[i],pressurePa:this.#p[i],volumeM3:this.#volumes[i]};}
  snapshot(){return this.#states.slice();}
@@ -80,22 +86,24 @@ export class HydrosPressureRelaxation {
   if(this.#adaptive&&this.#duration!==dt){this.#duration=dt;this.#ratios=new Map();}
   const pending=this.#carry?new Map():null,carryCandidates=this.#carry?[]:null;
   let float64Quotients=0,dyadicQuotients=0,integerQuotients=0,carriedTicks=0n;
-  const indices=this.#local?Array.from(this.#active).sort((a,b)=>a-b):this.#edges.keys(),faces=[];
+  const indices=this.#indices(),faces=[];
   let examined=0,subTickInterfaces=0,inexactQuotients=0;
   for(const k of indices){examined++;const edge=this.#edges[k],{a,b,g}=edge;
    if(this.#exact){
     const compact=this.#compactStorage&&this.#adaptive?this.#compactGradient(edge):null;
     const d=compact?compact.mantissa:this.#gradient(edge);if(d===0n)continue;
     const {num,den}=edge.exact,sign=d>0n?1n:-1n,mag=d*sign;
-    const result=compact?applyResidualDyadicRatio({mantissa:mag,exponent:compact.exponent},this.#ratio(k,dtTicks)):this.#adaptive?applyResidualRatio(mag,this.#ratio(k,dtTicks)):residualQuotient(mag*num*dtTicks,den);
-    const {quotient,remainder,denominator}=result;
+    const ratio=this.#adaptive?this.#ratio(k,dtTicks):null;
+    const result=compact?applyResidualDyadicRatio({mantissa:mag,exponent:compact.exponent},ratio):ratio?applyResidualRatio(mag,ratio):residualQuotient(mag*num*dtTicks,den);
+    const {quotient,remainder}=result;
     if(result.path==='float64')float64Quotients++;else if(result.path==='dyadic')dyadicQuotients++;else integerQuotients++;
     if(remainder!==0n)inexactQuotients++;
     const from=d>0n?a:b,to=d>0n?b:a,f={from,to,massTicks:quotient};
     if(this.#carry&&(remainder!==0n||this.#pending.has(k))){
      // Store a signed request in the fixed denominator of this edge, so a
      // change of dt or direction never discards a fractional tick.
-     const n=this.#pendingDecode(this.#pending.get(k)??0n)+sign*remainder*(den/denominator);
+     const previous=this.#pendingDecode(this.#pending.get(k)??0n);
+     const n=remainder===0n?previous:previous+sign*remainder*ratio.carryScale;
      pending.set(k,n);if(n*sign>=den)carryCandidates.push({k,sign,den,f});
     }
     if(quotient===0n)subTickInterfaces++;

@@ -34,3 +34,11 @@ adds lossless mass storage; OPERATIO adds direct dyadic gradients and exact
 Float64 singleton operations. All are experimental, opt-in and retain the
 same tick ledger. See [qualification VII](QUALIFICATION-RESIDUUM-VII.md)
 for contracts, benchmark results and limits; earlier reports describe IV–VI.
+
+## RESIDUUM VIII — ECONOMIA
+
+The existing opt-in exact transport retains canonical mass encodings and
+ordered class weights, but avoids unnecessary projections, partition
+allocations and ratio conversions. Deterministic active-edge order is
+cached until membership changes. See [qualification VIII](QUALIFICATION-RESIDUUM-VIII.md)
+for the measured cost and outstanding release blockers.

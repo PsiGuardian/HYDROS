@@ -205,3 +205,12 @@ native checks pass; matched 65536-cell case preserves exact class weights
 and requests but does not establish lower CPU. Candidate only, full final
 qualification open; historical COMPOSITIO RSL-04/05 failure reproduced.
 See docs/QUALIFICATION-RESIDUUM-VII.md and the preceding IV–VI reports.
+
+### RESIDUUM VIII — ECONOMIA
+
+ADP-04/05/10: canonical codec fast path, immutable multibasis map reuse,
+active-order and denominator conversion caches. Exact matched benchmarks
+show 27.31% dense CPU reduction at 65536 cells against OPERATIO, with
+little retained-memory change. 156 targeted native tests pass. RSL-04/05
+remains unresolved; no changed limit or test, no release promotion.
+See docs/QUALIFICATION-RESIDUUM-VIII.md.
