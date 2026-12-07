@@ -118,3 +118,14 @@ moment observables. PAR-02/05 remain open for spatial sparse storage and
 adaptive conservative fluid evolution. No pressure/turbulence closure,
 local physical merge admission, angular-momentum reconstruction or Origins
 integration. See `docs/DISPERSIO.md`; CODEX XXI, XLIII, XV.1, XLI and XLIV.
+
+## X — INTENSIFICATIO (reversible moment hierarchy)
+
+PAR-02/03/04/05/10 advance: exact uniform octants, cached DISPERSIO moments,
+local point replacement, exact collapse and reconstruction, non-destructive
+RMS/individual-bound partition view. PAR-11: compare repeated dense scans
+AND dense incremental raw moments; latter is faster in the benign test.
+No physical adaptive flux, pressure coupling, approximate irreversible fusion,
+or error propagation through physical time. Keep experimental and explicit.
+See docs/INTENSIFICATIO.md. Next: economical local representation selection,
+conservative interface flux contracts and physical error propagation.

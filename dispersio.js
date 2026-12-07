@@ -16,6 +16,11 @@ export class HydrosVelocityMoments {
   if(!finite(trace)||!finite(trace/mass)||!finite(bulk+trace/2)||!mean.every(x=>finite(mass*x)))fail('overflowing mechanical observables');
   this.#mass=mass;this.#mean=mean;this.#tensor=tensor;this.#count=count;
  }
+ /** Exact uniform population, without materializing its samples. */
+ static fromUniform(count,massPerSample,velocity){
+  if(!Number.isSafeInteger(count)||count<1||!positive(massPerSample)||!vector(velocity))fail('uniform population');
+  return new HydrosVelocityMoments(token,count*massPerSample,Array.from(velocity),[0,0,0,0,0,0],count);
+ }
  /** Flat xyz velocities; positive scalar mass or one mass per sample. */
  static fromSamples(velocities,masses=1){
   const n=velocities?.length/3,scalar=typeof masses==='number';

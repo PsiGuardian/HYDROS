@@ -1,6 +1,6 @@
 {
   "name": "hydros-physics-framework",
-  "version": "1.5.6",
+  "version": "1.5.7",
   "type": "module",
   "exports": {
     ".": "./index.js",
