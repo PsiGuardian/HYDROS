@@ -11,3 +11,7 @@ The new DISPERSIO `massKg` getter and `massPortion(massKg)` implement proportion
 This is a first-order statistical transport contract with externally supplied mass rates, not a velocity-dependent numerical flux, incompressible flow solver, equation of state, free surface or pressure closure. It does not preserve spatial detail, angular momentum or arbitrary higher moments; it does not evolve positions, resolve shear, or enforce density/volume compatibility. Coarse-to-fine fan-out is an abstract connectivity test, not a qualified geometrical AMR interface. Pressure work, staggered MAC restriction/prolongation, conservation at moving/refined boundaries, flux reconstruction and physical stability conditions remain open. No Origins vendor integration or advertised qualified capability.
 
 Run `node --test tests/fluids-fluxus.test.js` and `node examples/fluids-fluxus-benchmark.js` locally. Benchmark compares against an explicit ungrouped raw-moment loop, not an already optimized fine-grid solver. Wall time includes plan construction, evolution and final moment observation.
+
+## XIII — sparse transfer transaction
+
+The existing dense step now delegates to `stepSparse(read,dt)`, which returns a Map of changed cell moments and work counts without scanning or copying the domain. The read callback must represent a stable initial snapshot; untouched state is the caller's responsibility. The dense entry point retains full input validation and detached output. See docs/FLUIDS-AEQUILIBRIUM.md.

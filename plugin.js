@@ -36,6 +36,7 @@ export const manifest=deepFreeze({
     "fluids-fft.js",
     "fluids-preview3d.js",
     "fluids-fluxus.js",
+    "fluids-aequilibrium.js",
     "fluids-pressure-iterative.js",
     "hybrid-world.js",
     "identitas.js",

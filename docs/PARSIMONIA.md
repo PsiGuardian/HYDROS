@@ -150,3 +150,14 @@ using DISPERSIO. Independent raw-moment oracle and repeated-interface wall
 benchmark. PAR-05/08/12 remain open for physical mesh refinement, MAC coupling
 and complete adaptive fluid evolution. No physical flux calculation or
 pressure closure; no local time scheduler. See docs/FLUXUS.md.
+
+## XIII — fluidic AEQUILIBRIUM
+
+PAR-04/07/09/10/11 advance: fixed-volume resistive pressure relaxation,
+grouped geometric conductances, sparse FLUXUS transactions and exact computed
+zero-gradient interface caching with incident wake propagation. Native
+targeted campaign 103/103; same-law full-scan reference agrees. Precision
+refusal at the propagating small-flux front blocks long evolution. Next:
+conservative residual/precision handling, then physical pressure work,
+reconstruction, adaptive interfaces and measured FLUIDS coupling. No
+inertial pressure solver or stable release qualification.

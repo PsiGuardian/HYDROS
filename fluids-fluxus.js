@@ -20,41 +20,49 @@ export function createMomentFluxPlan(cellCount,faces){
  }
  const edges=Array.from(pairs.values());
  const inspection=Object.freeze({cellCount,descriptors:faces.length,representedFaces,groupedInterfaces:edges.length});
- return Object.freeze({
+ const api=Object.freeze({
   inspect(){return inspection;},
-  /** Synchronous first-order donor mixing. Null means zero mass.
-   * Each flux samples the initial donor distribution, not incoming material.
-   * No pressure work, thermal conversion or evolution of individual positions.
-   * Pure transaction: input array and moment objects are never mutated.
+  /** Sparse transaction. read(i) returns immutable initial cell moments.
+   * Only affected indices are read or returned; caller owns untouched cells.
    */
-  step(states,dt){
-   if(!Array.isArray(states)||states.length!==cellCount||!positive(dt))fail('step shape or duration');
-   for(let i=0;i<cellCount;i++)if(states[i]!==null&&!(states[i] instanceof Moments))fail('cell moments');
+  stepSparse(read,dt){
+   if(typeof read!=='function'||!positive(dt))fail('step shape or duration');
+   const initial=new Map(),get=i=>{
+    if(!initial.has(i)){const m=read(i);if(m!==null&&!(m instanceof Moments))fail('cell moments');initial.set(i,m);}
+    return initial.get(i);
+   };
    const outgoing=new Map(),flows=[];
    for(const e of edges){
-    const mass=e.rate*dt,donor=states[e.from];
+    const mass=e.rate*dt,donor=get(e.from);
     if(!positive(mass)||donor===null)fail('unrepresentable flux or empty donor');
     const total=(outgoing.get(e.from)??0)+mass;
     if(!Number.isFinite(total)||total>donor.massKg)fail('outgoing mass exceeds donor');
     outgoing.set(e.from,total);flows.push({from:e.from,to:e.to,mass});
    }
-   const next=states.slice(),touched=new Set();
+   const next=new Map();
    for(const [i,m] of outgoing){
-    const remaining=states[i].massKg-m;
-    if(remaining===states[i].massKg)fail('unrepresentable debit');
-    next[i]=remaining===0?null:states[i].massPortion(remaining);touched.add(i);
+    const donor=get(i),remaining=donor.massKg-m;
+    if(remaining===donor.massKg)fail('unrepresentable debit');
+    next.set(i,remaining===0?null:donor.massPortion(remaining));
    }
    for(const f of flows){
-    const portion=states[f.from].massPortion(f.mass),receiver=next[f.to];
-    if(receiver===null)next[f.to]=portion;
+    const portion=get(f.from).massPortion(f.mass),receiver=next.has(f.to)?next.get(f.to):get(f.to);
+    if(receiver===null)next.set(f.to,portion);
     else {
      const combined=receiver.merge(portion);
      if(combined.massKg<=receiver.massKg||combined.massKg<=portion.massKg)fail('unrepresentable credit');
-     next[f.to]=combined.massPortion(combined.massKg);
+     next.set(f.to,combined.massPortion(combined.massKg));
     }
-    touched.add(f.to);
    }
-   return {states:next,work:{groupedTransfers:flows.length,affectedCells:touched.size}};
+   return {updates:next,work:{groupedTransfers:flows.length,affectedCells:next.size}};
+  },
+  step(states,dt){
+   if(!Array.isArray(states)||states.length!==cellCount||!positive(dt))fail('step shape or duration');
+   for(let i=0;i<cellCount;i++)if(states[i]!==null&&!(states[i] instanceof Moments))fail('cell moments');
+   const {updates,work}=api.stepSparse(i=>states[i],dt),next=states.slice();
+   for(const [i,m] of updates)next[i]=m;
+   return {states:next,work};
   }
  });
+ return api;
 }
