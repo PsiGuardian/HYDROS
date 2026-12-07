@@ -1144,7 +1144,7 @@ test('RSL-02/03/08/09: native alternating loads accumulate persistent exposure i
  assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
 });
 
-test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact-volume mechanical representation',()=>{
+function rslRecoveryFixture(){
  const c=cfg(0);c.supports=[];c.matter.registry.entries=c.matter.registry.entries.map(e=>e.id==='soil'?{...e,properties:{...e.properties,young:{value:2000,lower:2000,upper:2000,status:'estimated',source:'synthetic'},ruptureStress:{value:1000,lower:1000,upper:1000,status:'estimated',source:'synthetic'}}}:e);
  c.matter.slots.find(x=>x.id==='a').positionM=[0,.1,0];c.matter.slots.find(x=>x.id==='b').positionM=[0,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='b')),id:'right',positionM:[.1-1e-10,0,0]});c.bodies.push(b('right'));
  c.matter.actors[0].positionM=[0,.1,0];c.actorBindings=[{actorId:'agent',bodyId:'a'}];c.matter.slots.find(x=>x.id==='joint').positionM=[.05,0,0];c.matter.slots.push({...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'ten-recovered',porosity:0},{...structuredClone(c.matter.slots.find(x=>x.id==='joint')),id:'rsl-bin',positionM:[.05,0,.2],porosity:0});
@@ -1180,6 +1180,11 @@ test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact
  assert.throws(()=>v.step(recovered.state,{...cmd,id:'ten-recover-twice',expectedRevision:recovered.state.revision}),/unrecovered dynamically damaged allocated patch required/);
  const alignment=fabrica.observeCohesiveAlignment(recovered.state,'ten-link');assert.ok(alignment.maxGapM>aligned.maxGapM);
  const goal={kind:'cohesive-alignment',linkId:'ten-link',maxGapM:alignment.maxGapM*.95,maxSpeedMps:100,maxAngularMomentumKgM2ps:1e9,minContactPoints:0,maxDepthM:.1};
+ return {v,s,snap,step,w,initial,world,after,failed,recovered,alignment,goal};
+}
+
+test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact-volume mechanical representation',()=>{
+ const {v,s,snap,step,w,initial,world,after,failed,recovered,alignment,goal}=rslRecoveryFixture();
  const correction={kind:'correct-interface-alignment',actor:'agent',bodyId:'b',linkId:'ten-link',kpNPerM:2000,kdNsPerM:30,kpNmPerRad:10,kdNmsPerRad:.2,maxForceN:10,maxTorqueNm:2,durationS:.0005,substeps:2,iterations:48,skinM:.001,dominantWeight:.35,brakingHorizonS:.008};
  const plan={version:1,id:'rsl-align',expectedRevision:recovered.state.revision,maxDurationS:.032,maxCommands:64,maxTransitions:129,budgets:[{actorId:'agent',maxWorkUJ:1000000}],entry:'move',nodes:[{id:'move',kind:'primitive',primitive:correction,next:'check'},{id:'check',kind:'branch',condition:goal,yes:'done',no:'move'},{id:'done',kind:'finish',conditions:[goal]}]};
  let candidate;
@@ -1206,6 +1211,60 @@ test('RSL-04/05: dry ruptured deposit recovery, funded stock transport and exact
  assert.deepEqual(v.audit(recovered.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(recovered.state)),recovered.state);
  assert.deepEqual(v.audit(after.state).constituentG,v.audit(s).constituentG);assert.deepEqual(v.restore(v.checkpoint(after.state)),after.state);
  assert.equal(JSON.stringify(w),initial);assert.equal(JSON.stringify(s),snap);
+});
+
+// FUNDAMENTA: ANGLE/ENERGIE/SYMETRIE/TEMPS — same-state, detached native probes.
+test('RELATIO-01: interface response, directional nonlinearity and held-out predictions',()=>{
+ const {v,recovered,alignment}=rslRecoveryFixture(),state=recovered.state,before=JSON.stringify(state),h=.0005;
+ const scale=[10,10,10,2,2,2],zero=Array(6).fill(0),observe=s=>fabrica.observeCohesiveAlignment(s,'ten-link');
+ const probe=(u,id)=>{
+  assert.ok(Math.hypot(...u.slice(0,3))<=10&&Math.hypot(...u.slice(3))<=2);
+  const r=v.step(state,{id:'relatio-probe-'+id,kind:'advance',expectedRevision:state.revision,durationS:h,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:u.slice(0,3),torqueNm:u.slice(3)}]}),o=observe(r.state);
+  assert.deepEqual(v.audit(r.state).constituentG,v.audit(state).constituentG);
+  return {u,y:o.gaps.flatMap(p=>[p.gapRateMps,...p.relativeVelocityMps]),gaps:o.gaps.map(p=>p.gapM),contact:o.contactPoints,broken:o.gaps.map(p=>p.broken),grips:r.state.mechanics.grips.map(g=>g.status)};
+ };
+ const baseline=probe(zero,'zero'),trials=[.001,.01,.1,1].map(eps=>{
+  const pairs=scale.map((cap,i)=>{const a=zero.slice(),b=zero.slice();a[i]=eps*cap;b[i]=-a[i];return [probe(a,eps+'-p-'+i),probe(b,eps+'-m-'+i)];});
+  const j=baseline.y.map((_,k)=>pairs.map(([a,b],i)=>(a.y[k]-b.y[k])/(2*eps*scale[i]*h)));
+  const slopes=baseline.y.map((_,k)=>pairs.map(([a,b],i)=>[(a.y[k]-baseline.y[k])/(eps*scale[i]*h),(baseline.y[k]-b.y[k])/(eps*scale[i]*h)]));
+  return {eps,j,slopes,pairs};
+ });
+ // The first row for patch 1 is its signed gap rate; forces are near-linear,
+ // but the measured Z-torque slopes change with the perturbation amplitude.
+ assert.ok(trials.every(t=>t.j.flat().every(Number.isFinite)));
+ assert.ok(trials[0].j[4][0]<0&&trials[0].j[4][1]>0&&trials[0].j[4][5]>0);
+ assert.ok(Math.abs(trials[0].j[4][0]-trials[2].j[4][0])<1e-4);
+ assert.ok(Math.abs(trials[0].j[4][5]-trials[2].j[4][5])>.1);
+ const commands=[[.05,-.03,0,0,0,-.004],[.5,-.4,.03,.004,-.006,-.03],[5,-4,0,0,0,-.1],[8,-4,0,0,0,.1],[0,0,0,0,.02,0]];
+ const validation=commands.map((u,i)=>{
+  const actual=probe(u,'held-'+i),predicted=alignment.gaps.map((_,k)=>baseline.y[k*4]+h*trials[0].j[k*4].reduce((a,b,j)=>a+b*u[j],0));
+  const errorMps=Math.max(...predicted.map((x,k)=>Math.abs(x-actual.y[k*4])));return {u,actual:actual.y.filter((_,k)=>k%4===0),predicted,errorMps};
+ });
+ assert.ok(validation[0].errorMps<1e-8);assert.ok(validation.every(x=>Number.isFinite(x.errorMps)));
+ assert.equal(JSON.stringify(state),before);
+ console.log('RELATIO response '+JSON.stringify({initialGapM:alignment.maxGapM,baseline,trials,validation}));
+});
+
+// FUNDAMENTA: PERTE/SYMETRIE/ENERGIE/TEMPS — geometric closure is not repair.
+test('RELATIO-02: zero-wrench damage and bounded finite-horizon counterexample',()=>{
+ const {v,recovered,goal}=rslRecoveryFixture(),state=recovered.state,before=JSON.stringify(state),start=state.matter.actors[0].spentUJ;
+ const trajectory=(name,sequence)=>{
+  let s=state;const rows=[];
+  for(let k=0;k<64;k++){
+   const u=sequence[Math.floor(k*sequence.length/64)];assert.ok(Math.hypot(...u.slice(0,3))<=10&&Math.hypot(...u.slice(3))<=2);
+   const r=v.step(s,{id:'relatio-'+name+'-'+k,kind:'advance',expectedRevision:s.revision,durationS:.0005,substeps:2,iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:u.slice(0,3),torqueNm:u.slice(3)}],observeInterfaceLinks:s.links.find(l=>l.id==='ten-link').broken?[]:['ten-link']});s=r.state;
+   const o=fabrica.observeCohesiveAlignment(s,'ten-link'),workUJ=s.matter.actors[0].spentUJ-start;
+   assert.ok(workUJ>=0&&workUJ<=1000000);rows.push({gapM:o.maxGapM,broken:o.gaps.map(p=>p.broken),workUJ,fractureLossJ:r.receipt.result.fractureLossJ,grips:s.mechanics.grips.map(g=>g.status)});
+  }
+  assert.ok(Math.abs(s.mechanics.timeS-state.mechanics.timeS-.032)<1e-12);assert.deepEqual(v.audit(s).constituentG,v.audit(state).constituentG);assert.deepEqual(v.restore(v.checkpoint(s)),s);
+  return {name,sequence,rows};
+ };
+ const force=[9.999999999*Math.cos(-.55),9.999999999*Math.sin(-.55),0],w=t=>[...force,0,0,t];
+ const zero=trajectory('zero',[[0,0,0,0,0,0]]),best=trajectory('four',[w(-.1),w(-.1),w(0),w(.1)]);
+ assert.equal(zero.rows.findIndex(r=>r.broken.filter(Boolean).length>1),1);assert.equal(zero.rows.findIndex(r=>r.broken.every(Boolean)),3);
+ assert.ok(best.rows.at(-1).gapM<zero.rows.at(-1).gapM);assert.ok(best.rows.at(-1).gapM>goal.maxGapM);
+ assert.ok(best.rows.at(-1).broken.every(Boolean));assert.equal(JSON.stringify(state),before);
+ console.log('RELATIO damage '+JSON.stringify({goal,zero,best}));
 });
 
 test('STB-01: CONTACTUS observations and replay-bound rejection on native damaged interface',()=>{
