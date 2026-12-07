@@ -129,3 +129,15 @@ No physical adaptive flux, pressure coupling, approximate irreversible fusion,
 or error propagation through physical time. Keep experimental and explicit.
 See docs/INTENSIFICATIO.md. Next: economical local representation selection,
 conservative interface flux contracts and physical error propagation.
+
+## XI — ELECTIO (incremental centred dense moments and explicit selection)
+
+PAR-02/09/10/11 advance: one authoritative exact sample field, dense chunk
+moment index and existing exact octree; explicit conversion preserving all
+samples; cost-horizon admission including conversion and margin. Cached
+node/leaf counts avoid partition scans. Initial auto selection uses input
+form; subsequent selection is caller-triggered with supplied costs. No
+self-calibrating policy, packed octree node allocator, physical flux closure,
+local time integration or FLUIDS MAC coupling. See docs/ELECTIO.md. Next:
+conservative face-flux contracts and staggered restriction/prolongation,
+then measure actual adaptive physical evolution and target memory/CPU.

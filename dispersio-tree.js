@@ -3,11 +3,11 @@ const fail=m=>{throw new RangeError('HYDROS INTENSIFICATIO: '+m);};
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const vector=v=>v?.length===3&&Array.from(v).every(finite);
 const same=(a,b)=>a&&b&&a.every((v,i)=>Object.is(v,b[i]));
-function uniform(size,mass,v){return {v,m:Moments.fromUniform(size**3,mass,v),children:null};}
+function uniform(size,mass,v){return {v,m:Moments.fromUniform(size**3,mass,v),children:null,leaves:1,nodes:1};}
 function join(size,mass,children){
  const v=children[0].v;
  if(v&&children.every(c=>same(v,c.v)))return uniform(size,mass,v);
- return {v:null,m:children.map(c=>c.m).reduce((a,b)=>a.merge(b)),children};
+ return {v:null,m:children.map(c=>c.m).reduce((a,b)=>a.merge(b)),children,leaves:children.reduce((n,c)=>n+c.leaves,0),nodes:1+children.reduce((n,c)=>n+c.nodes,0)};
 }
 function octants(fn){return Array.from({length:8},(_,i)=>fn(i&1,(i>>1)&1,(i>>2)&1));}
 /** Fixed regular sample lattice, not a physical AMR mesh. Equal mass per cell.
@@ -53,6 +53,7 @@ export class HydrosVelocityOctree {
   };this.#root=update(this.#root,this.#size,x,y,z);return visited;
  }
  report(){return this.#root.m.report();}
+ workReport(){return {leaves:this.#root.leaves,momentNodes:this.#root.nodes};}
  /** Non-destructive projection view. A local RMS cap implies the same global
   * RMS cap for a disjoint partition in exact arithmetic. Optional maximum
   * pointwise bound uses equal masses and the CODEX XLIII inequality.
