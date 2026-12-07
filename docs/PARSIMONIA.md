@@ -186,3 +186,13 @@ microscopic source identity or full field certificate in compact mode.
 Next: compact dyadic arithmetic and controlled promotion/demotion,
 gradient/product residuals and observational range safety before TEMPORIS.
 See docs/COMPENSATIO.md.
+
+### RESIDUUM III — compact storage
+
+PAR-02/10/11 advance: direct single-basis storage and shorter exact
+bit-length conversion, 117 targeted native checks, exact per-cell class
+weights versus 1.5.12 in the benchmark. Homogeneous CPU median
+110.669 -> 60.471 ms. No significant gain for distinct populations.
+Next: evaluate compensated pressure gradients and product residuals,
+then economic precision selection; TEMPORIS remains a separate stage.
+See docs/QUALIFICATION-RESIDUUM-III.md.

@@ -57,3 +57,15 @@ through compaction, but no universal physical fidelity claim. The active
 interface scheduler still depends on projected Float64 pressures.
 No qualified vendor capability, Android measurement or Origins integration.
 See QUALIFICATION-RESIDUUM-II.md.
+
+## III — compact singleton storage and exact projection
+
+The residual population stores one basis reference and its total ticks
+directly when it contains a single distribution. Multiple bases retain
+the same ordered Map and split algebra. This is an internal representation
+choice, not a new physical state or an approximate merge. Audit access
+still returns a detached Map; overflow is checked before returning any
+candidate population. The exact integer-to-binary64 projection uses
+hexadecimal rather than binary digit count to find bit length, preserving
+nearest-even rounding. No compact BigInt encoding or adaptive precision
+policy. See QUALIFICATION-RESIDUUM-III.md.

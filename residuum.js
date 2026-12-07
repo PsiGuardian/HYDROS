@@ -12,7 +12,9 @@ export function ticksBinary64(q){
  if(typeof q!=='bigint')throw RangeError('HYDROS RESIDUUM: integer ticks required');
  const negative=q<0n;let a=negative?-q:q;
  if(a===0n)return 0;
- let shift=Math.max(0,a.toString(2).length-53);
+ // Hexadecimal length plus the leading nibble gives the exact bit length.
+ const hex=a.toString(16),bits=4*(hex.length-1)+32-Math.clz32(parseInt(hex[0],16));
+ let shift=Math.max(0,bits-53);
  if(shift){const s=BigInt(shift),high=a>>s,rem=a-(high<<s),half=1n<<(s-1n);a=high+(rem>half||(rem===half&&(high&1n)!==0n)?1n:0n);}
  const value=Number(a)*2**(shift-1074);
  if(!Number.isFinite(value))throw RangeError('HYDROS RESIDUUM: projection overflow');
