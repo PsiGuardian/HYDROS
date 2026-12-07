@@ -180,3 +180,33 @@ bitwise against the historical kernel in `tests/fluids-fft.test.js`.
 The 2D periodic projection now also bypasses the FFT and gradient correction
 when its discrete divergence is exactly zero. Nonzero divergence is never
 suppressed by a tolerance. This is separate from the 3D experimental contract.
+
+### V — CORRECTIO (iterative voxel pressure)
+
+The preview's unchanged positive graph Laplacian is now evaluated by the
+shared internal `solveGraphPressure` kernel (`fluids-pressure-iterative.js`),
+with the six face contributions unrolled and the residual update and squared
+norm accumulated in one traversal. The discrete operator, initial tolerance,
+600-iteration ceiling and final divergence admission criterion are unchanged.
+The true residual is recomputed before accepting recursive CG convergence;
+if it disagrees, CG restarts within the existing budget. The existing final
+velocity-divergence check still applies even when the budget is exhausted.
+
+`pressureReuse: true` (default) tests the previous physical pressure as a
+candidate for the new pressure impulse, scaled by the new dt/density. It is
+admitted only if its actual squared residual is smaller than the zero guess.
+Set `pressureReuse: false` to isolate the optimized cold-start kernel. A
+smaller initial residual is not a guarantee of fewer iterations; this is a
+heuristic warm start, not a local pressure approximation. The operator is fixed
+for each preview instance, including obstacles; guesses preserve the previous
+committed state on rejection. No added persistent pressure arrays. The pressure
+itself has component-wise gauge freedom on disconnected domains; compare
+corrected face gradients, not arbitrary additive constants.
+
+`workReport().lastStep` adds `pressureIterations`, `pressureMatvecs`,
+`pressureWarmAccepted`, and `pressureRestarts` (committed substeps only).
+Matvecs include guess validation and the true residual recomputation.
+The exact spectral path is unchanged. The internal kernel assumes validated
+MAC graph arrays supplied by the preview; it is not an independent public
+solver API. A Jacobi experiment was rejected for negative net CPU benefit.
+The preview remains experimental, not in the qualified vendor capability list.

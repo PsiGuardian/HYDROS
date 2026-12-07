@@ -67,3 +67,13 @@ FINALISATIO vehicle candidate; do not identify their commits or versions as
 equivalent. The historical COMPOSITIO failure is not addressed. The 3D preview
 remains experimental, not integrated in Origins. CORRECTIO and CONVERGENTIA
 for obstacle pressure, conservative AMR and sparse storage remain open.
+
+## V — CORRECTIO
+
+PAR-08/09/10 advance: previous pressure reuse with a true-residual admission,
+unchanged graph operator, fused iteration loops and true-residual CG stopping.
+PAR-11: benchmark includes construction, step reports and final restitution;
+Jacobi was rejected on ECONOMIA grounds. PAR-04/05, multiresolution obstacles,
+sparse storage, ORBITA vector quotient and local error budgets remain open.
+Reference: CODEX XXXIV, XXIX, XXXVII, XXXVIII and XLIV. No new vendor or
+Origins integration. Historical COMPOSITIO and general qualification remain open.
