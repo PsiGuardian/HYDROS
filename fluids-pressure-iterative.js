@@ -22,20 +22,39 @@ export function solveGraphPressure({divergence,h,next,prev,open,previousPressure
  return {p,iterations,matvecs,warm,restarts};
 }
 
-/** ORBITA: exact translation quotient for the fixed cubic periodic MAC graph.
- * Check RHS and every oriented edge, not just the voxel shape. No approximate
- * equality, no changed spatial resolution. A collapsed direction gives a loop
- * with zero Laplacian contribution; parallel edges retain their multiplicity.
+/** Exact axis periods on the fixed periodic Cartesian graph. A period must
+ * divide the side length; every repeated slab is compared to its representative.
  */
+function repeats(a,size,axis,period) {
+ const stride=size**axis,block=period*stride,span=size*stride;
+ for(let base=0;base<a.length;base+=span)
+  for(let offset=block;offset<span;offset+=block)
+   for(let j=0;j<block;j++)if(a[base+j]!==a[base+offset+j])return false;
+ return true;
+}
+function geometricPeriods(size,open) {
+ const divisors=Array.from({length:size-1},(_,i)=>i+1).filter(p=>size%p===0);
+ return [0,1,2].map(axis=>{
+  // The least period of a cyclic word divides every other valid period.
+  const minimum=divisors.find(p=>open.every(a=>repeats(a,size,axis,p)))??size;
+  return divisors.filter(p=>p%minimum===0);
+ });
+}
+/** MEMORIA: the caller owns immutable topology for this solver's lifetime.
+ * Only geometric eligibility is cached. Current RHS is checked every time.
+ * Recreate the solver on topology changes. No global cache or physical state.
+ */
+export function createOrbitPressureSolver(size,open) {
+ let periods=null;
+ return args=>solvePeriodicQuotient(args,size,periods??=geometricPeriods(size,open));
+}
+/** Standalone path: recompute geometric eligibility for mutable caller arrays. */
 export function solveOrbitPressure(args,size) {
- const {divergence:b,open,prev,previousPressure}=args,n=b.length;
- const dims=[size,size,size];
- for(let d=0;d<3;d++){
-  const p=prev[d];let ok=true;
-  for(let k=0;k<n;k++)if(b[k]!==b[p[k]]){ok=false;break;}
-  if(ok)for(let e=0;e<3&&ok;e++)for(let k=0;k<n;k++)if(open[e][k]!==open[e][p[k]]){ok=false;break;}
-  if(ok)dims[d]=1;
- }
+ return solvePeriodicQuotient(args,size,geometricPeriods(size,args.open));
+}
+function solvePeriodicQuotient(args,size,periods) {
+ const {divergence:b,open,previousPressure}=args,n=b.length;
+ const dims=periods.map((candidates,axis)=>candidates.find(p=>repeats(b,size,axis,p))??size);
  const [sx,sy,sz]=dims,m=sx*sy*sz;
  if(m===n)return {...solveGraphPressure(args),orbitCells:n,orbitAxes:0};
  const index=(x,y,z)=>(z*sy+y)*sx+x;

@@ -89,3 +89,12 @@ open for sparse fields, conservative physical aggregation and adaptive meshes.
 Vector rotation, stabilizers, local symmetry classes and DISPERSIO are not
 implemented here. Next: geometry-key reuse or wider periodic translation
 classes, then conservative aggregation, with net-cost checks under ECONOMIA.
+
+## VII — VECTORIALIS (first increment)
+
+PAR-03/08/09: exact repeated axis periods and instance-local geometric
+eligibility cache, with fresh RHS admission every projection. PAR-11: nine
+paired scenarios against VI, including a 3D periodic obstacle lattice.
+PAR-10 remains partial. Rotations/reflections, oriented vector orbits,
+conservative aggregation, unresolved internal motion, adaptive subdivision
+and net-cost selection remain open (PAR-02/04/05/10/12). No Origins update.

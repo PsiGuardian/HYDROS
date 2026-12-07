@@ -237,3 +237,25 @@ source of forces in this experimental model. No extension to general graphs
 or moving obstacles is implied. See CODEX XV, XVI, XXII and XLIV at the pinned
 Le-Cartel revision. Use `node examples/fluids-orbita-benchmark.js` and
 `node --test tests/fluids-orbita.test.js` to reproduce the targeted checks.
+
+### VII — VECTORIALIS, first increment: periodic motifs and MEMORIA
+
+The iterative pressure quotient now accepts any exact axis period dividing the
+cubic side length, not only unit translations. Each repeated slab is compared
+with its representative; the three oriented face masks and current divergence
+must agree exactly. The least geometric period divides every valid period.
+Geometry eligibility is computed lazily once per preview instance, because its
+face masks are immutable and private. Every current RHS is checked against the
+eligible periods, so broken symmetries restore the necessary degrees of freedom.
+The standalone solveOrbitPressure recomputes eligibility for mutable callers.
+The internal createOrbitPressureSolver requires immutable topology for its
+lifetime; recreate it on any topology change. No global cache is introduced.
+
+The existing graph CG, multiplicity scaling, full pressure reconstruction and
+full-grid divergence admission remain unchanged. The cache holds small JS
+period lists, not additional permanent typed arrays. Quotient scratch remains
+transient. pressureOrbitAxes counts only axes reduced to length one;
+pressureOrbitCells includes all exact period reductions. No rotation/reflection
+quotient, vector field compression, conservative aggregation or adaptive mesh
+is implemented in this increment. CODEX XV, XVI, XXIX, XLIV apply under these
+restricted hypotheses. See QUALIFICATION-PARSIMONIA-VII.md.

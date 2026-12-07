@@ -1,5 +1,5 @@
 import {PeriodicPressurePlan3D} from './fluids-fft.js';
-import {solveGraphPressure,solveOrbitPressure} from './fluids-pressure-iterative.js';
+import {solveGraphPressure,createOrbitPressureSolver} from './fluids-pressure-iterative.js';
 /** Experimental 3D incompressible MAC grid, periodic box, fixed voxel obstacles.
  * First-order upwind transport, approximate cross-face interpolation, projected
  * velocity, optional constant eddy viscosity. No production energy certificate.
@@ -17,7 +17,7 @@ const constant=(v,n,min=-1e6,max=1e6)=>{
  return first;
 };
 export class HydrosFluidsPreview3D {
- #n;#size;#h;#nu;#density;#next;#prev;#fluid;#open;#u;#marker;#time=0;#a;#pressure;#constant;#reduction;#restVolume=null;#compactMarkerVolume=0;#work=null;#blocks=null;#localReduction=false;#hasSolids=false;#zeroMarker=false;#pressurePlan=null;#spectralEligible=false;#pressureReuse;#pressureOrbitReduction;
+ #n;#size;#h;#nu;#density;#next;#prev;#fluid;#open;#u;#marker;#time=0;#a;#pressure;#constant;#reduction;#restVolume=null;#compactMarkerVolume=0;#work=null;#blocks=null;#localReduction=false;#hasSolids=false;#zeroMarker=false;#pressurePlan=null;#spectralEligible=false;#pressureReuse;#pressureOrbitReduction;#orbitSolver;
  constructor({size=12,length=1,density=1000,viscosity=.000001,eddyViscosity=0,solid,u,v,w,marker,acceleration=[0,0,0],uniformReduction=true,blockReduction=uniformReduction,pressureSolver='auto',pressureReuse=true,pressureOrbitReduction=true}={}){
   if(!Number.isInteger(size)||size<4||size>32)fail('size 4..32');this.#size=size;this.#n=size**3;this.#h=number(length,.01,1e4)/size;this.#density=number(density,1e-6,1e6);this.#nu=number(viscosity,0,10)+number(eddyViscosity,0,10);this.#a=field(acceleration,3);const n=this.#n;
   if(!['auto','iterative','spectral'].includes(pressureSolver))fail('unknown pressure solver');if(pressureSolver==='spectral'&&(size&(size-1))!==0)fail('spectral pressure requires a power-of-two grid');
@@ -86,7 +86,7 @@ export class HydrosFluidsPreview3D {
   // zero pressure solution is already valid. No tolerance-based suppression.
   if((this.#localReduction||this.#spectralEligible)&&!this.#hasSolids&&divergence.every(x=>x===0))return {p:new Float64Array(n),residual:0,zeroRhs:true};
   let spectral=null,iterative=null,p;if(this.#spectralEligible){this.#pressurePlan??=new PeriodicPressurePlan3D(this.#size,h);spectral=this.#pressurePlan.solve(divergence,this.#prev);p=spectral.p;}else{
-  const args={divergence,h,next:this.#next,prev:this.#prev,open:this.#open,previousPressure,pressureScale};iterative=this.#pressureOrbitReduction?solveOrbitPressure(args,this.#size):solveGraphPressure(args);p=iterative.p;}
+  const args={divergence,h,next:this.#next,prev:this.#prev,open:this.#open,previousPressure,pressureScale};iterative=this.#pressureOrbitReduction?(this.#orbitSolver??=createOrbitPressureSolver(this.#size,this.#open))(args):solveGraphPressure(args);p=iterative.p;}
   for(let d=0;d<3;d++)for(let k=0;k<n;k++)q[d][k]=this.#open[d][k]?(q[d][k]-(p[this.#next[d][k]]-p[k])/h):0;
   let residual=0,scale=1,squared=0;for(const x of this.#div(q)){residual=Math.max(residual,Math.abs(x));if(spectral)squared+=x*x;}for(const a of q)for(const x of a)scale=Math.max(scale,Math.abs(x)/h);if(!Number.isFinite(residual)||residual>1e-6*scale)fail('pressure projection did not converge');return {p,residual,iterations:iterative?.iterations??0,orbitCells:iterative?.orbitCells??(iterative?n:0),orbitAxes:iterative?.orbitAxes??0,matvecs:iterative?.matvecs??0,warm:iterative?.warm??false,restarts:iterative?.restarts??0,spectral:!!spectral,dimensions:spectral?.dimensions,transformedCells:spectral?.transformedCells,meanRhs:spectral?.meanRhs,velocityBound:spectral?Math.sqrt(squared*this.#density*h**3/this.#pressurePlan.lambdaMin):null};
  }
