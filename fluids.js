@@ -1,3 +1,4 @@
+import {fftLine} from './fluids-fft.js';
 import {validateFluid} from './matter.js';
 export const FLUIDS_PORT_VERSION=1;
 const check=(ok,msg)=>{if(!ok)throw new RangeError('HYDROS fluids: '+msg)};
@@ -9,12 +10,6 @@ const vector=(a,name)=>Array.from(array(a,2,name),x=>bounded(x,-1e9,1e9,name));
 const zeros=n=>new Float64Array(n);
 const maxabs=a=>{let m=0;for(const x of a)m=Math.max(m,Math.abs(x));return m};
 const sum=a=>a.reduce((s,x)=>s+x,0);
-// Radix-2 Fourier transform of a strided line; inverse normalization per dimension.
-function fftLine(r,i,offset,stride,n,inverse){
- for(let j=1,k=0;j<n;j++){let bit=n>>1;for(;k&bit;bit>>=1)k^=bit;k^=bit;if(j<k){const a=offset+j*stride,b=offset+k*stride;[r[a],r[b]]=[r[b],r[a]];[i[a],i[b]]=[i[b],i[a]]}}
- for(let len=2;len<=n;len*=2){const angle=(inverse?2:-2)*Math.PI/len,cr=Math.cos(angle),ci=Math.sin(angle);for(let start=0;start<n;start+=len){let wr=1,wi=0;for(let j=0;j<len/2;j++){const a=offset+(start+j)*stride,b=a+len/2*stride;const tr=wr*r[b]-wi*i[b],ti=wr*i[b]+wi*r[b],ar=r[a],ai=i[a];r[a]=ar+tr;i[a]=ai+ti;r[b]=ar-tr;i[b]=ai-ti;[wr,wi]=[wr*cr-wi*ci,wr*ci+wi*cr]}}}
- if(inverse)for(let j=0;j<n;j++){r[offset+j*stride]/=n;i[offset+j*stride]/=n}
-}
 /** 2D periodic, constant-density MAC finite volumes, SI units, uniform thickness. */
 export class HydrosFluids{
  #c;#s;#n;#dx;#dy;#e;#w;#north;#south;#lambda;#factor;
@@ -31,7 +26,7 @@ export class HydrosFluids{
  }
  #fft(r,i,inverse){const {nx,ny}=this.#c;for(let y=0;y<ny;y++)fftLine(r,i,y*nx,1,nx,inverse);for(let x=0;x<nx;x++)fftLine(r,i,x,nx,ny,inverse)}
  #div(u,v){const d=zeros(this.#n);for(let k=0;k<this.#n;k++)d[k]=(u[k]-u[this.#w[k]])/this.#dx+(v[k]-v[this.#south[k]])/this.#dy;return d}
- #project(u,v){const p=this.#div(u,v),i=zeros(this.#n);this.#fft(p,i,false);p[0]=i[0]=0;for(let k=1;k<this.#n;k++){p[k]/=this.#lambda[k];i[k]/=this.#lambda[k]}this.#fft(p,i,true);for(let k=0;k<this.#n;k++){u[k]-=(p[this.#e[k]]-p[k])/this.#dx;v[k]-=(p[this.#north[k]]-p[k])/this.#dy}return p}
+ #project(u,v){const p=this.#div(u,v);if(p.every(x=>x===0))return p;const i=zeros(this.#n);this.#fft(p,i,false);p[0]=i[0]=0;for(let k=1;k<this.#n;k++){p[k]/=this.#lambda[k];i[k]/=this.#lambda[k]}this.#fft(p,i,true);for(let k=0;k<this.#n;k++){u[k]-=(p[this.#e[k]]-p[k])/this.#dx;v[k]-=(p[this.#north[k]]-p[k])/this.#dy}return p}
  #energy(u,v){let a=0;for(let k=0;k<this.#n;k++)a+=u[k]**2+v[k]**2;return finite(.5*this.#factor*a,'kinetic energy')}
  #rhs(u,v,a){const r=zeros(this.#n),s=zeros(this.#n),dx=this.#dx,dy=this.#dy,nu=this.#c.viscosity;let work=0,diss=0;
   for(let k=0;k<this.#n;k++){

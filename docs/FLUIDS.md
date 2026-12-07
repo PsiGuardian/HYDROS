@@ -44,3 +44,139 @@ nx,ny independent powers of two 8..128. Defaults nx=32, ny=nx, lengthX=2π m, le
 Taylor–Green on square L=2π, k=1/m, U=1 m/s, A=U exp(−2νk²t): u=A sin(kx)cos(ky), v=−A cos(kx)sin(ky), p=ρA²(cos(2kx)+cos(2ky))/4. Sample at actual staggered coordinates. For the translated vortex, add constant (U0,V0) and shift coordinates by (U0t,V0t); it exercises nonzero convection in the projected velocity dynamics. A shear Fourier mode has exact semi-discrete amplitude exp(νλt) and isolates the RK temporal error from spatial error. These are finite numerical tests. Source for canonical Taylor–Green benchmark: https://docs.tensor-mesh.com/example_gallery/fluid/taylor_green.html ; background on periodic staggered projection: https://www.sciencedirect.com/science/article/pii/S004579301500198X (not an implementation of that paper's fourth-order scheme).
 
 Run `npm test` and `npm run benchmark:fluids`. Raw results in `results/fluids/benchmark.json`. Spatial error ratios approach four, temporal ratios approach eight for the tested cases. The large grid benchmark is divided into eight calls to respect the work cap; that may change time substep partitioning. No claim to universal convergence or stability. No Lean compilation, mobile performance qualification or general 3D solution. THERMOS will own thermal transport and heat boundary conditions; multi-physics will require a conservative transfer ledger and a separately validated fluid/solid interface.
+
+## Preview 3D (PROVISORIA, experimental, local candidate)
+
+Explicit import `import {HydrosFluidsPreview3D} from './fluids-preview3d.js'`.
+The constructor accepts a cubic periodic domain (`size` 4–32, `length` in m),
+constant density, kinematic viscosity, optional constant eddy viscosity,
+three staggered face arrays `u,v,w`, a binary cell array `solid`, a passive
+volume marker (0–1) and uniform acceleration. Arrays use x-fastest indexing.
+`step(seconds,{maxSubsteps})` is explicit, bounded and atomic on rejection.
+`diagnostics()` gives divergence, kinetic energy, marker volume and capability
+status; `snapshot()` gives independent arrays. Pressure is initialized to zero,
+then estimated from the projection impulse (not a certified pressure field).
+
+This is a low-resolution research prototype: first-order upwind advection,
+approximate cross-face velocity interpolation, graph Poisson projection and
+impermeable fixed voxel obstacles. Three-dimensional velocity can deform
+vortices; quantitative vortex stretching has not been validated. The marker
+is transported conservatively but has no effect on fluid properties; it is
+not a free-surface solver. No moving-body reaction, compressible regime,
+validated turbulence model, spatial refinement or certified energy ledger.
+The constant eddy viscosity is only an optional diffusion approximation.
+Global time substeps are adaptive and limited, not a local refinement method.
+Not integrated in Origins, not an advertised qualified capability and not a
+replacement for FLUIDS 2D. No claim of implementing the 2026 mathematical
+singularity results. Keep FLD-04–18 open until their own acceptance tests pass.
+
+### PARSIMONIA I — exact admission of spatially uniform flow and rest
+
+The preview now admits a compact representation by default, with an explicit
+`uniformReduction: false` reference path. This is a reduction of the existing
+periodic discrete model, **not an adaptive mesh or production 3D solver**.
+The velocity fields must be exactly constant at every supplied cell and the
+solid mask must be empty; any heterogeneous velocity or obstacle is evaluated
+by the dense solver. Input arrays are still validated, and absent fields are
+implicit zero without grid allocation. There is no tolerance-based merging.
+
+For uniform periodic velocity and uniform acceleration, the discrete transport,
+diffusion and divergence vanish. The same CFL scheduling and substep budget
+apply to three scalar velocity updates. A uniform passive marker remains
+constant; a nonuniform passive marker uses the same conservative face transport
+routine as the dense solver with periodic indices computed on demand. A dense
+state with exactly zero velocity and no forcing has a cached rest certificate:
+its marker is unchanged and no spatial calculation is required. Applying a
+nonzero acceleration invalidates the ability to sleep, and the next step uses
+the dense solver when obstacles or nonuniformity are present. No approximate
+hydrostatic rest or local wake propagation is claimed.
+
+`setAcceleration([ax,ay,az])` explicitly replaces the constant acceleration
+for subsequent steps, after validation. `sampleCell(x,y,z)` returns detached
+outgoing MAC face velocities, marker, pressure and binary solid flag at integer
+cell indices without allocating a dense snapshot. `snapshot()` preserves the
+previous dense observation format and is still O(N³). `workReport()` reports
+representation, physical cell count, owned typed-array bytes (not heap/RSS),
+and previous committed step's scalar updates, visited face slots and projection
+calls. Slots are work counters, not FLOP or time estimates. A failed step
+preserves the prior state and work report. Floating-point reduction of uniform
+fields can change summation order; no general bitwise equality is promised.
+
+Run `node --test tests/fluids-parsimonia.test.js tests/fluids-preview3d.test.js tests/fluids.test.js tests/vendor-plugin.test.js`.
+Run `node examples/fluids-parsimonia-benchmark.js` for median step/setup/snapshot
+costs at equal observation schedules. The benchmark excludes snapshot costs
+from the timed steps and reports them separately. The preview still has a
+4–32-cell limit per axis. The dense fallback is not the final AMR algorithm.
+
+PARSIMONIA remains opt-in at the framework capability level; the preview is
+not a qualified vendor capability and is not integrated into Origins. Its
+PROVISORIA notice must remain visible when eventually used in-game.
+
+### PARSIMONIA II — DIFFERENTIA (exact local stencil reduction)
+
+In the existing dense 3D preview, `blockReduction` defaults to the value of
+`uniformReduction`. Set `blockReduction: false` to isolate the reference
+PARSIMONIA I dense path. For grids of at least 8 cells per axis, the constructor
+builds a fixed tiling (4 cells per edge, smaller partial tiles at the edge).
+No new physical mesh or second authority is introduced. At each dense substep,
+a tile is admitted only if its three face velocity fields and the corresponding
+fields of all six face-neighbour tiles are exactly constant and equal. Periodic
+adjacency is preserved, including partial tiles. Negative zero is conservatively
+excluded from admission. The transport and diffusion stencil differences are
+then zero: open faces receive the same constant forcing as in the dense path;
+closed faces remain unchanged. Other faces use the existing full stencil.
+
+The full divergence check still runs at every dense substep. In an unobstructed
+periodic box only, exact zero divergence admits zero pressure without the
+iterative solve or gradient correction. Any nonzero divergence takes the
+existing projection and residual check. An initially identically positive-zero
+passive marker has zero flux and needs no transport or working copy; a marker
+with any nonzero value still follows the original conservative transport.
+
+`workReport().lastStep` now includes `blockScans`, `homogeneousBlockVisits`,
+`locallyReducedCellVisits`, `velocityStencilSlots`, and `pressureZeroRhs`.
+Counts aggregate over committed substeps. `velocityStencilSlots` counts the
+potential face slots outside admitted tiles (including any closed faces), not
+actual FLOPs. `pressureProjections` counts global divergence/projection calls,
+including exact zero-RHS shortcuts. `markerFaceSlots` excludes zero-marker
+skips. State remains atomic on rejection. `ownedTypedArrayBytes` still counts
+persistent typed arrays only, not the JavaScript tile descriptors or temporary
+masks; heterogeneous states still allocate dense fields. Tile scans, CFL and
+diagnostics remain global. Pressure can spread a local perturbation across the
+box, making all tiles ineligible; no approximation threshold erases it.
+
+Run `node --test tests/fluids-differentia.test.js tests/fluids-parsimonia.test.js tests/fluids-preview3d.test.js tests/fluids.test.js tests/vendor-plugin.test.js`.
+Run `node examples/fluids-differentia-benchmark.js` for five paired repetitions
+against `blockReduction:false`. This measures local reductions and zero-work
+shortcuts together, not a fully adaptive CFD solver. Fixed-grid size, boundary
+conditions, physical model, explicit clock and convergence criteria are unchanged.
+No claim of local mesh compression, AMR, local clocks or multilevel pressure.
+
+### PARSIMONIA III — PRESSURA (CODEX GEOMETRIA)
+
+Mathematical reference: [Le-Cartel, Livre III](https://github.com/PsiGuardian/Le-Cartel/blob/b288c389bd927fb71e5a3d2a111a3909df02c8df/theoremes/LIVRE-III-CLOTURE.md), specifically XXXIII ORTHOGONALITAS, XXXV SPECTRUM, XXXVI SEPARATIO, XXXVIII CERTIFICATIO, XLIV ECONOMIA. These are mathematical contracts under stated assumptions, not a proof of implementation correctness or new physical laws.
+
+The preview accepts `pressureSolver: 'auto'` (default), `'spectral'` or `'iterative'`. `auto` selects the shared radix-2 FFT for obstacle-free periodic cubic MAC grids of size 4, 8, 16 or 32, otherwise the existing conjugate-gradient path. Explicit `spectral` rejects unsupported geometry/sizes. An exactly zero divergence skips pressure correction without allocating spectral arrays. `iterative` retains the previous method; set `blockReduction:false` as well to disable the local stencil reductions. The production 2D solver uses the same extracted `fftLine` kernel, with unchanged arithmetic and contract. No automatic change to 2D integration.
+
+For the 3D periodic stencil, D is the backward face difference, and the gradient is the forward difference. The positive operator -Δ_h has eigenvalues `4/h² * sum(sin²(pi*k_d/size))`. The preview solves Δ_h p = Dv and subtracts grad p; the reported pressure is density*p/dt. Exactly invariant axes of the RHS are omitted: restriction to a coordinate plane/line and reconstruction by repetition solve the same discrete periodic problem in exact arithmetic. Any representable nonzero difference disallows that axis reduction; this is not approximate mode truncation. Fourier zero mode fixes the gauge; the RHS mean is exposed and the actual post-correction divergence is checked by the previous admissibility criterion, including any incompatible constant component. The internal plan is not a general API for arbitrary incompatible RHS. No sparse approximation of pressure and no independent local pressure domains.
+
+Plans and inverse eigenvalue tables are allocated on first use, by dimension count. They persist only on the owning instance, are included in `ownedTypedArrayBytes`, and new workspace allocations are reverted when a step fails. A 32³ case with only two active pressure axes uses 24,832 additional persistent typed-array bytes. Dense 3D FFT uses 786,688 additional bytes (if only 3D workspace allocated). No added typed arrays on the exact-zero-RHS path. JS objects, temporary fields, peak RSS and allocator retention are not counted. Plans are fixed to the immutable grid; no global cache or loop.
+
+`workReport().lastStep` adds `pressureSpectral`, `pressureIterative`, `pressureReducedAxes`, `pressureTransformedCells` (sum of compact RHS sizes, not arithmetic count), `pressureMaxResidual` (actual max absolute divergence after correction), `pressureMeanRhsMax` (max absolute spectral RHS mean), `pressureVelocityMassNormBound` (estimate of sqrt(rho*h³*sum(div²)/lambda_+) over spectral substeps; null if none). The latter follows the real-arithmetic spectral bound for a compatible periodic projection; floating residual and eigenvalue evaluations are not directed-rounded certificates and do not bound accumulated trajectory error or discretization error. No new energy ledger or claim that projection loss is physical heating. Existing acceptance thresholds preserved. Numerical equivalence with CG is tolerance-based, not bitwise.
+
+Tests: `node --test tests/fluids-pressura.test.js tests/fluids-differentia.test.js tests/fluids-parsimonia.test.js tests/fluids-preview3d.test.js tests/fluids.test.js tests/vendor-plugin.test.js`.
+Benchmark: `node examples/fluids-pressura-benchmark.js` compares equal horizons and observation schedules, includes setup and final restitution, reports CPU and wall time, tests field differences and actual divergence. Do not extrapolate results to obstacles, mobile hardware or the complete game. The control case without pressure can show timing noise or a small overhead; do not claim a speedup there. Memory and cost trade-offs remain explicit.
+
+The preview remains PROVISORIA, no published vendor or game integration. CG with obstacles remains unchanged; multilevel pressure, residual warm starts (CORRECTIO), adaptive meshes, free-surface physics and dynamic fluid-solid coupling remain open.
+
+### IV — MEMORIA SPECTRALIS (exact butterfly coefficient reuse)
+
+The shared FFT traverses independent butterflies by position within each stage,
+then by group. The same twiddle recurrence is evaluated once per position, not
+once per group. No additional persistent coefficient table or second solver is
+introduced. The existing recurrence and each butterfly's arithmetic remain
+unchanged. Thirty-six strided forward/inverse cases (lengths 4–128) are compared
+bitwise against the historical kernel in `tests/fluids-fft.test.js`.
+The 2D periodic projection now also bypasses the FFT and gradient correction
+when its discrete divergence is exactly zero. Nonzero divergence is never
+suppressed by a tolerance. This is separate from the 3D experimental contract.

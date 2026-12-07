@@ -1,0 +1,69 @@
+# HYDROS — PARSIMONIA I (candidat natif)
+
+Objectif : la dépense de calcul doit suivre les phénomènes réellement présents,
+non la dimension brute de la grille. Ne pas confondre homogénéité spatiale,
+stationnarité, égalité d'états et indépendance causale. Réutiliser FLUIDS,
+EFFICIENTIA, CAUSALITY, COMPILER et MULTISCALE selon leurs contrats existants.
+
+| ID | État après I | Suite / critère de clôture |
+|---|---|---|
+| PAR-01 | Partiel | Densité et viscosité scalaires existantes ; vitesse commune et marqueur commun dans une boîte périodique sans solide. Étendre aux autres propriétés seulement avec une loi de référence admissible. |
+| PAR-02 | Partiel | Représentation uniforme ou uniforme-avec-marqueur-dense ; pas encore de champ de perturbations épars. |
+| PAR-03 | Partiel | Détection exacte du domaine entier. Développer une détection locale à coût borné. |
+| PAR-04 | Ouvert | Fusion locale conservant masse, quantité de mouvement et flux aux interfaces ; quantifier le défaut d'énergie et de divergence. |
+| PAR-05 | Ouvert | Subdivision dynamique locale, prolongement et restriction compatibles MAC. |
+| PAR-06 | Partiel | Repos exact global, marqueur conservé, pas de balayage par pas ; pas de mise en sommeil locale approchée. |
+| PAR-07 | Partiel | Réveil global par force explicite ; pas encore de perturbation localisée ni propagation entre blocs. |
+| PAR-08 | Ouvert | Pression globale, corrections locales et flux cohérents entre niveaux ; ne jamais isoler arbitrairement une région incompressible. |
+| PAR-09 | Partiel | Trois mises à jour scalaires, aucune projection dans le régime uniforme ; réutilisation du transport de marqueur. |
+| PAR-10 | Partiel | Admission exacte, budget CFL et tests différentiels ; estimation d'erreur locale pour approximations encore ouverte. |
+| PAR-11 | Partiel | Benchmark CPU et tableaux persistants, référence dense à calendrier égal, coût d'observation séparé ; tester le matériel mobile, les scènes mixtes et la mémoire pic. |
+| PAR-12 | Ouvert | Inventaire des capacités existantes dans les autres moteurs puis extension seulement après qualification native. |
+
+Prochain incrément : développer une hiérarchie géométrique de blocs qui
+identifie les zones homogènes sans balayage global systématique, puis un
+contrat de restriction/prolongement MAC avec tests de flux et de quantité
+de mouvement. Une pression multirésolution est nécessaire avant une véritable
+évolution physique locale. Ne pas confondre une compression de stockage avec
+une accélération de la simulation. Les limites de FLUIDS 3D PROVISORIA et
+COMPOSITIO restent ouvertes ; aucun changement des vendors ni publication.
+
+## II — DIFFERENTIA: incremental status
+
+| ID | Status after II | Remaining |
+|---|---|---|
+| PAR-01 | Partial | Uniform physical parameters and identical local velocity tuples identified. |
+| PAR-02 | Partial | No sparse perturbation storage in heterogeneous states. |
+| PAR-03 | Partial | Exact 4³ tiles and 6-neighbour guard; global classification still required. |
+| PAR-04 | Open | Conservative coarse/fine restriction and flux matching. |
+| PAR-05 | Open | Actual adaptive spatial subdivision and prolongation. |
+| PAR-06 | Partial | Exact global rest and local zero-stencil reduction, no independent block clocks. |
+| PAR-07 | Partial | Local eligibility recalculated after global pressure, no event-driven local wake. |
+| PAR-08 | Partial | Exact global zero-RHS shortcut; multilevel pressure still open. |
+| PAR-09 | Partial | Exact local stencils and zero-marker transport bypass. |
+| PAR-10 | Partial | Differential equality tests; no approximate error estimator. |
+| PAR-11 | Partial | Paired mixed-state benchmark, no target Android measurement or peak heap measurement. |
+| PAR-12 | Open | Generalization to other subsystems after qualification. |
+
+Next: reuse the existing FLUIDS 2D radix-2 Fourier kernel for periodic 3D
+pressure, subject to a separate native qualification and explicit fallback for
+obstacles/non-power-of-two grids. Then investigate multilevel pressure and
+conservative sparse storage. No new vendor or publication. COMPOSITIO remains
+open; the 3D capability is still PROVISORIA, not qualified production physics.
+
+## III — PRESSURA: CODEX GEOMETRIA reference integration
+
+Reference commit: `b288c389bd927fb71e5a3d2a111a3909df02c8df` (PsiGuardian/Le-Cartel). See `docs/FLUIDS.md` for implemented contracts. PAR-08 and PAR-10 advance: periodic spectral projection, exact axis separation, actual residual and real-arithmetic mass-norm error estimate. PAR-11 advances: paired end-to-end benchmark including setup/output and workspace bytes. PAR-09 advances: shared FFT kernel and lazy dimension-specific work arrays. PAR-04/05, approximate certificates with propagated errors, multilevel obstacle pressure and sparse state remain open. No new task IDs for existing work.
+
+Next in dependency order: CORRECTIO (reuse of old pressure with true residual), CONVERGENTIA (compatible preconditioning with obstacles), conservative partition/reconstruction under AGGREGATIO/REDISTRIBUTIO/REFINATIO/DISPERSIO; then audit existing native causality/compiler/multiscale contracts before generalizing. ECONOMIA requires measured net benefit including detection, setup, invalidation and observation. Keep Origins dev.71 and historical COMPOSITIO qualification issues distinct. No vendor edit or publication.
+
+## IV — MEMORIA SPECTRALIS
+
+PAR-09 advances: reuse the same twiddle coefficient across independent groups
+in each FFT stage, without additional persistent memory; bypass the 2D pressure
+solve for exactly zero divergence. Reference: CODEX XXIX MEMORIA, XXXV SPECTRUM,
+XLIV ECONOMIA. These are native fluid changes isolated from the unpublished
+FINALISATIO vehicle candidate; do not identify their commits or versions as
+equivalent. The historical COMPOSITIO failure is not addressed. The 3D preview
+remains experimental, not integrated in Origins. CORRECTIO and CONVERGENTIA
+for obstacle pressure, conservative AMR and sparse storage remain open.

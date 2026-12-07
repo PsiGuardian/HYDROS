@@ -42,3 +42,7 @@ ZETA 1.16.0, HYDROS 1.0.11, MORPHOS 1.1.5, COUPLING 0.2.27, ARKHÉ 0.0.36. Profi
 
 ## W15-C.1-C — RHYTHMOS (candidat partiel)
 ZETA 1.17.0, HYDROS 1.0.13, MORPHOS 1.1.7, COUPLING 0.2.29, ARKHÉ 0.0.38. Profil `circulatio-v3` : oscillateurs attachés aux régions ANATOMIA, coût local conservatif VITALIS, résistance dynamique et gradient actif normalisé. 994 tests distincts réussis, sept nouveaux ; trois pilotes libres avec déficits/désynchronisations et déclin démographique. Pas de circuit fermé, de raccordement direct Ψ, de régénération ou de longévité démontrée. Nouvelle partie, v2 non migré. Les 226 obligations historiques et dix critères VITA demeurent applicables. Voir `docs/architecture/W15-C.1-C-RHYTHMOS.md`, `Coupling/contracts/circulatio-v3.md`, `docs/reports/W15-C.1-C/VALIDATION.md`.
+
+- PARSIMONIA / CODEX GEOMETRIA: use the mathematical contracts of Le-Cartel (reference `b288c389bd927fb71e5a3d2a111a3909df02c8df`) where their hypotheses hold. Distinguish exact symmetry from bounded approximation, true residual from recursive residual, and reduction in work from measured CPU savings. Preserve the existing discrete operator and admissibility; apply ECONOMIA including setup, reconstruction, invalidation, diagnostics and memory. No runtime dependency on Le-Cartel or claim of universal physical laws.
+
+- Publish independent framework developments to their own GitHub repositories with explicit maturity and qualification evidence. Keep unqualified candidates separate from stable releases; never develop directly in Origins vendors.

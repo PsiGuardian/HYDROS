@@ -4,8 +4,8 @@ const deepFreeze=value=>{if(value&&typeof value==='object'){for(const v of Objec
 export const manifest=deepFreeze({
   "abi": 1,
   "framework": "HYDROS",
-  "frameworkVersion": "1.5.0",
-  "sourceBase": "2da2b01c6886c0afcca512b82008906057a3f228",
+  "frameworkVersion": "1.5.1",
+  "sourceBase": "380b2fa5594dde67411215c45590bcbb81d5ac9d",
   "modules": [
     "actuated-manipulation.js",
     "aeternitas.js",
@@ -30,6 +30,8 @@ export const manifest=deepFreeze({
     "fabricatio.js",
     "fluids-protocol.js",
     "fluids.js",
+    "fluids-fft.js",
+    "fluids-preview3d.js",
     "hybrid-world.js",
     "identitas.js",
     "integration-client.js",
