@@ -1,5 +1,5 @@
 import {packNativeConstraints,solvePackedConstraints,unpackNativeConstraints,scanNativeAabbs,nativeFlightAvailable,advanceNativeFlight,packedGripAvailable,continuumBoxSat,continuumClipFace,continuumProjectPair,continuumBatchBoxSat} from './nucleus-kernel.js';
-import {scalarDot3,wasmDot3Kernel,packDirectionalJacobian} from './numeric-kernel.js';
+import {scalarDot3,wasmDot3Kernel,packDirectionalJacobian,solveSmallLinear} from './numeric-kernel.js';
 import {convexData,prepareConvex,convexInverseI,convexRadius,convexPair} from './convex-world-geometry.js';
 // CONTACT oriented primitives: independent SI rigid-body geometry and impulse port.
 const check=(v,m)=>{if(!v)throw new RangeError('HYDROS RIGID: '+m)};
@@ -589,4 +589,37 @@ export function mixedRigidProjection(body,direction){
  const b=convexWorldBody(body),centre=dot(b.positionM,direction);
  if(b[convexData]){const p=b[convexData].v.map(v=>dot(rotate(b.orientation,v),direction));return {minM:centre+Math.min(...p),maxM:centre+Math.max(...p)};}
  const h=radius(b,direction);return {minM:centre-h,maxM:centre+h};
+}
+
+/** FUNDAMENTA: instantaneous mass-metric projection onto collective rigid motion.
+ * Mobile bodies only; no constraint solve, mutation, or stability certificate. */
+export function observeCollectiveRigidMotion(bodies){
+ check(Array.isArray(bodies)&&bodies.length>0&&bodies.length<=128,'collective body count');
+ const bs=Array.from(bodies,b=>{check(b&&b.fixed===false,'collective mobile bodies only');return {b,I:mixedRigidInertia(b)};});
+ check(new Set(bs.map(({b})=>b.id)).size===bs.length,'duplicate collective body');
+ const massKg=bs.reduce((s,{b})=>s+b.massKg,0);
+ const weighted=k=>mul(bs.reduce((s,{b})=>add(s,mul(b[k],b.massKg)),zero()),1/massKg);
+ const centreOfMassM=weighted('positionM'),centreVelocityMps=weighted('velocityMps');
+ const tensor=axes.map(()=>zero()),L=zero();
+ const entries=bs.map(({b,I})=>{
+  const r=sub(b.positionM,centreOfMassM),v=sub(b.velocityMps,centreVelocityMps),r2=dot(r,r);
+  const orbital=cross(r,mul(v,b.massKg));
+  for(let i=0;i<3;i++){L[i]+=b.angularMomentum[i]+orbital[i];for(let j=0;j<3;j++)tensor[i][j]+=I.worldKgM2[i][j]+b.massKg*((i===j?r2:0)-r[i]*r[j]);}
+  return {b,I,r,v};
+ });
+ const angularRadps=solveSmallLinear(tensor,L);check(angularRadps&&angularRadps.every(Number.isFinite),'collective inertia ill-conditioned');
+ const mv=(A,v)=>A.map(row=>dot(row,v));
+ const translationJ=.5*massKg*dot(centreVelocityMps,centreVelocityMps),rotationJ=.5*dot(L,angularRadps);
+ let totalJ=0,relativeJ=0;const residualLinearMomentumNs=zero(),residualAngularMomentumKgM2ps=zero();
+ const residuals=entries.map(({b,I,r,v})=>{
+  const dv=sub(v,cross(angularRadps,r)),dw=sub(I.angularRadps,angularRadps);
+  const localJ=.5*b.massKg*dot(dv,dv)+.5*dot(dw,mv(I.worldKgM2,dw));
+  totalJ+=.5*b.massKg*dot(b.velocityMps,b.velocityMps)+.5*dot(b.angularMomentum,I.angularRadps);relativeJ+=localJ;
+  const p=mul(dv,b.massKg),l=add(cross(r,p),mv(I.worldKgM2,dw));
+  for(let i=0;i<3;i++){residualLinearMomentumNs[i]+=p[i];residualAngularMomentumKgM2ps[i]+=l[i];}
+  return {id:b.id,relativeVelocityMps:dv,relativeAngularRadps:dw,relativeKineticJ:localJ};
+ });
+ const energyResidualJ=totalJ-translationJ-rotationJ-relativeJ;
+ check([totalJ,translationJ,rotationJ,relativeJ,energyResidualJ,...residualLinearMomentumNs,...residualAngularMomentumKgM2ps].every(Number.isFinite),'collective nonfinite result');
+ return {massKg,centreOfMassM,centreVelocityMps,angularRadps,inertiaKgM2:tensor,angularMomentumKgM2ps:L,totalKineticJ:totalJ,collectiveTranslationJ:translationJ,collectiveRotationJ:rotationJ,relativeKineticJ:relativeJ,energyResidualJ,residualLinearMomentumNs,residualAngularMomentumKgM2ps,residuals};
 }

@@ -1373,3 +1373,13 @@ test('STABILIS-01: two-phase preventive braking and 128 ms unforced hold',()=>{
  assert.equal(JSON.stringify(initial),initialBefore);assert.equal(JSON.stringify(w),before);
  console.log('STABILIS '+JSON.stringify({start,constant,twoPhase}));
 });
+
+import {observeCollectiveRigidMotion} from '../rigid-contact.js';
+test('CONCORDANTIA-01: native STABILIS decomposition',()=>{
+ const {v,w,recovered}=rslRecoveryFixture();
+ const observe=s=>{const r=observeCollectiveRigidMotion(s.mechanics.bodies.filter(b=>!b.fixed));const a=fabrica.observeCohesiveAlignment(s,'ten-link');const d=fabrica.observeCohesiveDamage(s,'ten-link');assert.ok(Math.abs(r.energyResidualJ)<1e-12);assert.ok(Math.hypot(...r.residualAngularMomentumKgM2ps)<1e-12);return {translationJ:r.collectiveTranslationJ,rotationJ:r.collectiveRotationJ,relativeJ:r.relativeKineticJ,totalJ:r.totalKineticJ,omega:r.angularRadps,maxSpeedMps:a.maxRelativeAnchorSpeedMps,gapM:a.maxGapM,damage:Math.max(...d.patches.map(p=>p.damage)),broken:d.patches.filter(p=>p.broken).length};};
+ const adv=(s,u,id,dt=.0005)=>v.step(s,{id,kind:'advance',expectedRevision:s.revision,durationS:dt,substeps:Math.round(dt/.00025),iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:u.slice(0,3),torqueNm:u.slice(3)}]}).state;
+ let start=w;for(let i=0;i<50;i++)start=adv(start,[-1,0,0,0,0,1],'dc-load-'+i,.00025);
+ const run=(name,brake,hold)=>{let s=start;for(let i=0;i<64;i++)s=adv(s,i<32||!brake?[8,-6,0,0,0,0]:[-4,3,0,0,0,0],name+'-ctrl-'+i);const terminal=observe(s);let n=0;for(;n<hold;n++){s=adv(s,[0,0,0,0,0,0],name+'-hold-'+n);if(observe(s).broken){n++;break;}}assert.deepEqual(v.audit(s).constituentG,v.audit(start).constituentG);return {terminal,final:observe(s),holdSteps:n};};
+ const constant=run('dc-constant',false,256),two=run('dc-two',true,256);assert.equal(constant.holdSteps,20);assert.equal(two.holdSteps,256);assert.equal(two.final.broken,0);assert.ok(two.terminal.relativeJ<constant.terminal.relativeJ);console.log('DECOMPOSITION '+JSON.stringify({start:observe(start),recovered:observe(recovered.state),constant,two}));
+});
