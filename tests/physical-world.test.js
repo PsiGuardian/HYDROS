@@ -1383,3 +1383,26 @@ test('CONCORDANTIA-01: native STABILIS decomposition',()=>{
  const run=(name,brake,hold)=>{let s=start;for(let i=0;i<64;i++)s=adv(s,i<32||!brake?[8,-6,0,0,0,0]:[-4,3,0,0,0,0],name+'-ctrl-'+i);const terminal=observe(s);let n=0;for(;n<hold;n++){s=adv(s,[0,0,0,0,0,0],name+'-hold-'+n);if(observe(s).broken){n++;break;}}assert.deepEqual(v.audit(s).constituentG,v.audit(start).constituentG);return {terminal,final:observe(s),holdSteps:n};};
  const constant=run('dc-constant',false,256),two=run('dc-two',true,256);assert.equal(constant.holdSteps,20);assert.equal(two.holdSteps,256);assert.equal(two.final.broken,0);assert.ok(two.terminal.relativeJ<constant.terminal.relativeJ);console.log('DECOMPOSITION '+JSON.stringify({start:observe(start),recovered:observe(recovered.state),constant,two}));
 });
+
+import {observeConstraintCompatibleMotion,articulatedJointFrame} from '../rigid-contact.js';
+test('COMPATIBILITAS-01: native grip and cohesive gap-rate diagnostic',()=>{
+ const {v,w,recovered}=rslRecoveryFixture(),axes=[[1,0,0],[0,1,0],[0,0,1]];
+ const observe=s=>{
+  const before=JSON.stringify(s),bs=s.mechanics.bodies,ids=new Map(bs.map(b=>[b.id,b])),link=s.links.find(l=>l.id==='ten-link');
+  const gripRows=s.mechanics.grips.filter(g=>g.status==='active').flatMap(g=>{
+   const f=articulatedJointFrame(ids.get(g.a),ids.get(g.b),{anchorALocalM:g.anchorALocalM,anchorBLocalM:g.anchorBLocalM});
+   return axes.map(direction=>({kind:'point',a:g.a,b:g.b,pointM:f.pointM,direction}));
+  });
+  const gaps=fabrica.observeCohesiveAlignment(s,link.id).gaps.filter(p=>!p.broken&&p.gapM>1e-12);
+  const gapRows=gaps.map(p=>({kind:'point',a:link.a,b:link.b,pointM:p.pointAM.map((x,i)=>(x+p.pointBM[i])/2),direction:p.pointBM.map((x,i)=>(x-p.pointAM[i])/p.gapM)}));
+  const grip=observeConstraintCompatibleMotion(bs,gripRows),combined=observeConstraintCompatibleMotion(bs,[...gripRows,...gapRows]);
+  gaps.forEach((p,i)=>assert.ok(Math.abs(combined.rates[gripRows.length+i].before-p.gapRateMps)<1e-10));
+  assert.ok(combined.incompatibleKineticJ+1e-12>=grip.incompatibleKineticJ);assert.equal(JSON.stringify(s),before);
+  return {gripRank:grip.rank,combinedRank:combined.rank,dof:combined.accessibleDof,gripJ:grip.incompatibleKineticJ,combinedJ:combined.incompatibleKineticJ,compatibleJ:combined.compatibleKineticJ,residualJ:combined.energyResidualJ,maxResidual:combined.maxNormalizedResidual,gapRates:gaps.map(p=>p.gapRateMps),impulses:combined.bodies.map(b=>({id:b.id,linearImpulseNs:b.linearImpulseNs,angularImpulseKgM2ps:b.angularImpulseKgM2ps}))};
+ };
+ const adv=(s,u,id,dt=.0005)=>v.step(s,{id,kind:'advance',expectedRevision:s.revision,durationS:dt,substeps:Math.round(dt/.00025),iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:u.slice(0,3),torqueNm:u.slice(3)}]}).state;
+ let start=w;for(let i=0;i<50;i++)start=adv(start,[-1,0,0,0,0,1],'compat-load-'+i,.00025);
+ const run=(name,brake)=>{let s=start;for(let i=0;i<64;i++)s=adv(s,i<32||!brake?[8,-6,0,0,0,0]:[-4,3,0,0,0,0],name+'-'+i);assert.deepEqual(v.audit(s).constituentG,v.audit(start).constituentG);return observe(s);};
+ const initial=observe(start),damaged=observe(recovered.state),constant=run('compat-constant',false),twoPhase=run('compat-two',true);
+ assert.equal(initial.gripRank,6);assert.ok(damaged.combinedJ>0);assert.ok(twoPhase.combinedJ<constant.combinedJ);console.log('COMPATIBILITAS '+JSON.stringify({initial,damaged,constant,twoPhase}));
+});

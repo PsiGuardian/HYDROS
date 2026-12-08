@@ -623,3 +623,50 @@ export function observeCollectiveRigidMotion(bodies){
  check([totalJ,translationJ,rotationJ,relativeJ,energyResidualJ,...residualLinearMomentumNs,...residualAngularMomentumKgM2ps].every(Number.isFinite),'collective nonfinite result');
  return {massKg,centreOfMassM,centreVelocityMps,angularRadps,inertiaKgM2:tensor,angularMomentumKgM2ps:L,totalKineticJ:totalJ,collectiveTranslationJ:translationJ,collectiveRotationJ:rotationJ,relativeKineticJ:relativeJ,energyResidualJ,residualLinearMomentumNs,residualAngularMomentumKgM2ps,residuals};
 }
+
+/** FUNDAMENTA: mass-metric projection for explicit homogeneous bilateral rows.
+ * Common world point (point row) or relative angular velocity (angular row).
+ * Diagnostic only: no position correction, unilateral contact, motor or force cap. */
+export function observeConstraintCompatibleMotion(bodies,rows){
+ check(Array.isArray(bodies)&&bodies.length>0&&bodies.length<=32,'compatibility body count');
+ check(Array.isArray(rows)&&rows.length<=64,'compatibility row count');
+ const bs=Array.from(bodies,b=>b?.shape?.kind==='convex'?convexWorldBody(b):normalize(b)),ids=new Map(bs.map((b,i)=>[b.id,i]));
+ check(ids.size===bs.length,'duplicate compatibility body');
+ const n=6*bs.length,dof=6*bs.filter(b=>!b.fixed).length;
+ const velocity=bs.flatMap(b=>[...b.velocityMps,...omega(b)]);
+ const inv=q=>bs.flatMap((b,i)=>b.fixed?[0,0,0,0,0,0]:[...mul(q.slice(6*i,6*i+3),1/b.massKg),...inverseI(b,q.slice(6*i+3,6*i+6))]);
+ const rowData=Array.from(rows,r=>{
+  check(r&&['point','angular'].includes(r.kind)&&ids.has(r.a)&&ids.has(r.b)&&r.a!==r.b&&vec(r.direction,3,-1,1)&&Math.abs(norm(r.direction)-1)<=1e-8,'compatibility row');
+  const i=ids.get(r.a),j=ids.get(r.b),a=bs[i],b=bs[j];
+  check(!(a.fixed&&b.fixed),'compatibility immobile row');
+  const d=unit(r.direction),q=Array(n).fill(0);
+  let packed;if(r.kind==='point'){check(vec(r.pointM),'compatibility point');packed=packDirectionalJacobian(sub(r.pointM,a.positionM),sub(r.pointM,b.positionM),d);}
+  else packed=[0,0,0,...mul(d,-1),0,0,0,...d];
+  for(let k=0;k<6;k++){q[6*i+k]=packed[k];q[6*j+k]=packed[6+k];}
+  const z=inv(q),scale=Math.sqrt(dot(q,z));check(Number.isFinite(scale)&&scale>0,'compatibility mobility');
+  return {q,scale};
+ });
+ // Reorthogonalized, mobility-normalized row basis. A separate rank audit
+ // is needed because redundant rows are normal in multi-point constraints.
+ const basis=[],dependentRows=[];
+ for(const [index,{q,scale}] of rowData.entries()){
+  let u=mul(q,1/scale);
+  for(let pass=0;pass<2;pass++)for(const e of basis)u=sub(u,mul(e.q,dot(u,e.z)));
+  const z=inv(u),length=Math.sqrt(dot(u,z));check(Number.isFinite(length),'compatibility rank');
+  if(length<=1e-10){dependentRows.push(index);continue;}
+  basis.push({q:mul(u,1/length),z:mul(z,1/length)});
+ }
+ const removed=Array(n).fill(0),dual=Array(n).fill(0);
+ for(const e of basis){const c=dot(e.q,velocity);for(let i=0;i<n;i++){removed[i]+=c*e.z[i];dual[i]+=c*e.q[i];}}
+ const compatible=sub(velocity,removed),kinetic=velocity=>bs.reduce((s,b,i)=>{
+  if(b.fixed)return s;const v=velocity.slice(6*i,6*i+3),w=velocity.slice(6*i+3,6*i+6);
+  // Use the native world inertia, including full convex tensor.
+  const I=mixedRigidInertia(b).worldKgM2;return s+.5*b.massKg*dot(v,v)+.5*dot(w,I.map(row=>dot(row,w)));
+ },0);
+ const totalKineticJ=bs.reduce((s,b)=>s+energy(b),0),compatibleKineticJ=kinetic(compatible),incompatibleKineticJ=.5*dot(removed,dual),energyResidualJ=totalKineticJ-compatibleKineticJ-incompatibleKineticJ;
+ const rates=rowData.map(({q,scale})=>({before:dot(q,velocity),after:dot(q,compatible),normalizedResidual:dot(q,compatible)/scale}));
+ const maxNormalizedResidual=rates.reduce((s,r)=>Math.max(s,Math.abs(r.normalizedResidual)),0),energyScale=Math.max(Math.sqrt(2*totalKineticJ),1e-30);
+ check([totalKineticJ,compatibleKineticJ,incompatibleKineticJ,energyResidualJ,maxNormalizedResidual,...compatible,...dual].every(Number.isFinite)&&incompatibleKineticJ>=0,'compatibility nonfinite result');
+ check(maxNormalizedResidual<=1e-8*energyScale&&Math.abs(energyResidualJ)<=1e-8*Math.max(totalKineticJ,1e-60),'compatibility numerical residual');
+ return {rank:basis.length,accessibleDof:dof-basis.length,dependentRows,rates,maxNormalizedResidual,totalKineticJ,compatibleKineticJ,incompatibleKineticJ,energyResidualJ,bodies:bs.map((b,i)=>({id:b.id,fixed:b.fixed,compatibleVelocityMps:compatible.slice(6*i,6*i+3),compatibleAngularRadps:compatible.slice(6*i+3,6*i+6),linearImpulseNs:mul(dual.slice(6*i,6*i+3),-1),angularImpulseKgM2ps:mul(dual.slice(6*i+3,6*i+6),-1)}))};
+}

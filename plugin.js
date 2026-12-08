@@ -86,6 +86,7 @@ export const manifest=deepFreeze({
     "release.js",
     "rhythmos.js",
     // observeCollectiveRigidMotion: research query; not in the qualified vendor ABI.
+    // observeConstraintCompatibleMotion: ideal bilateral diagnostic; not a qualified vendor ABI.
     "rigid-contact.js",
     "scala.js",
     "societas.js",
