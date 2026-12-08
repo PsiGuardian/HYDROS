@@ -1329,3 +1329,24 @@ test('STB-01: CONTACTUS observations and replay-bound rejection on native damage
  assert.equal(JSON.stringify(world),before);
  assert.throws(()=>reconstructionStabilityPort.observeStability(world,{...temporal,maxSampleIntervalS:0}),/temporal policy/);
 });
+
+// FUNDAMENTA: ANGLE/ENERGIE/SYMETRIE/PERTE/TEMPS — prevention is not repair.
+test('ANTICIPATIO-01: native loading chronology, finite prevention and post-command hold',()=>{
+ const {v,w,recovered,goal}=rslRecoveryFixture(),before=JSON.stringify(w),recoveryBefore=JSON.stringify(recovered.state),h=.0005;
+ const zero=[0,0,0,0,0,0],load=[-1,0,0,0,0,1],correct=[8,-6,0,0,0,0];
+ const observe=s=>{const a=fabrica.observeCohesiveAlignment(s,'ten-link'),d=fabrica.observeCohesiveDamage(s,'ten-link');return {gap:a.maxGapM,damage:Math.max(...d.patches.map(p=>p.damage)),broken:d.patches.filter(p=>p.broken).length,activeAreaM2:d.activeAreaM2};};
+ const advance=(s,u,id,dt=h)=>{assert.ok(Math.hypot(...u.slice(0,3))<=10&&Math.hypot(...u.slice(3))<=2);return v.step(s,{id,kind:'advance',expectedRevision:s.revision,durationS:dt,substeps:Math.round(dt/.00025),iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:u.slice(0,3),torqueNm:u.slice(3)}]}).state;};
+ const states=[w],loading=[observe(w)];for(let i=0;i<92;i++){const next=advance(states.at(-1),load,'anti-qual-load-'+i,.00025);states.push(next);loading.push(observe(next));}
+ assert.equal(loading.findIndex(o=>o.broken>0),92);assert.equal(loading[40].damage,0);assert.ok(loading[50].damage>0);assert.equal(loading[92].broken,1);assert.equal(loading[92].gap,goal.maxGapM/.95);
+ // The mixed-mode threshold reduces to a sphere only for this equal-ratio fixture.
+ const l=w.links.find(l=>l.id==='ten-link');assert.equal(l.cohesive.law.tangentialStiffnessRatio,l.cohesive.law.tangentialStrengthRatio);assert.ok(l.cohesive.patches.every(p=>Math.abs(p.breakForceN/p.stiffnessNpm-.0005)<1e-14));
+ const forecast=idx=>{const a=fabrica.observeCohesiveAlignment(states[idx],'ten-link');const times=a.gaps.filter(p=>!p.broken).map(p=>{const d=p.pointBM.map((x,i)=>x-p.pointAM[i]),v=p.relativeVelocityMps,A=v.reduce((n,x)=>n+x*x,0),B=d.reduce((n,x,i)=>n+x*v[i],0),C=d.reduce((n,x)=>n+x*x,0)-.0005**2;return A===0?Infinity:(-B+Math.sqrt(B*B-A*C))/A;});return Math.min(...times);};
+ const forecasts=[40,60,80,91].map(i=>({i,predictedS:forecast(i),actualS:(92-i)*.00025}));assert.ok(forecasts.every(x=>Number.isFinite(x.predictedS)&&x.predictedS>0));
+ const run=(initial,u,id)=>{let s=initial,fail=null,rows=[],debit=initial.matter.actors[0].spentUJ;for(let i=0;i<64;i++){s=advance(s,u,id+'-'+i);const o=observe(s);rows.push(o);assert.ok(s.matter.actors[0].spentUJ-debit>=0&&s.matter.actors[0].spentUJ-debit<=1000000);if(o.broken>observe(initial).broken){fail=i+1;break;}}assert.deepEqual(v.audit(s).constituentG,v.audit(initial).constituentG);assert.deepEqual(v.restore(v.checkpoint(s)),s);return {s,fail,end:rows.at(-1),steps:rows.length,workUJ:s.matter.actors[0].spentUJ-debit};};
+ const stopped=run(states[4],zero,'anti-qual-stop-early'),lateStop=run(states[40],zero,'anti-qual-stop-late'),early=run(states[50],correct,'anti-qual-prevent-early'),last=run(states[70],correct,'anti-qual-prevent-last'),late=run(states[71],correct,'anti-qual-prevent-late');
+ assert.equal(stopped.fail,null);assert.equal(stopped.end.damage,0);assert.equal(lateStop.fail,45);
+ assert.equal(early.fail,null);assert.equal(last.fail,null);assert.ok(last.end.damage>.98);assert.equal(late.fail,19);
+ const hold=run(last.s,zero,'anti-qual-hold');assert.equal(hold.fail,8);assert.equal(hold.end.broken,4);
+ const original=run(recovered.state,correct,'anti-qual-original');assert.notEqual(original.fail,null);assert.equal(JSON.stringify(w),before);assert.equal(JSON.stringify(recovered.state),recoveryBefore);
+ const report=({s,...r})=>r;console.log('ANTICIPATIO '+JSON.stringify({forecasts,stopped:report(stopped),lateStop:report(lateStop),early:report(early),last:report(last),late:report(late),hold:report(hold),original:report(original)}));
+});
