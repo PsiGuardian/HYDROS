@@ -1350,3 +1350,26 @@ test('ANTICIPATIO-01: native loading chronology, finite prevention and post-comm
  const original=run(recovered.state,correct,'anti-qual-original');assert.notEqual(original.fail,null);assert.equal(JSON.stringify(w),before);assert.equal(JSON.stringify(recovered.state),recoveryBefore);
  const report=({s,...r})=>r;console.log('ANTICIPATIO '+JSON.stringify({forecasts,stopped:report(stopped),lateStop:report(lateStop),early:report(early),last:report(last),late:report(late),hold:report(hold),original:report(original)}));
 });
+
+// FUNDAMENTA: ANGLE/ENERGIE/SYMETRIE/PERTE/TEMPS — finite survival after release.
+test('STABILIS-01: two-phase preventive braking and 128 ms unforced hold',()=>{
+ const {v,w}=rslRecoveryFixture(),before=JSON.stringify(w),zero=[0,0,0,0,0,0],load=[-1,0,0,0,0,1],push=[8,-6,0,0,0,0],brake=[-4,3,0,0,0,0];
+ const observe=s=>{const a=fabrica.observeCohesiveAlignment(s,'ten-link'),d=fabrica.observeCohesiveDamage(s,'ten-link');return {gapM:a.maxGapM,speedMps:a.maxRelativeAnchorSpeedMps,damage:Math.max(...d.patches.map(p=>p.damage)),broken:d.patches.filter(p=>p.broken).length,activeAreaM2:d.activeAreaM2,grips:s.mechanics.grips.filter(g=>g.status==='active').length};};
+ const advance=(s,u,id,dt=.0005)=>{assert.ok(Math.hypot(...u.slice(0,3))<=10&&Math.hypot(...u.slice(3))<=2);return v.step(s,{id,kind:'advance',expectedRevision:s.revision,durationS:dt,substeps:Math.round(dt/.00025),iterations:48,skinM:.001,wrenches:[{actor:'agent',forceN:u.slice(0,3),torqueNm:u.slice(3)}]});};
+ let initial=w;for(let i=0;i<50;i++)initial=advance(initial,load,'stabilis-load-'+i,.00025).state;
+ const start=observe(initial),initialBefore=JSON.stringify(initial),initialDebit=initial.matter.actors[0].spentUJ;assert.equal(start.broken,0);assert.ok(start.damage>0);
+ const run=(name,second,holdSteps)=>{let s=initial,peakGapM=0,holdPeakGapM=0,firstBreak=null;const ledger={energyChangeJ:0,fractureLossJ:0,splitResidualJ:0,externalChangeJ:0,projectionChangeJ:0,impulseChangeJ:0,freeDriftJ:0};
+  const step=(u,i)=>{const r=advance(s,u,'stabilis-'+name+'-'+i);s=r.state;for(const k of Object.keys(ledger)){assert.ok(Number.isFinite(r.receipt.result[k]));ledger[k]+=r.receipt.result[k];}assert.ok(s.matter.actors[0].spentUJ-initialDebit>=0&&s.matter.actors[0].spentUJ-initialDebit<=1000000);return observe(s);};
+  for(let i=0;i<64;i++){const o=step(i<32?push:second,i);assert.equal(o.broken,0);assert.equal(o.grips,4);peakGapM=Math.max(peakGapM,o.gapM);}
+  const terminal=observe(s),controlDebit=s.matter.actors[0].spentUJ-initialDebit;holdPeakGapM=terminal.gapM;let completedHoldSteps=0;
+  for(let i=0;i<holdSteps;i++){const o=step(zero,64+i);completedHoldSteps++;holdPeakGapM=Math.max(holdPeakGapM,o.gapM);if(o.broken){firstBreak=i+1;break;}assert.equal(o.grips,4);}
+  const final=observe(s);assert.deepEqual(v.audit(s).constituentG,v.audit(initial).constituentG);assert.deepEqual(v.restore(v.checkpoint(s)),s);
+  return {terminal,final,peakGapM,holdPeakGapM,completedHoldSteps,firstBreak,controlDebit,holdDebit:s.matter.actors[0].spentUJ-initialDebit-controlDebit,ledger};
+ };
+ const constant=run('constant',push,64),twoPhase=run('two-phase',brake,256);
+ assert.equal(constant.firstBreak,20);assert.equal(twoPhase.firstBreak,null);assert.equal(twoPhase.completedHoldSteps,256);
+ assert.equal(twoPhase.final.broken,0);assert.equal(twoPhase.final.damage,twoPhase.terminal.damage);assert.equal(twoPhase.final.activeAreaM2,start.activeAreaM2);assert.equal(twoPhase.final.grips,4);
+ assert.ok(twoPhase.terminal.speedMps<.0002&&constant.terminal.speedMps>.02);assert.ok(twoPhase.holdPeakGapM<.00015);assert.equal(twoPhase.holdDebit,0);assert.ok(twoPhase.controlDebit<constant.controlDebit);
+ assert.equal(JSON.stringify(initial),initialBefore);assert.equal(JSON.stringify(w),before);
+ console.log('STABILIS '+JSON.stringify({start,constant,twoPhase}));
+});
