@@ -1,6 +1,7 @@
 // Linear continuous collision queries for bounded spheres and fixed-orientation cuboids.
 // Does not advance a world, apply impulses, or certify rotating/accelerated trajectories.
 import {rigidInertia} from './rigid-contact.js';
+import {linearRadiusEntry as interval} from './linear-distance.js';
 const req=(x,m)=>{if(!x)throw new RangeError('HYDROS CCD: '+m)};
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -8,21 +9,6 @@ const norm=a=>Math.hypot(...a),axes=[[1,0,0],[0,1,0],[0,0,1]];
 function rotate(q,v){const t=mul(cross(q.slice(1),v),2);return add(v,add(mul(t,q[0]),cross(q.slice(1),t)));}
 function validate(b){rigidInertia(b);req(b.shape.kind==='sphere'||b.angularMomentum.every(x=>x===0),'rotating box unsupported');return b;}
 function result(t,initial=false){return {status:initial?'initial-contact':t===null?'clear':'impact',timeS:t};}
-// First root of |p+vt|² <= r² on [lo,hi]. Stable near root, no subtraction
-// of nearly equal large roots. Scale relative to closest-approach vector.
-function interval(p,v,r,lo,hi){
- const x=add(p,mul(v,lo)),speed=norm(v),d=norm(x);
- if(d<=r)return lo;
- if(speed===0)return null;
- const u=mul(v,1/speed),along=dot(x,u);
- if(along>=0)return null;
- const perp=norm(sub(x,mul(u,along)));
- if(perp>r)return null;
- const half=Math.sqrt(Math.max(0,(r-perp)*(r+perp)));
- const denom=-along+half;
- const dt=denom>0?((d-r)*(d+r)/denom)/speed:Infinity;
- return dt<=hi-lo?lo+Math.max(0,dt):null;
-}
 function sphereBox(s,b,T){
  const ax=axes.map(v=>rotate(b.orientation,v)),d=sub(s.positionM,b.positionM),dv=sub(s.velocityMps,b.velocityMps);
  const p=ax.map(v=>dot(d,v)),v=ax.map(a=>dot(dv,a)),h=b.shape.halfM,r=s.shape.radiusM;

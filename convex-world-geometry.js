@@ -1,5 +1,6 @@
 // Polyhedral adapter for the common contact solver. Homogeneous bounded meshes.
 import {convexMassProperties} from './convex-contact.js';
+import {closestTriangle} from './triangle-geometry.js';
 const req=(x,m)=>{if(!x)throw RangeError('HYDROS CONVEX WORLD: '+m)};
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k);
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=x=>Math.hypot(...x),unit=x=>mul(x,1/norm(x));
@@ -66,11 +67,6 @@ function polyPair(a,b,charge,contacts){
  let clipped=clippedFace(A,B,n,ap,eps,origin,charge);if(!clipped.length)clipped=clippedFace(B,A,mul(n,-1),-bp,eps,origin,charge).map(c=>({...c,normal:n.slice()}));if(clipped.length)return {gap:-depth,points:clipped};
  const points=intersect(ha,hb,eps);req(points.length>0,'unresolved support-feature intersection');
  return {gap:-depth,points:points.map(p=>({normal:n.slice(),depthM:depth,pointM:add(origin,add(add(mul(u,p[0]),mul(v,p[1])),mul(n,(ap+bp)/2))),feature:'convex-support-intersection'}))};
-}
-function closestTriangle(p,a,b,c){
- const n=unit(cross(sub(b,a),sub(c,a))),q=sub(p,mul(n,dot(sub(p,a),n)));
- if([[a,b],[b,c],[c,a]].every(([x,y])=>dot(cross(sub(y,x),sub(q,x)),n)>=-1e-12))return q;
- let best=null,dist=Infinity;for(const [x,y] of [[a,b],[b,c],[c,a]]){const d=sub(y,x),t=Math.max(0,Math.min(1,dot(sub(p,x),d)/dot(d,d))),z=add(x,mul(d,t)),l=norm(sub(p,z));if(l<dist){dist=l;best=z;}}return best;
 }
 function spherePoly(s,b,charge,contacts){
  const B=poly(b,s.positionM),p=zero(),r=s.shape.radiusM;

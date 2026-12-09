@@ -73,3 +73,13 @@ réutiliser les mécanismes existants. Respecter l'autorité native du framework
 aucune nouvelle dépendance ou double autorité ne découle de FUNDAMENTA.
 
 Application HYDROS : classer les interactions physiques, bilans SI, contraintes, erreurs numériques et évolution causale. Les états physiques et leurs solveurs restent sous l'autorité HYDROS.
+
+
+## GENERALIZATIO III · DYNAMICA
+Lire `docs/DYNAMICA-v1.md` avant toute modification des nouvelles capacités. Préserver les refus, les budgets, la séparation entre observations géométriques, réponse mécanique candidate et autorité native. Ne pas annoncer l'admission dynamique intégrale, ni modifier les vendors sans lot qualifié.
+
+
+## GENERALIZATIO IV · POTENTIA
+Lire `docs/POTENTIA-v1.md`. Conserver les limites d'actionnement, les contrôles de complémentarité et de travail, les refus numériques distincts de l'infaisabilité physique. Aucun second solveur d'impact normal ni boucle de simulation cachée. Le modèle gelé ne certifie pas l'évolution des contacts. RSL-04/05 reste ouvert.
+
+- THERMOMECHANICA v1: caller-owned, revision-referenced temperature profiles; never extrapolate or silently promote nominal properties to guaranteed bounds. Static axial fits and scalar mode estimates are queries, not committed states or validated vehicle assemblies. Preserve thermal energy residual; no automatic fracture-to-heat. Force-based ANTICIPATIO deadlines require total net force bounds and positive mass lower bounds, continuous translation without impulses and a deformation capacity valid over the whole interval. Do not equate loss of certificate with failure.

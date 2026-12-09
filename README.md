@@ -1,3 +1,15 @@
+## 1.5.16 — GENERALIZATIO III · DYNAMICA (candidat autonome)
+
+Voir [docs/DYNAMICA-v1.md](docs/DYNAMICA-v1.md) : contrats, qualifications et limites. Pas de promotion stable ni d'admission physique d'Origins.
+
+## 1.5.15 — GENERALIZATIO II · COMPOSITIO (candidat autonome)
+
+Voir [docs/FACET-CCD-v1.md](docs/FACET-CCD-v1.md) pour les nouvelles capacités, invariants, qualifications et limites. Pas de promotion stable ni d'admission physique d'Origins.
+
+## 1.5.14 — GENERALIZATIO I · FACET SUPPORT (standalone candidate)
+
+Read-only oriented multifacet support probes and contact frames; unknown materials remain unknown. 11 targeted tests passed. No dynamic contact or locomotion admission. See [docs/FACET-SUPPORT-v1.md](docs/FACET-SUPPORT-v1.md).
+
 # HYDROS 1.5.0 — ONTOGENESIS / TRANSFIGURATIO
 
 Current main development version, experimental candidate. CONTACT 1.1.1 remains the previous stable release scope; PHYSICAL WORLD v5, locomotion, lifecycle and metabolic networks are not yet qualified as a stable release. See [1.5.0 scope](docs/RELEASE-1.5.0.md). Run `npm test` and `npm run version:check`. External workspace version pins must be synchronized by integration maintainers; no automatic stable dependency upgrade.
@@ -168,3 +180,16 @@ Laboratoire : `http://127.0.0.1:8080/lab/integration.html`. Aucun nouveau paquet
 
 ## 1.0.8 — RADIAL-FRONT v2
 Géométrie autonome de contact balayé et traversée de rectangle XZ. Voir `docs/RADIAL-FRONT-v2.md`. Aucun couplage à un jeu.
+
+
+## 1.5.17 — GENERALIZATIO IV · POTENTIA (candidat autonome)
+
+Voir [docs/POTENTIA-v1.md](docs/POTENTIA-v1.md) : projection locale des commandes, impact normal redondant, contrats et refus. RSL-04/05 reste ouvert ; aucune admission territoriale ni promotion stable.
+
+### ANTICIPATIO (1.5.18 candidate)
+
+Conditional exact prediction and separation deadlines; see [ANTICIPATIO v1](docs/ANTICIPATIO-v1.md). No inferred physical bounds.
+
+### THERMOMECHANICA (1.5.19 candidate)
+
+See [THERMOMECHANICA v1](docs/THERMOMECHANICA-v1.md) for conditional thermal material and axial assembly queries. Not a calibrated dynamic assembly solver.

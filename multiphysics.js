@@ -1,3 +1,4 @@
+import {exchangeLumpedHeat} from './thermal-exchange.js';
 import {HydrosFluids} from './fluids.js';
 import {HydrosThermos} from './thermos.js';
 import {HydrosStructure} from './structure.js';
@@ -45,7 +46,7 @@ export function multiphysicsReport(s){return diagnostics(s,validate(s))}
 // A uniform MAC shift is discretely solenoidal and changes only the mean mode.
 function exchange(s,h,M,C){const L=s.ledger,fs=s.fluid.state,bs=s.structure.state,ts=s.thermal.state,n=fs.u.length;let mean=[sum(fs.u)/n,sum(fs.v)/n],shift=[0,0],dragHeat=0;
  for(let i=0;i<s.links.length;i++){const l=s.links[i],m=s.structure.config.nodes[l.node].mass,v=bs.v[l.node];if(l.drag>0){const r=[v[0]-mean[0],v[1]-mean[1]],mu=1/(1/m+1/M),rate=l.drag*h/mu,a=-Math.expm1(-rate),J=r.map(x=>mu*a*x),Q=.5*mu*dot(r,r)*(-Math.expm1(-2*rate));const wf=dot(mean,J)+dot(J,J)/(2*M),wb=-dot(v.slice(0,2),J)+dot(J,J)/(2*m);for(let k=0;k<2;k++){const d=J[k]/M;shift[k]+=d;mean[k]+=d;v[k]-=J[k]/m}fs.work+=wf;bs.externalWork+=wb;L.fluidDragWork+=wf;L.solidDragWork+=wb;dragHeat+=Q}
-  if(l.conductance>0){const reduced=1/(1/C+1/l.heatCapacity),Q=reduced*(s.temperatures[i]-ts.temperature[l.cell])*(-Math.expm1(-l.conductance*h/reduced));s.temperatures[i]-=Q/l.heatCapacity;ts.temperature[l.cell]+=Q/C;ts.sourceHeat+=Q;L.solidToFluidHeat+=Q}
+  if(l.conductance>0){const r=exchangeLumpedHeat({temperatureAK:s.temperatures[i],temperatureBK:ts.temperature[l.cell],capacityAJperK:l.heatCapacity,capacityBJperK:C,conductanceWperK:l.conductance,durationS:h}),Q=r.heatFromAToBJ;s.temperatures[i]=r.temperatureAK;ts.temperature[l.cell]=r.temperatureBK;ts.sourceHeat+=Q;L.solidToFluidHeat+=Q}
  }
  if(shift[0]!==0)fs.u=fs.u.map(x=>x+shift[0]);if(shift[1]!==0)fs.v=fs.v.map(x=>x+shift[1]);
  if(dragHeat>0){ts.temperature=ts.temperature.map(x=>x+dragHeat/(n*C));ts.recoveredHeat+=dragHeat;L.dragHeat+=dragHeat}

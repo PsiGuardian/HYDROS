@@ -28,3 +28,12 @@ Port kinesisPort v1 : admission statique du volume des gestes et trajet à recul
 See [audited programme and proposed release gates](docs/PHYSICAL-MANIPULATION-ROADMAP.md). This axis extends general physics independently of game milestones and preserves existing physiological work.
 
 - 1.1.0 CONTACT — bounded standalone distribution; isolated contact primitives stable, advanced world ports experimental. See docs/RELEASE-1.1.0.md. General contact and subsequent roadmap acceptance remain open.
+
+
+### GENERALIZATIO I — état candidat
+
+TER-11/H01 : support multifacettes en lecture seule testé ; collision continue, réactions, portance et intégration dynamique ouverts ; RSL-04/05 non corrigés.
+
+### THERMOMECHANICA · 1.5.19 candidat
+
+THM-01–16 : see [contract, status and gates](docs/THERMOMECHANICA-v1.md). Native thermal-cohesive energy coupling, multi-DOF joints, fatigue, crack propagation and RSL-04/05 remain open.

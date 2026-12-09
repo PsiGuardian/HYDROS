@@ -154,3 +154,15 @@ export * from "./suspension.js";
 export * from "./transmission.js";
 
 export * from "./vehicle-dynamics.js";
+
+export * from './facet-support.js';
+
+export * from './facet-ccd.js';
+
+export * from './facet-convex-ccd.js';
+export * from './composite-response.js';
+
+export * from './anticipatio.js';
+
+export * from './thermomechanica.js';
+export * from './thermal-exchange.js';

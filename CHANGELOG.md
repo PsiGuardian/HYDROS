@@ -1,4 +1,32 @@
+# 1.5.19 — THERMOMECHANICA (candidate)
+
+- Explicit temperature material profiles and declared envelopes; axial expansion, clearance, series preload, parallel equilibrium and scalar local natural frequency.
+- Factor the existing two-lump heat exchange; exact conditional translational force deadline via ANTICIPATIO/RESIDUUM.
+- RSL-04/05 unchanged failure; no dynamic thermal-cohesive admission.
+
+# 1.5.18 — ANTICIPATIO (candidate)
+
+- Exact conditional prediction/separation deadlines from CODEX XXXII PRAEVISIO, using RESIDUUM; no inferred acceleration bounds.
+- RSL-04/05 remains open.
+
+## 1.5.16 — GENERALIZATIO III · DYNAMICA (candidat autonome)
+
+Voir [docs/DYNAMICA-v1.md](docs/DYNAMICA-v1.md) : contrats, qualifications et limites. Pas de promotion stable ni d'admission physique d'Origins.
+
+## 1.5.15 — GENERALIZATIO II · COMPOSITIO (candidat autonome)
+
+Voir [docs/FACET-CCD-v1.md](docs/FACET-CCD-v1.md) pour les nouvelles capacités, invariants, qualifications et limites. Pas de promotion stable ni d'admission physique d'Origins.
+
+## 1.5.14 — GENERALIZATIO I · FACET SUPPORT (standalone candidate)
+
+Read-only oriented multifacet support probes and contact frames; unknown materials remain unknown. 11 targeted tests passed. No dynamic contact or locomotion admission. See [docs/FACET-SUPPORT-v1.md](docs/FACET-SUPPORT-v1.md).
+
 # Changelog
+
+## 1.5.17 — POTENTIA (standalone candidate)
+- Bounded frozen mechanical actuation projection; explicit force columns, terminal constraints and per-actuator positive work check.
+- Replace normal impact active-set solver with bounded KKT search admitting distributed capped redundant contacts; preserve original complementarity and energy checks.
+- RSL-04/05 unchanged failure; native axis-command probes reveal rapid rupture after recovery. No runtime promotion.
 
 ## 1.5.0 — TRANSFIGURATIO (main candidate)
 - Native conservative equal subdivision and inverse fusion of resting secondary axis-aligned anatomical boxes, with native seam joint and world-anchor preservation, audited spatial stock partition, identity history and replay.
