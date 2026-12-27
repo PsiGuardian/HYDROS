@@ -4,9 +4,10 @@ const deepFreeze=value=>{if(value&&typeof value==='object'){for(const v of Objec
 export const manifest=deepFreeze({
   "abi": 1,
   "framework": "HYDROS",
-  "frameworkVersion": "1.5.19",
-  "sourceBase": "4eeada051eaf37fb076170613981987faf72d7e0",
+  "frameworkVersion": "1.5.20",
+  "sourceBase": "926ba5d2c12518f64e595267e7e0965c494c19ef",
   "modules": [
+    "aerodynamic-sphere.js",
     "thermomechanica.js",
     "thermal-exchange.js",
     "anticipatio.js",
@@ -154,6 +155,7 @@ export const manifest=deepFreeze({
     "linear-distance.js"
   ],
   "capabilities": [
+    {"id":"aerodynamics.evaluateSphere","module":"aerodynamic-sphere.js","symbol":"evaluateSphereAerodynamics","kind":"query","dependencies":[]},
     {"id":"thermomechanica.boundThermalMaterial","module":"thermomechanica.js","symbol":"boundThermalMaterial","kind":"query","dependencies":["materials.js","matter.js"]},
     {"id":"thermomechanica.solveParallelThermalMounts","module":"thermomechanica.js","symbol":"solveParallelThermalMounts","kind":"query","dependencies":["materials.js","matter.js"]},
     {"id":"thermomechanica.evaluateThermalMaterial","module":"thermomechanica.js","symbol":"evaluateThermalMaterial","kind":"query","dependencies":["materials.js","matter.js"]},
@@ -279,6 +281,7 @@ export const manifest=deepFreeze({
   ]
 });
 const loaders=Object.freeze({
+  "aerodynamic-sphere.js":()=>import("./aerodynamic-sphere.js"),
   "thermomechanica.js":()=>import("./thermomechanica.js"),
   "thermal-exchange.js":()=>import("./thermal-exchange.js"),
   "anticipatio.js":()=>import("./anticipatio.js"),
