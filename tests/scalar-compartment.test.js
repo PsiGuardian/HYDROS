@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advanceScalarCompartment as step} from '../scalar-compartment.js';
+const p={massKg:1,volumeM3:10,emissionKgS:0,exchangeM3S:0,exteriorKgM3:0,decayPerS:0,durationS:2};
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12*Math.max(1,Math.abs(a),Math.abs(b)),`${a} vs ${b}`);
+test('closed mass plus source; no vent or artificial loss',()=>{const r=step({...p,emissionKgS:.5});near(r.remainingMassKg,2);near(r.exhaustedKg,0);near(r.decayedKg,0);near(r.residualKg,0);});
+test('clean ventilation exponentially removes a known initial mass',()=>{const r=step({...p,exchangeM3S:2});near(r.remainingMassKg,Math.exp(-.4));near(r.exhaustedKg,1-Math.exp(-.4));near(r.residualKg,0);});
+test('nonzero exterior, continuous source and decay close independent mass balance',()=>{const q={...p,exchangeM3S:2,exteriorKgM3:.3,emissionKgS:.4,decayPerS:.1};const r=step(q),m=1*Math.exp(-.6)+1/.3*(1-Math.exp(-.6));near(r.remainingMassKg,m);near(r.exhaustedKg,2*r.decayedKg);near(r.residualKg,0);const a=step({...q,durationS:1}),b=step({...q,massKg:a.remainingMassKg,durationS:1});near(r.remainingMassKg,b.remainingMassKg);near(r.exhaustedKg,a.exhaustedKg+b.exhaustedKg);near(r.decayedKg,a.decayedKg+b.decayedKg);});
+test('equilibrium with exterior is stationary even with exchange',()=>{const r=step({...p,exchangeM3S:9,exteriorKgM3:.1});near(r.remainingMassKg,1);near(r.incomingKg,r.exhaustedKg);near(r.residualKg,0);});
+test('small exchange keeps positive nonzero discharge; zero duration unchanged',()=>{const r=step({...p,exchangeM3S:1e-10,emissionKgS:.4});assert.ok(r.exhaustedKg>0);near(r.exhaustedKg,2.8e-11);near(r.residualKg,0);near(step({...p,durationS:0}).remainingMassKg,1);});
+test('invalid SI input and numerical overflow refused',()=>{for(const r of [{volumeM3:0},{massKg:-1},{exteriorKgM3:NaN},{decayPerS:Infinity},{exchangeM3S:1e308,exteriorKgM3:1e308}])assert.throws(()=>step({...p,...r}),RangeError);});

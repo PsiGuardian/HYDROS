@@ -166,3 +166,5 @@ export * from './anticipatio.js';
 
 export * from './thermomechanica.js';
 export * from './thermal-exchange.js';
+
+export * from './scalar-compartment.js';
