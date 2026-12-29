@@ -35,3 +35,45 @@ test('81 cells, 1000 steps, closed boundaries',t=>{
  assert.equal(total('solidG'),m);assert.equal(total('liquidG'),w)
  assert.ok(a.every(c=>c.liquidG>=c.boundG&&c.boundG>=0&&c.solidG>=0))
 })
+
+const erosion={threshold:.018,capacity:.55,settling:1.1,memory:.55}
+test('suspended transport, settling and conservation on each step',()=>{
+ let a=[cell(20000,1300),cell(17800),cell(14000)]
+ for(let i=0;i<100;i++){
+  const r=step(a,{...p,erosion,reverse:i%2})
+  assert.equal(r.cells.reduce((s,c)=>s+c.solidG+c.suspendedG,0),51800)
+  assert.equal(r.cells.reduce((s,c)=>s+c.liquidG,0),1300)
+  assert.ok(r.cells.every(c=>c.boundG<=c.liquidG&&c.suspendedG>=0))
+  if(i===0){
+   assert.ok(r.erodedG>0&&r.transportedG>0&&r.cells[0].vz>0)
+   assert.equal(a[0].solidG,20000)
+  }
+  a=r.cells
+ }
+ assert.equal(a[2].suspendedG,0)
+ assert.ok(a[2].solidG>14000)
+})
+test('subcritical current, direction and dry deposition',()=>{
+ const a=[cell(16000),cell(18750,600),cell(24000)]
+ const b=step(a,{...p,erosion:{...erosion,threshold:2}})
+ assert.equal(b.erodedG,0);assert.ok(b.cells[1].vz<0)
+ const r=step([{...cell(),suspendedG:53}],{...p,width:1,erosion})
+ assert.equal(r.depositedG,53)
+ assert.throws(()=>step([{...cell(),suspendedG:-1}],{...p,width:1,erosion}))
+ assert.throws(()=>step(a,{...p,erosion:{...erosion,memory:2}}))
+})
+test('blend response and footprint conserve solid stock',async()=>{
+ const response=await loadCapability('porous-relief.porousResponse')
+ const law={fractions:[.4,.1,.5],relativeStrength:1,pressurePa:35000}
+ assert.equal(response({...law,wet:0}).sinkM,0)
+ const depthM=response({...law,wet:.9}).sinkM
+ const r=step([cell(),cell(),cell()],{...p,load:{index:1,depthM}})
+ assert.ok(r.displacedG>0)
+ assert.equal(r.cells.reduce((s,c)=>s+c.solidG,0),56250)
+ assert.throws(()=>response({...law,wet:.6,fractions:[1,1,1]}))
+})
+test('directional memory bounds a downhill pulse',()=>{
+ const a=[{...cell(18750,1200),vz:1},cell(),cell()]
+ const run=memory=>step(a,{...p,mobility:2,erosion:{...erosion,memory}}).runoffG
+ assert.ok(run(.55)>run(0))
+})
