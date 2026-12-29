@@ -168,3 +168,5 @@ export * from './thermomechanica.js';
 export * from './thermal-exchange.js';
 
 export * from './scalar-compartment.js';
+
+export * from './porous-relief.js';

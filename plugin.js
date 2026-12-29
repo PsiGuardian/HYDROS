@@ -4,9 +4,10 @@ const deepFreeze=value=>{if(value&&typeof value==='object'){for(const v of Objec
 export const manifest=deepFreeze({
   "abi": 1,
   "framework": "HYDROS",
-  "frameworkVersion": "1.5.21",
+  "frameworkVersion": "1.5.22",
   "sourceBase": "d8cdf8dbf3ebf515c4a0b7b5d5861eedf5b8d362",
   "modules": [
+    "porous-relief.js",
     "aerodynamic-sphere.js",
     "scalar-puff.js",
     "thermomechanica.js",
@@ -126,6 +127,7 @@ export const manifest=deepFreeze({
     "linear-distance.js"
   ],
   "vendorFiles": [
+    "porous-relief.js",
     "thermomechanica.js",
     "thermal-exchange.js",
     "anticipatio.js",
@@ -156,6 +158,7 @@ export const manifest=deepFreeze({
     "linear-distance.js"
   ],
   "capabilities": [
+    {"id":"porous-relief.stepPorousRelief","module":"porous-relief.js","symbol":"stepPorousRelief","kind":"transition","dependencies":[]},
     {"id":"dispersion.sampleScalarPuff","module":"scalar-puff.js","symbol":"sampleScalarPuff","kind":"query","dependencies":[]},
     {"id":"aerodynamics.evaluateSphere","module":"aerodynamic-sphere.js","symbol":"evaluateSphereAerodynamics","kind":"query","dependencies":[]},
     {"id":"thermomechanica.boundThermalMaterial","module":"thermomechanica.js","symbol":"boundThermalMaterial","kind":"query","dependencies":["materials.js","matter.js"]},
@@ -283,6 +286,7 @@ export const manifest=deepFreeze({
   ]
 });
 const loaders=Object.freeze({
+  "porous-relief.js":()=>import("./porous-relief.js"),
   "aerodynamic-sphere.js":()=>import("./aerodynamic-sphere.js"),
   "scalar-puff.js":()=>import("./scalar-puff.js"),
   "thermomechanica.js":()=>import("./thermomechanica.js"),
