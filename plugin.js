@@ -4,8 +4,8 @@ const deepFreeze=value=>{if(value&&typeof value==='object'){for(const v of Objec
 export const manifest=deepFreeze({
   "abi": 1,
   "framework": "HYDROS",
-  "frameworkVersion": "1.5.25",
-  "sourceBase": "cd6ca5615643c53e01bc6ffb913a182594e33cc7",
+  "frameworkVersion": "1.5.26",
+  "sourceBase": "5e5c6d7ffe33a684aa6272549a78271b945c6ef1",
   "modules": [
     "textile-dynamics.js",
     "textile.js",

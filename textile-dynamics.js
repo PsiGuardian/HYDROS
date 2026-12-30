@@ -152,7 +152,8 @@ function contact(x,w,planes,friction,prior,last,target){
   }
 }
 
-function capsuleContact(x,w,capsules,targets,resolve){
+function capsuleContact(x,w,capsules,targets,resolve,budget,limit){
+  if(resolve&&budget&&capsules.length)budget.fill(limit);
   let error=0;
   for(let k=0;k<capsules.length;k+=7){
     const l=capsules[k],m=capsules[k+1],n=capsules[k+2];
@@ -171,6 +172,10 @@ function capsuleContact(x,w,capsules,targets,resolve){
       const gap=r-d;
       if(!resolve){error=Math.max(error,gap);continue;}
       if(!w[a/3])continue;
+      // All supports share a vertex budget. Replenish only between sweeps.
+      const push=budget?Math.min(gap,budget[a/3]):gap;
+      if(!push)continue;
+      if(budget)budget[a/3]-=push;
       if(d<1e-12){
         dx=targets[a]-l;dy=targets[a+1]-m;dz=targets[a+2]-n;
         const along=(dx*u+dy*v+dz*z)*inv;
@@ -181,7 +186,7 @@ function capsuleContact(x,w,capsules,targets,resolve){
           if(d<1e-12){dx=1;dy=0;d=1;}
         }
       }
-      x[a]+=gap*dx/d;x[a+1]+=gap*dy/d;x[a+2]+=gap*dz/d;
+      x[a]+=push*dx/d;x[a+1]+=push*dy/d;x[a+2]+=push*dz/d;
     }
   }
   return error;
@@ -192,7 +197,7 @@ export function createTextileDynamics({
   positions,triangles,rest=positions,uv,pins=empty,seams=empty,layers,
   warp=.85,weft=.65,shear=.45,bend=.15,damping=.08,friction=.35,follow=.08,
   gravity=[0,-9.81,0],thickness=.004,iterations=3,selfCollision=true,
-  maxPairs=32768,maxOffset=.12,maxSpeed=5
+  maxPairs=32768,maxOffset=.12,maxSpeed=5,maxCapsulePush
 }){
   check(positions,3,65536,'positions',bounded);
   const n=positions.length/3,m=3*n,vertex=i=>Number.isInteger(i)&&i>=0&&i<n;
@@ -214,6 +219,8 @@ export function createTextileDynamics({
   valid(bounded(maxOffset)&&maxOffset>0&&bounded(maxSpeed)&&maxSpeed>0,'motion bounds');
   valid(bounded(thickness)&&thickness>=0,'thickness');
 
+  valid(maxCapsulePush===undefined||bounded(maxCapsulePush)&&maxCapsulePush>=0,'maxCapsulePush');
+  const budget=maxCapsulePush===undefined?null:new Float64Array(n);
   const r=new Float64Array(rest),g=new Float64Array(gravity),layer=new Uint16Array(layers??n);
   const mass=new Uint8Array(n).fill(1);
   for(const i of pins)mass[i]=0;
@@ -270,7 +277,7 @@ export function createTextileDynamics({
         separate(x,mass,pairs,report.pairs,thickness,layer,targets);
       }
       contact(x,mass,planes,friction,prior,last,targets);
-      capsuleContact(x,mass,capsules,targets,true);
+      capsuleContact(x,mass,capsules,targets,true,budget,maxCapsulePush);
     }
     for(let a=0;a<m;a+=3){
       const u=targets[a]-last[a],v=targets[a+1]-last[a+1],z=targets[a+2]-last[a+2];

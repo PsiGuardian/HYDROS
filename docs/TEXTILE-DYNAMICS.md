@@ -1,4 +1,4 @@
-# HYDROS 1.5.25 · textile dynamics v1
+# HYDROS 1.5.26 · textile dynamics v1
 
 Call `createTextileDynamics(options)` from `textile-dynamics.js` or load
 `textile.createTextileDynamics` through the plugin. This prepared solver
@@ -56,6 +56,16 @@ a pair, local density (32 prior contacts per point) or hash work budget.
 When raised, reduce resolution or improve contact sampling and inspect the
 result before acceptance. Infeasible pins can leave nonzero violations.
 
+## Soft capsule correction (1.5.26)
+
+At construction, omit `maxCapsulePush` for full normal projection or set a
+nonnegative finite distance in metres (up to 1e6). The cap limits the sum
+of capsule displacements per vertex in each sweep. Earlier capsules consume
+the budget first. Zero preserves full observation while disabling physical
+capsule correction. Pins, other contacts and the target envelope are
+unchanged. This option bounds capsule corrections only, not total motion.
+`maxPenetration` still measures the entire remaining depth.
+
 ## Model limits
 
 A semi-implicit predictor blends target motion and gravity with damped
@@ -77,7 +87,7 @@ the admitted samples only.
 ## FUNDAMENTA · qualification register
 
 Run `node --test tests/{textile,textile-dynamics,porous-relief,vendor-plugin}.test.js`
-in Bash and `npm run version:check`. The selective suite passed 26 tests.
+in Bash and `npm run version:check`. The selective suite passed 28 tests.
 
 | Experiment | Hypothesis, observation and decision |
 |---|---|
@@ -86,6 +96,8 @@ in Bash and `npm run version:check`. The selective suite passed 26 tests.
 | TD-05/06 · PERTE | Friction removed the tested lateral drift on a supporting plane. Moving capsules and a coincident sphere restored sampled clearance. A pin inside a plane retained the expected 30 mm residual. Keep diagnostics. |
 | TD-07/08 · ANGLE, TEMPS | Near-rest neighbours stayed excluded while separate layers repelled. Two allowed pairs in a crowded pinned case raised truncation and a 4 mm residual. Preserve the refusal signal. |
 | TD-09 · TEMPS | Invalid data and time steps were refused without changing positions. |
+| TD-11 · ANGLE, PERTE | Three coincident vertical supports initially overlap an axial node by 100 mm. The first test incorrectly expected positive X. The fallback perpendicular points along negative X. Full correction moved 100 mm. A 2 mm per-sweep budget moved 6 mm over three sweeps with 94 mm remaining. Zero moved none. Retain the full residual. |
+| TD-12 · SYMÉTRIE, TEMPS | Two free points each moved the prescribed 1 mm in one sweep. A third, pinned point stayed fixed and retained the 99 mm worst residual. Use independent budgets. |
 | TD-10 · TEMPS, PERTE, ÉNERGIE | Measure computation separately from physical energy. No energy balance evaluated. The initial benchmark stalled because a distance helper received a target array as index. Direct per-component differences restored linear projection work. |
 
 Reproduce TD-10 with `npm run benchmark:textile-dynamics`. Node 24.24.0,

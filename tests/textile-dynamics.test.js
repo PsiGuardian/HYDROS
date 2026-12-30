@@ -93,3 +93,27 @@ test('TD-09: malformed topology or step rejected before changing positions',()=>
     assert.throws(()=>c.step(input),RangeError);
   assert.deepEqual([...c.positions],free.positions);
 });
+
+test('TD-11: bounded capsule motion, per-sweep shared budget and full residual',()=>{
+  const shell=[0,-1,0,0,1,0,.1],capsules=[...shell,...shell,...shell];
+  const options={...free,iterations:3,maxOffset:.036};
+  const full=create(options).step({capsules});
+  eq(full.positions[0],-.1);eq(full.maxPenetration,0);
+  const c=create({...options,maxCapsulePush:.002});
+  const soft=c.step({capsules});
+  eq(soft.positions[0],-.006);eq(soft.maxPenetration,.094);
+  c.reset();
+  eq(c.step({capsules:shell}).positions[0],-.006);
+  const observe=create({...options,maxCapsulePush:0}).step({capsules});
+  eq(observe.positions[0],0);eq(observe.maxPenetration,.1);
+  for(const maxCapsulePush of [-1,NaN,null,Infinity])
+    assert.throws(()=>create({...options,maxCapsulePush}),RangeError);
+});
+
+test('TD-12: independent capsule budgets per vertex and pinned reports',()=>{
+  const options={...free,iterations:1,positions:[.001,0,0,.001,.1,0,.001,.2,0],
+    maxCapsulePush:.001,pins:[2]};
+  const r=create(options).step({capsules:[0,-1,0,0,1,0,.1]});
+  eq(r.positions[0],.002);eq(r.positions[3],.002);eq(r.positions[6],.001);
+  eq(r.maxPenetration,.099);
+});
