@@ -172,3 +172,4 @@ export * from './scalar-compartment.js';
 export * from './porous-relief.js';
 export * from './textile.js';
 export * from './textile-dynamics.js';
+export * from './triangle-contacts.js';
