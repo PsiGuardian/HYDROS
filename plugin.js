@@ -4,9 +4,10 @@ const deepFreeze=value=>{if(value&&typeof value==='object'){for(const v of Objec
 export const manifest=deepFreeze({
   "abi": 1,
   "framework": "HYDROS",
-  "frameworkVersion": "1.5.23",
-  "sourceBase": "d8cdf8dbf3ebf515c4a0b7b5d5861eedf5b8d362",
+  "frameworkVersion": "1.5.24",
+  "sourceBase": "c1dc4cf7b29b97619a2dc758883387a9a89a8e32",
   "modules": [
+    "textile.js",
     "porous-relief.js",
     "aerodynamic-sphere.js",
     "scalar-puff.js",
@@ -127,6 +128,9 @@ export const manifest=deepFreeze({
     "linear-distance.js"
   ],
   "vendorFiles": [
+    "textile.js",
+    "aerodynamic-sphere.js",
+    "scalar-puff.js",
     "porous-relief.js",
     "thermomechanica.js",
     "thermal-exchange.js",
@@ -158,6 +162,7 @@ export const manifest=deepFreeze({
     "linear-distance.js"
   ],
   "capabilities": [
+    {"id":"textile.relaxTextile","module":"textile.js","symbol":"relaxTextile","kind":"query","dependencies":[]},
     {"id":"porous-relief.porousResponse","module":"porous-relief.js","symbol":"porousResponse","kind":"query","dependencies":[]},
     {"id":"porous-relief.stepPorousRelief","module":"porous-relief.js","symbol":"stepPorousRelief","kind":"transition","dependencies":[]},
     {"id":"dispersion.sampleScalarPuff","module":"scalar-puff.js","symbol":"sampleScalarPuff","kind":"query","dependencies":[]},
@@ -287,6 +292,7 @@ export const manifest=deepFreeze({
   ]
 });
 const loaders=Object.freeze({
+  "textile.js":()=>import("./textile.js"),
   "porous-relief.js":()=>import("./porous-relief.js"),
   "aerodynamic-sphere.js":()=>import("./aerodynamic-sphere.js"),
   "scalar-puff.js":()=>import("./scalar-puff.js"),

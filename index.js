@@ -170,3 +170,4 @@ export * from './thermal-exchange.js';
 export * from './scalar-compartment.js';
 
 export * from './porous-relief.js';
+export * from './textile.js';
